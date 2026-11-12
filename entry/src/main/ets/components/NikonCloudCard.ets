@@ -72,6 +72,7 @@ export struct NikonRecipeCard {
     if (this.recipe.dataStatus === 2) return $r('app.string.nikon_cloud_badge_nikon');
     if (this.recipe.dataStatus === 3) return $r('app.string.nikon_cloud_badge_camera');
     if (this.recipe.dataStatus === 4) return $r('app.string.nikon_cloud_badge_saved');
+    if (this.recipe.dataStatus === 0) return $r('app.string.nikon_cloud_badge_public');
     return $r('app.string.nikon_cloud_badge_recipe');
   }
 
@@ -92,7 +93,7 @@ export struct NikonRecipeCard {
           .fontSize(FontSize.CardTitle)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
 
@@ -113,11 +114,18 @@ export struct NikonRecipeCard {
         .width('100%')
         .alignItems(VerticalAlign.Center)
 
-        Text(this.recipe.description === '' ? this.recipe.pictureControlName : this.recipe.description)
-          .fontSize(FontSize.Caption)
-          .fontColor($r('app.color.text_tertiary'))
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.recipe.description !== '') {
+          Text(this.recipe.description)
+            .fontSize(FontSize.Caption)
+            .fontColor($r('app.color.text_tertiary'))
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        } else if (this.recipe.dateText !== '') {
+          Text(this.recipe.dateText)
+            .fontSize(FontSize.Caption)
+            .fontColor($r('app.color.text_tertiary'))
+            .maxLines(1)
+        }
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
@@ -155,9 +163,10 @@ export struct NikonCameraSlotCard {
           Text(this.slot.recipe.name)
             .fontSize(FontSize.Caption)
             .fontColor($r('app.color.text_primary'))
-            .maxLines(1)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
+            .height(30)
         }
         .width('100%')
         .padding(6)
@@ -235,22 +244,36 @@ export struct NikonCloudEmpty {
 /** 列表顶部的小计行。独立组件，避免 @Builder 形参不刷新。 */
 @ComponentV2
 export struct NikonCountHeader {
+  @Param title: string = '';
   @Param text: ResourceStr = '';
   @Param busy: boolean = false;
 
   build() {
-    Row({ space: 8 }) {
-      Text(this.text)
-        .fontSize(FontSize.Caption)
-        .fontColor($r('app.color.text_secondary'))
-      Blank()
-      if (this.busy) {
-        LoadingProgress()
-          .width(14).height(14)
-          .color($r('app.color.primary'))
+    Column({ space: 2 }) {
+      if (this.title !== '') {
+        Text(this.title)
+          .fontSize(FontSize.CardTitle)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_primary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
       }
+      Row({ space: 8 }) {
+        Text(this.text)
+          .fontSize(FontSize.Caption)
+          .fontColor($r('app.color.text_secondary'))
+        Blank()
+        if (this.busy) {
+          LoadingProgress()
+            .width(14).height(14)
+            .color($r('app.color.primary'))
+        }
+      }
+      .width('100%')
     }
     .width('100%')
+    .alignItems(HorizontalAlign.Start)
     .padding({ left: 4, right: 4, top: 2, bottom: 2 })
   }
 }

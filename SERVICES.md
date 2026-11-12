@@ -257,29 +257,32 @@ interface PhotoEntry {
   4. `POST /token`，`grant_type=authorization_code` + `code_verifier` 换 token。
   同一个 `HttpRequest` 实例 `enableAutoCookie(true)`（API 26），cookie 自动在 GET/POST 之间共享；页面销毁/登录结束后 `destroy()`。
 - token 存在 `preferences` 的 `nikon_cloud` 里（access/refresh/expires/guid/name/email/phone/country/language，明文，仅调试包可用）。到期前 60 秒自动 refresh；401 统一清会话回登录页。
-- 登录成功后 `GET https://api.user.ir.imagingcloud.nikon.com.cn/info/userinfo`（`Authorization: Bearer`）取 `guid`、`countryCode`、`languageCode`，后续请求带 `country` 与 `lang_code`。
+- 登录成功后 `GET https://auth.accounts.cld.nikon.com.cn/auth/realms/user/protocol/openid-connect/userinfo`（`Authorization: Bearer`）取 `guid`、`countryCode`、`languageCode`，后续请求带 `country` 与 `lang_code`。**不要用 IR 的 `/info/userinfo`**：它只返回 `authority`/`nikonUserId`，没有 guid。
 
 **数据接口（两个后端）**
 
 | 用途 | 方法 / 路径 | 鉴权 | 关键字段 |
 |---|---|---|---|
-| 灵感库 + 本地方案 | `POST https://api.user.cwp.imagingcloud.nikon.com.cn/bff/recipe`，body `{filter:{tag_id:null},country,lang_code}` | `access_token` 头 | `localRecipes[]`、`books[]`、`cameras[]`、`error_code` |
-| 已保存方案 | `POST .../cwp.../bff/recipe/published`，body `{country,bookId,sortType}` | `access_token` 头 | `recipes[]`、`books[]`、`short_url` |
+| 创意色彩灵感库 | `POST .../cwp.../bff/authed/recipe/release`，body `{ownerUserId:"nikon",bookId:"",sortType:0,lang_code,country}` | `access_token` 头 | `recipe[]`（本账号 144 条）、`recipe_book[0].label`=「创意色彩灵感库」、`camera[]` |
+| 已保存方案 | `POST .../cwp.../bff/recipe`，body `{filter:{tag_id:null},country,lang_code}` | `access_token` 头 | `localRecipes[]`（本账号 11 条）、`books[]`、`cameras[]`、`error_code` |
 | 相机 + 槽位 | `POST .../cwp.../bff/recipe/camera`，body `{country}` | `access_token` 头 | `camera[]`、`recipe[]`、`sync[]` |
-| 可用相机/首页 | `POST .../cwp.../bff/home`，body `{lang_code,country,check_registered_nic:1}` | `access_token` 头 | `camera[]`（firmware/connection_state/recipe） |
+| 可用相机/首页 | `POST .../cwp.../bff/home`，body `{lang_code,country}`（**不要带 `check_registered_nic`**，否则只返回 `registered_nic`） | `access_token` 头 | `camera[]`（firmware/connection_state/recipe） |
 | 移除相机槽位 | `DELETE https://api.user.ir.imagingcloud.nikon.com.cn/camera/{guid}/{deviceId}/{recipeId}` | `Authorization: Bearer` | 2xx 成功 |
 | 账号信息 | `GET https://api.user.ir.imagingcloud.nikon.com.cn/info/userinfo` | `Authorization: Bearer` | `guid`、`countryCode`、`languageCode` |
 
 - CWP 的鉴权头名是 **`access_token`**（不是 `Authorization`）；IR 用标准 Bearer。两套不要混。
 - 相机页响应里的 `recipe` 是槽位方案的池子，`camera[].recipeIds` 按顺序指向它；服务在内存里拼成 9 个 `NikonCameraSlot`，缺项回退到灵感库同 id 方案。
 - 响应字段兼容 `dataStatus/data_status`、`modifyDate/modifying_date`、`deviceId/device_id`、`serial_no/serialNo` 等；服务端字段变化时只改 `mapRecipe/mapCamera`。
+- **`img` 有两种形态**：灵感库与已保存返回 `{url}`，相机页的 `recipe[].img` 直接是 URL 字符串；`mapRecipe` 两种都处理。
 - 图片 URL 可能相对站点；`resolveImageUrl()` 补 `https://imagingcloud.nikon.com.cn` 前缀。加载失败时 `NikonRecipeImage` 用方案自带双色渐变占位。
+- `/bff/recipe/published` 在本账号返回 500 + `E01_9998`（没有方案册），当前版本不使用它；已保存改走 `/bff/recipe`。
 
 **离线演示与测试**
 
 - `debug/NikonCloudMock.ets` 提供 15 条方案（12 条 Nikon + 3 条「我」）、3 个方案册、2 台相机（Z6III/Zf）与 9 槽位。`mockMode` 默认开、持久化；关掉才走真实网络。
-- 模拟器已验证：设置入口、登录/演示切换、三个页签、方案册切换、相机切换、9 宫格、详情 sheet、移除确认、真实密码登录的 401 错误提示（用无效账号，未使用真实凭据）。**手机短信登录需要真实手机号，尚未端到端验证；真实账号的色彩方案/相机数据也还没用有效账号跑过。**
-- 真机验证需要用户批准；本功能目前没有推送过真机。
+- 已用真实账号（手机号 + 密码，2026-11-12 人工登录）验证：灵感库 144 条真实方案与缩略图、已保存 11 条、可用相机 1 台 Z50II、相机 9 个真实槽位与缩略图、详情 sheet、移除确认；账号卡显示手机号与「尼康账号」。密码登录曾用无效账号验证 401 错误提示。
+- **手机短信验证码登录尚未端到端验证**：需要真实手机号接收验证码；短信表单依赖 Keycloak 主题 HTML，主题改版会失效。
+- 模拟器上切换页签时，标题栏材质/模糊会在内容区留下斜线伪影；设置里打开「关闭磨砂玻璃」后消失，属于模拟器 GPU 现象，真机需复核。本功能没有推送过真机。
 
 ## PTP 与 Native 层
 

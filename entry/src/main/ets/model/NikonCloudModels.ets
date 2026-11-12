@@ -115,7 +115,8 @@ export interface NikonRecipeRaw {
   id?: string;
   name?: string;
   creator?: string | number;
-  img?: NikonImageRaw;
+  /** 灵感库/已保存返回 {url}，相机页返回的是 URL 字符串，两种都兼容。 */
+  img?: NikonImageRaw | string;
   image?: NikonImageRaw;
   description?: string;
   caption?: string;

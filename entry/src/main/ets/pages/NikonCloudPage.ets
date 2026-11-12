@@ -40,6 +40,8 @@ export struct NikonCloudPage {
   @Local visualTab: number = 0;
   @Local detailOpen: boolean = false;
   @Local detailRecipe: NikonRecipe | null = null;
+  /** 灵感库一次渲染 30 条，显示「加载更多」避免 144 张图一次性全部加载。 */
+  @Local libraryLimit: number = 30;
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext();
@@ -74,8 +76,8 @@ export struct NikonCloudPage {
     if (user === null) return '';
     if (user.email !== '') return user.email;
     if (user.demo) return $r('app.string.nikon_cloud_demo_account');
-    if (user.phone !== '') return user.phone;
-    return user.guid;
+    if (user.phone !== '' && user.phone !== user.displayName) return user.phone;
+    return $r('app.string.nikon_cloud_account_label');
   }
 
   private initial(): string {
@@ -149,15 +151,16 @@ export struct NikonCloudPage {
   @Builder
   AccountCard() {
     Row({ space: 12 }) {
-      Stack() {
+      Row() {
         Text(this.initial())
           .fontSize(FontSize.CardTitle)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_on_primary'))
       }
       .width(44).height(44)
-      .borderRadius(pillRadius(44))
+      .justifyContent(FlexAlign.Center)
       .backgroundColor($r('app.color.primary'))
+      .borderRadius(pillRadius(44))
 
       Column({ space: 3 }) {
         Row({ space: 6 }) {
@@ -223,7 +226,7 @@ export struct NikonCloudPage {
   }
 
   @Builder
-  TabBar(label: ResourceStr, index: number) {
+  TabButton(label: ResourceStr, index: number) {
     Column({ space: 4 }) {
       Text(label)
         .fontSize(FontSize.Body)
@@ -237,34 +240,55 @@ export struct NikonCloudPage {
         .backgroundColor(this.visualTab === index
           ? $r('app.color.primary') : Color.Transparent)
     }
-    .width('100%').height(44)
+    .layoutWeight(1)
+    .height(44)
     .justifyContent(FlexAlign.Center)
+    .onClick(() => {
+      this.activeTab = index;
+      this.visualTab = index;
+    })
   }
 
+  /**
+   * 顶部三页签。
+   *
+   * 用独立的 Row 画页签、把 Tabs 的 barHeight 设为 0：Tabs 自带的指示条在
+   * 自定义 tabBar + 真机图片加载后会画出斜线（模拟器可见），隐藏整条 bar
+   * 后用 Row 自己画下划线，避免指示条与内容争夺绘制层。
+   */
   @Builder
   MainTabs() {
-    Tabs({ barPosition: BarPosition.Start, index: this.activeTab }) {
-      TabContent() {
-        this.LibraryTab()
+    Column() {
+      Row() {
+        this.TabButton($r('app.string.nikon_cloud_tab_library'), 0)
+        this.TabButton($r('app.string.nikon_cloud_tab_saved'), 1)
+        this.TabButton($r('app.string.nikon_cloud_tab_camera'), 2)
       }
-      .tabBar(this.TabBar($r('app.string.nikon_cloud_tab_library'), 0))
+      .width('100%').height(44)
+      Divider().color($r('app.color.divider'))
 
-      TabContent() {
-        this.SavedTab()
+      Tabs({ barPosition: BarPosition.Start, index: this.activeTab }) {
+        TabContent() {
+          this.LibraryTab()
+        }
+        TabContent() {
+          this.SavedTab()
+        }
+        TabContent() {
+          this.CameraTab()
+        }
       }
-      .tabBar(this.TabBar($r('app.string.nikon_cloud_tab_saved'), 1))
-
-      TabContent() {
-        this.CameraTab()
-      }
-      .tabBar(this.TabBar($r('app.string.nikon_cloud_tab_camera'), 2))
+      .barHeight(0)
+      .barBackgroundColor(Color.Transparent)
+      // 顶部 Row 负责切换；关掉横向滑动与位移动画，避免模拟器上切换页签
+      // 时内容层与标题栏材质合成出斜线伪影。
+      .scrollable(false)
+      .animationDuration(0)
+      .onChange((index: number) => { this.activeTab = index; })
+      .onSelected((index: number) => { this.visualTab = index; })
+      .width('100%')
+      .layoutWeight(1)
     }
-    .barHeight(44)
-    .barBackgroundColor(Color.Transparent)
-    .divider({ strokeWidth: 0.5, color: $r('app.color.divider') })
-    .animationDuration(220)
-    .onChange((index: number) => { this.activeTab = index; })
-    .onSelected((index: number) => { this.visualTab = index; })
     .width('100%')
     .layoutWeight(1)
   }
@@ -278,6 +302,7 @@ export struct NikonCloudPage {
     List({ space: 10 }) {
       ListItem() {
         NikonCountHeader({
+          title: this.svc.libraryTitle,
           text: $r('app.string.nikon_cloud_recipe_count', this.svc.recipes.length),
           busy: this.svc.dataBusy
         })
@@ -304,7 +329,7 @@ export struct NikonCloudPage {
         }
       }
 
-      Repeat<NikonRecipe>(this.svc.recipes)
+      Repeat<NikonRecipe>(this.svc.recipes.slice(0, this.libraryLimit))
         .each((ri: RepeatItem<NikonRecipe>) => {
           ListItem() {
             NikonRecipeCard({
@@ -314,6 +339,19 @@ export struct NikonCloudPage {
           }
         })
         .key((recipe: NikonRecipe) => recipe.id)
+
+      if (this.libraryLimit < this.svc.recipes.length) {
+        ListItem() {
+          Button($r('app.string.nikon_cloud_load_more'))
+            .width('100%')
+            .height(44)
+            .fontSize(FontSize.Body)
+            .fontColor($r('app.color.primary'))
+            .backgroundColor($r('app.color.primary_soft'))
+            .borderRadius(pillRadius(44))
+            .onClick(() => { this.libraryLimit += 30; })
+        }
+      }
     }
     .width('100%').height('100%')
     .padding({ left: 16, right: 16, top: 8, bottom: 96 })

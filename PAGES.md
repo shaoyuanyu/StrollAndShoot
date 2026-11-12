@@ -124,9 +124,10 @@ NavDestination，标签页容器。持有标签状态、下载进度、已下载
 
 - 入口在**设置 → 调试 → 尼康云创**，行标题旁有「仅调试」胶囊；`onOpenNikonCloud` 把 `NikonCloudPage` push 到 `MainScreen` 的 `NavPathStack`。页面本身也是 `NavDestination` + `PageHeader`，和其他二级页一致。
 - 页面按 `NikonCloudService.state` 分三态：`loggedOut` 显示登录视图、`loading` 显示加载、`ready` 显示主视图。主视图顶部是账号卡（头像/名称/邮箱或手机号/刷新/退出），下面三个页签：
-  - **灵感库**：`NikonRecipeCard` 列表，展示 `/bff/recipe` 返回的全部色彩方案；点卡片打开 `bindSheet` 详情（渐变大图、创作者、简介、优化校准、色彩参数、拍摄信息）。
-  - **已保存**：顶部「全部方案」+ 方案册横向胶囊，下面是 `/bff/recipe/published` 返回的方案列表；切换方案册会重新请求。
+  - **灵感库**：`NikonRecipeCard` 列表，展示 `/bff/authed/recipe/release` 返回的「创意色彩灵感库」公开方案（本账号 144 条）；一次渲染 30 条，底部「加载更多」。点卡片打开 `bindSheet` 详情（渐变大图、创作者、简介、优化校准、色彩参数、拍摄信息）。
+  - **已保存**：`/bff/recipe` 的 `localRecipes`，即本账号保存的方案（本账号 11 条）；方案册为 0 时不显示册子胶囊。**不要再用 `/bff/recipe/published` 充当已保存**，该接口在无方案册的账号上返回 500 + `E01_9998`。
   - **相机**：上半部分是可用照相机（名称/序列号/固件/连接状态），下半部分是当前相机 9 个色彩方案槽位。槽位右上角 `xmark` 走确认框，确认后调用 `DELETE /camera/{guid}/{deviceId}/{recipeId}`；点击槽位打开同一张详情面板。
+- 顶部三个页签用**独立的 Row + Tabs(barHeight:0)**，Tabs 自带指示条在模拟器上会画出斜线伪影；页签切换用 Row 的 onClick，Tabs 只负责承载内容。
 - 登录视图支持「账号密码」和「短信验证码」两种方式，用 `Select` 切换；手机号做 11 位本地校验，验证码 6 位校验，发送后 60 秒倒计时。网络与 cookie 全部在 `NikonCloudService`，页面不直接发请求。
 - 调试包默认打开「离线演示模式」：不连接尼康服务器，直接进入 15 条示例方案、3 个方案册、2 台模拟相机。关掉开关即可看到真实登录表单；该开关持久化在 `preferences` 的 `nikon_cloud.mock_mode`。
 - 详情面板用 `bindSheet`，材质与预览器详情面板同一套：`GlassEffect.isEnabled()` 时给 `ImmersiveMaterial(THICK)`，否则回退不透明底色。

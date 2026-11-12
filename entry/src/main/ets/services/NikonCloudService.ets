@@ -30,7 +30,6 @@ import {
   NikonCloudUser,
   NikonFirmwareRaw,
   NikonHomeRaw,
-  NikonPublishedRaw,
   NikonRecipe,
   NikonRecipeBook,
   NikonRecipeIndexRaw,
@@ -51,7 +50,7 @@ const CLIENT_ID = 'c0004';
 const REDIRECT_URI = 'https://www.accounts.cld.nikon.com.cn/nic/sso/login';
 const TOKEN_URL = `${AUTH_BASE}/realms/${REALM}/protocol/openid-connect/token`;
 const AUTH_URL = `${AUTH_BASE}/realms/${REALM}/protocol/openid-connect/auth`;
-const USERINFO_URL = 'https://api.user.ir.imagingcloud.nikon.com.cn/info/userinfo';
+const USERINFO_URL = `${AUTH_BASE}/realms/${REALM}/protocol/openid-connect/userinfo`;
 const CWP_BASE = 'https://api.user.cwp.imagingcloud.nikon.com.cn';
 const IR_BASE = 'https://api.user.ir.imagingcloud.nikon.com.cn';
 const WEB_BASE = 'https://imagingcloud.nikon.com.cn';
@@ -95,20 +94,32 @@ interface RecipeFilterRequest {
   tag_id: string | null;
 }
 
-interface PublishedRequest {
-  country: string;
-  bookId: string | null;
-  sortType: number;
-}
-
 interface CameraPageRequest {
   country: string;
+}
+
+interface ReleaseRequest {
+  ownerUserId: string;
+  bookId: string;
+  sortType: number;
+  lang_code: string;
+  country: string;
+}
+
+interface ReleaseResponse {
+  error_code?: string;
+  authority?: number;
+  recipe?: NikonRecipeRaw[];
+  recipe_book?: NikonBookRaw[];
+  camera?: NikonCameraRaw[];
+  accessed_recipes?: string[];
+  accessed_creators?: string[];
+  is_new?: boolean;
 }
 
 interface HomeRequest {
   lang_code: string;
   country: string;
-  check_registered_nic: number;
 }
 
 /** 一次短信登录的会话：同一个 HttpRequest 自动共享 cookie。 */
@@ -286,6 +297,7 @@ export class NikonCloudService {
   @Trace lastUpdated: string = '';
 
   @Trace recipes: NikonRecipe[] = [];
+  @Trace libraryTitle: string = '创意色彩灵感库';
   @Trace books: NikonRecipeBook[] = [];
   @Trace selectedBookId: string = '';
   @Trace savedRecipes: NikonRecipe[] = [];
@@ -371,7 +383,7 @@ export class NikonCloudService {
         this.loginError = '登录失败，请稍后重试';
         return;
       }
-      await this.afterLogin('');
+      await this.afterLogin(username.trim());
     } catch (e) {
       this.loginError = this.mapNetworkError(e);
     } finally {
@@ -566,12 +578,57 @@ export class NikonCloudService {
     this.lastUpdated = nowText();
   }
 
+  /** 创意色彩灵感库：尼康官方公开方案，ownerUserId 固定为 nikon。 */
   async loadRecipes(): Promise<void> {
     if (this.mockMode) return;
     this.recipesError = '';
     const token = await this.ensureAccessToken();
     if (token === '') {
       this.recipesError = ERR_SESSION;
+      this.onSessionExpired();
+      return;
+    }
+    try {
+      const req: ReleaseRequest = {
+        ownerUserId: 'nikon',
+        bookId: '',
+        sortType: 0,
+        lang_code: this.lang(),
+        country: this.country()
+      };
+      const res = await this.postCwp('/bff/authed/recipe/release', JSON.stringify(req), token);
+      if (res.code === 401) {
+        this.recipesError = ERR_SESSION;
+        this.onSessionExpired();
+        return;
+      }
+      if (res.code !== 200) {
+        this.recipesError = `加载创意色彩灵感库失败（HTTP ${res.code}）`;
+        return;
+      }
+      const raw = JSON.parse(res.body) as ReleaseResponse;
+      if (raw.error_code) {
+        this.recipesError = this.mapServerError(raw.error_code);
+        return;
+      }
+      const list = raw.recipe === undefined ? [] : raw.recipe;
+      this.recipes = this.mapRecipeList(list);
+      const book = raw.recipe_book === undefined ? [] : raw.recipe_book;
+      this.libraryTitle = book.length > 0
+        ? (book[0].label === undefined || book[0].label === '' ? '创意色彩灵感库' : book[0].label)
+        : '创意色彩灵感库';
+    } catch (e) {
+      this.recipesError = this.mapNetworkError(e);
+    }
+  }
+
+  /** 本账号已保存的方案：/bff/recipe 的 localRecipes。 */
+  async loadSaved(): Promise<void> {
+    if (this.mockMode) return;
+    this.savedError = '';
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.savedError = ERR_SESSION;
       this.onSessionExpired();
       return;
     }
@@ -583,43 +640,6 @@ export class NikonCloudService {
       };
       const res = await this.postCwp('/bff/recipe', JSON.stringify(req), token);
       if (res.code === 401) {
-        this.recipesError = ERR_SESSION;
-        this.onSessionExpired();
-        return;
-      }
-      if (res.code !== 200) {
-        this.recipesError = `加载色彩方案失败（HTTP ${res.code}）`;
-        return;
-      }
-      const raw = JSON.parse(res.body) as NikonRecipeIndexRaw;
-      if (raw.error_code) {
-        this.recipesError = this.mapServerError(raw.error_code);
-        return;
-      }
-      const list = raw.localRecipes === undefined ? [] : raw.localRecipes;
-      this.recipes = this.mapRecipeList(list);
-    } catch (e) {
-      this.recipesError = this.mapNetworkError(e);
-    }
-  }
-
-  async loadSaved(): Promise<void> {
-    if (this.mockMode) return;
-    this.savedError = '';
-    const token = await this.ensureAccessToken();
-    if (token === '') {
-      this.savedError = ERR_SESSION;
-      this.onSessionExpired();
-      return;
-    }
-    try {
-      const req: PublishedRequest = {
-        country: this.country(),
-        bookId: this.selectedBookId === '' ? null : this.selectedBookId,
-        sortType: 0
-      };
-      const res = await this.postCwp('/bff/recipe/published', JSON.stringify(req), token);
-      if (res.code === 401) {
         this.savedError = ERR_SESSION;
         this.onSessionExpired();
         return;
@@ -628,12 +648,12 @@ export class NikonCloudService {
         this.savedError = `加载已保存方案失败（HTTP ${res.code}）`;
         return;
       }
-      const raw = JSON.parse(res.body) as NikonPublishedRaw;
+      const raw = JSON.parse(res.body) as NikonRecipeIndexRaw;
       if (raw.error_code) {
         this.savedError = this.mapServerError(raw.error_code);
         return;
       }
-      const recipeList = raw.recipes === undefined ? [] : raw.recipes;
+      const recipeList = raw.localRecipes === undefined ? [] : raw.localRecipes;
       this.savedRecipes = this.mapRecipeList(recipeList);
       const bookList = raw.books === undefined ? [] : raw.books;
       this.books = bookList.map((b: NikonBookRaw) => this.mapBook(b));
@@ -667,8 +687,7 @@ export class NikonCloudService {
     try {
       const req: HomeRequest = {
         lang_code: this.lang(),
-        country: this.country(),
-        check_registered_nic: 1
+        country: this.country()
       };
       const res = await this.postCwp('/bff/home', JSON.stringify(req), token);
       if (res.code !== 200) return;
@@ -956,7 +975,10 @@ export class NikonCloudService {
       if (creatorRaw === 'myself') {
         creator = '我';
         creatorKind = 'mine';
-      } else if (creatorRaw !== '') {
+      } else if (creatorRaw === 'other' || creatorRaw === '') {
+        creator = '其他创作者';
+        creatorKind = 'other';
+      } else {
         creator = creatorRaw;
         creatorKind = 'other';
       }
@@ -964,9 +986,19 @@ export class NikonCloudService {
       if (creatorRaw === 1) {
         creator = '我';
         creatorKind = 'mine';
+      } else {
+        creator = '其他创作者';
+        creatorKind = 'other';
       }
     }
-    const imageUrl = resolveImageUrl(raw.img?.url ?? raw.image?.url ?? '');
+    let rawImage = '';
+    if (typeof raw.img === 'string') {
+      rawImage = raw.img;
+    } else if (raw.img !== undefined) {
+      rawImage = raw.img.url ?? '';
+    }
+    if (rawImage === '' && raw.image !== undefined) rawImage = raw.image.url ?? '';
+    const imageUrl = resolveImageUrl(rawImage);
     const description = cleanText(raw.description ?? raw.caption ?? raw.comment ?? '');
     const dataStatus = raw.dataStatus === undefined
       ? (raw.data_status === undefined ? 0 : raw.data_status) : raw.dataStatus;
@@ -1100,6 +1132,7 @@ export class NikonCloudService {
 
   private loadMockData(): void {
     this.recipes = NikonCloudMock.recipes();
+    this.libraryTitle = '创意色彩灵感库';
     this.books = NikonCloudMock.books();
     this.selectedBookId = '';
     this.savedRecipes = this.mockBookRecipes('');
@@ -1349,6 +1382,7 @@ export class NikonCloudService {
 
   private clearData(): void {
     this.recipes = [];
+    this.libraryTitle = '创意色彩灵感库';
     this.books = [];
     this.selectedBookId = '';
     this.savedRecipes = [];

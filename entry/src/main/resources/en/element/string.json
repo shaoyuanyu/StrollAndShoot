@@ -1279,6 +1279,18 @@
     {
       "name": "nikon_cloud_book_all",
       "value": "All recipes"
+    },
+    {
+      "name": "nikon_cloud_badge_public",
+      "value": "Public"
+    },
+    {
+      "name": "nikon_cloud_load_more",
+      "value": "Load more"
+    },
+    {
+      "name": "nikon_cloud_account_label",
+      "value": "Nikon account"
     }
   ]
 }

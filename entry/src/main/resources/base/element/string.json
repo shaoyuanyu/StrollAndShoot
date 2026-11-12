@@ -1279,6 +1279,18 @@
     {
       "name": "nikon_cloud_book_all",
       "value": "全部方案"
+    },
+    {
+      "name": "nikon_cloud_badge_public",
+      "value": "公开"
+    },
+    {
+      "name": "nikon_cloud_load_more",
+      "value": "加载更多"
+    },
+    {
+      "name": "nikon_cloud_account_label",
+      "value": "尼康账号"
     }
   ]
 }
