@@ -77,16 +77,16 @@ export struct NikonRecipeImage {
   }
 }
 
-/** 两列网格里的一张方案卡：大图 + 名称 + 创作者。 */
+/**
+ * 两列网格里的一张方案卡。
+ *
+ * 只保留方案名这一组文字：接口里的 creator 大多是「Nikon」「其他创作者」，
+ * 逐卡重复只是噪音；作者与日期放在详情面板里。
+ */
 @ComponentV2
 export struct NikonRecipeCard {
   @Param recipe: NikonRecipe = EMPTY_RECIPE;
   @Event onTap: (recipe: NikonRecipe) => void = (_recipe: NikonRecipe) => {};
-
-  private creatorText(): string {
-    if (this.recipe.creator !== '') return this.recipe.creator;
-    return this.recipe.dateText;
-  }
 
   build() {
     Column() {
@@ -102,26 +102,19 @@ export struct NikonRecipeCard {
       .width('100%')
       .aspectRatio(1.5)
 
-      Column({ space: 4 }) {
+      Column() {
         Text(this.recipe.name)
-          .fontSize(FontSize.Body)
-          .fontWeight(FontWeight.Bold)
+          .fontSize(FontSize.CardTitle)
+          .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
-          .lineHeight(18)
-          .height(38)
+          .lineHeight(22)
+          .height(44)
           .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-
-        Text(this.creatorText())
-          .fontSize(FontSize.Caption)
-          .fontColor($r('app.color.text_secondary'))
-          .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
       }
       .width('100%')
-      .padding({ left: 10, right: 10, top: 8, bottom: 10 })
+      .padding({ left: 12, right: 12, top: 8, bottom: 12 })
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
@@ -156,25 +149,15 @@ export struct NikonRecipeHero {
         })
         .hitTestBehavior(HitTestMode.None)
 
-      Column({ space: 4 }) {
-        Text(this.recipe.name)
-          .fontSize(FontSize.Title)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Color.White)
-          .lineHeight(28)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-        Text(this.recipe.creator)
-          .fontSize(FontSize.Caption)
-          .fontColor('#CCFFFFFF')
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, bottom: 16 })
-      .alignItems(HorizontalAlign.Start)
+      Text(this.recipe.name)
+        .fontSize(FontSize.Title)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Color.White)
+        .lineHeight(28)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+        .padding({ left: 16, right: 16, bottom: 16 })
     }
     .width('100%')
     .aspectRatio(1.55)
@@ -251,7 +234,7 @@ export struct NikonCameraRow {
               .borderRadius(pillRadius(6))
               .backgroundColor(this.statusColor())
             Text(this.statusText())
-              .fontSize(FontSize.Micro)
+              .fontSize(FontSize.Caption)
               .fontColor(this.statusColor())
               .maxLines(1)
           }
@@ -326,7 +309,7 @@ export struct NikonCameraSlotCard {
             .width('100%').height(SLOT_IMAGE_HEIGHT)
 
             Text(`${this.slot.index + 1}`)
-              .fontSize(9)
+              .fontSize(FontSize.Micro)
               .fontColor($r('app.color.text_on_dark'))
               .width(16).height(16)
               .textAlign(TextAlign.Center)
@@ -349,7 +332,7 @@ export struct NikonCameraSlotCard {
         .height(SLOT_HEIGHT)
         .padding(6)
         .backgroundColor($r('app.color.bg_page'))
-        .borderRadius(14)
+        .borderRadius(Radius.Inner)
         .onClick(() => {
           if (this.slot.recipe !== null) this.onOpen(this.slot.recipe);
         })
@@ -375,14 +358,14 @@ export struct NikonCameraSlotCard {
             .fontSize(FontSize.PageTitle)
             .fontColor($r('app.color.text_tertiary'))
           Text($r('app.string.nikon_cloud_slot_empty'))
-            .fontSize(FontSize.Micro)
+            .fontSize(FontSize.Caption)
             .fontColor($r('app.color.text_tertiary'))
         }
         .width('100%')
         .height(SLOT_HEIGHT)
         .justifyContent(FlexAlign.Center)
         .backgroundColor($r('app.color.bg_page'))
-        .borderRadius(14)
+        .borderRadius(Radius.Inner)
         .border({ width: 1, color: $r('app.color.divider'), style: BorderStyle.Dashed })
       }
     }
@@ -421,38 +404,36 @@ export struct NikonCloudEmpty {
   }
 }
 
-/** 列表顶部的区块标题：标题在左，数量/状态在右。 */
+/**
+ * 区块标题：13vp 辅助文字，与设置页的「存储 / 关于 / 调试」同级。
+ *
+ * 不使用 16vp 粗体——那是卡片标题的层级；区块标题太重会和卡片标题打架。
+ * 加载状态由标题栏的刷新按钮统一表达，这里不再重复转圈。
+ */
 @ComponentV2
 export struct NikonSectionHeader {
   @Param title: ResourceStr = '';
   @Param caption: ResourceStr = '';
-  @Param busy: boolean = false;
 
   build() {
     Row({ space: 8 }) {
       Text(this.title)
-        .fontSize(FontSize.CardTitle)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_primary'))
+        .fontSize(FontSize.Section)
+        .fontColor($r('app.color.text_secondary'))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
 
-      if (this.busy) {
-        LoadingProgress()
-          .width(14).height(14)
-          .color($r('app.color.primary'))
-      }
       if (this.caption !== '') {
         Text(this.caption)
           .fontSize(FontSize.Caption)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor($r('app.color.text_tertiary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
     }
     .width('100%')
-    .padding({ left: 2, right: 2, top: 2, bottom: 2 })
+    .padding({ top: 2, bottom: 2 })
     .alignItems(VerticalAlign.Center)
   }
 }

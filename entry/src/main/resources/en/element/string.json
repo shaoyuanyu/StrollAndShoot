@@ -1026,11 +1026,11 @@
     },
     {
       "name": "nikon_cloud_login_title",
-      "value": "Sign in to Nikon Imaging Cloud"
+      "value": "Sign in"
     },
     {
       "name": "nikon_cloud_login_subtitle",
-      "value": "Browse and manage recipes with your Nikon account"
+      "value": "Sync recipes and cameras with your account"
     },
     {
       "name": "nikon_cloud_login_password",
@@ -1042,7 +1042,7 @@
     },
     {
       "name": "nikon_cloud_account_hint",
-      "value": "Nikon account (email/phone)"
+      "value": "Email or phone"
     },
     {
       "name": "nikon_cloud_password_hint",
@@ -1062,7 +1062,7 @@
     },
     {
       "name": "nikon_cloud_resend_code",
-      "value": "%1$ds"
+      "value": "Resend in %1$ds"
     },
     {
       "name": "nikon_cloud_code_sent",
@@ -1086,15 +1086,15 @@
     },
     {
       "name": "nikon_cloud_mock_title",
-      "value": "Built-in sample data"
+      "value": "Sample data"
     },
     {
       "name": "nikon_cloud_mock_desc",
-      "value": "Uses built-in samples instead of Nikon servers, for emulator verification."
+      "value": "Browse built-in samples offline, without connecting to Nikon."
     },
     {
       "name": "nikon_cloud_enter_demo",
-      "value": "Enter offline demo"
+      "value": "Enter demo"
     },
     {
       "name": "nikon_cloud_offline_hint",
@@ -1126,11 +1126,11 @@
     },
     {
       "name": "nikon_cloud_saved_count",
-      "value": "%1$d saved recipes"
+      "value": "%1$d recipes"
     },
     {
       "name": "nikon_cloud_available_cameras_count",
-      "value": "%1$d available cameras"
+      "value": "%1$d cameras"
     },
     {
       "name": "nikon_cloud_refreshing",
@@ -1302,11 +1302,15 @@
     },
     {
       "name": "nikon_cloud_slots_count",
-      "value": "%1$d of %2$d registered"
+      "value": "%1$d / %2$d"
     },
     {
       "name": "nikon_cloud_page_subtitle_login",
-      "value": "Sign in to Nikon"
+      "value": "Not signed in"
+    },
+    {
+      "name": "nikon_cloud_page_subtitle_demo",
+      "value": "No account needed"
     },
     {
       "name": "nikon_cloud_logout_title",

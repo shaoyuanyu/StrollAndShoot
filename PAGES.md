@@ -129,13 +129,17 @@ NavDestination，标签页容器。持有标签状态、下载进度、已下载
   - 登录后三段：灵感库 / 已保存 / 相机。
   - 分段控件用 `buttonBackgroundColor` 做关掉磨砂时的兜底；登录态切换第三段会调用 `setMockMode`，登录后切换只改 `activeTab`。
 - 页面按 `NikonCloudService.state` 分三态：`loggedOut` 登录视图、`loading` 居中加载、`ready` 主视图。主视图内容：
-  - **灵感库**：两列 `Grid`；第一条是 `NikonRecipeHero` 大图，其余 `NikonRecipeCard`；一次 30 条，底部「加载更多」。展示 `/bff/authed/recipe/release` 的「创意色彩灵感库」公开方案（本账号 144 条）。区块标题用 `libraryTitle` + 总数。点卡片打开 `bindSheet` 详情。
-  - **已保存**：同一个 `Grid`（无 hero），展示 `/bff/recipe` 的 `localRecipes`（本账号 11 条）；方案册用 `NikonChip` 横向胶囊，0 个方案册时不显示。**不要再用 `/bff/recipe/published` 充当已保存**，该接口在无方案册的账号上返回 500 + `E01_9998`。
-  - **相机**：上半部分是 `/bff/recipe/camera` 的设备列表（选中项蓝色 check），**固件/连接状态用 `/bff/home` 按序列号或名称补齐**；下半部分把当前相机 9 个槽位放在一张白卡里，3×3 排列，带序号徽标与右上角移除按钮。槽位右上角 `xmark` 走确认框，确认后调用 `DELETE /camera/{guid}/{deviceId}/{recipeId}`；点击槽位打开同一张详情面板。
-- 登录视图：深色 Nikon 品牌头图 + 白卡表单；手机号 11 位、验证码 6 位、发送后 60 秒倒计时。网络与 cookie 全部在 `NikonCloudService`，页面不直接发请求。第三段「离线演示」显示内置示例说明与「进入离线演示」按钮，不再用 `Toggle`。
-- 详情面板用 `bindSheet`：`GlassEffect.isEnabled()` 时给 `ImmersiveMaterial(THICK)`；关闭磨砂玻璃时显式 `backgroundColor(bg_surface)` + `BlurStyle.NONE`，否则模拟器上 sheet 会透出下层页面。
+  - **灵感库**：两列 `Grid`；第一条是 `NikonRecipeHero` 大图，其余 `NikonRecipeCard`；一次 30 条，底部「加载更多」。展示 `/bff/authed/recipe/release` 的「创意色彩灵感库」公开方案（本账号 144 条）。顶部只留一行「144 个方案」计数，**不再重复放「创意色彩灵感库」区块标题**；页签本身已经说明了内容。点卡片打开 `bindSheet` 详情。
+  - **已保存**：同一个 `Grid`（无 hero），展示 `/bff/recipe` 的 `localRecipes`（本账号 11 条）；顶部只留「11 个方案」，方案册用 `NikonChip` 横向胶囊，0 个方案册时不显示。**不要再用 `/bff/recipe/published` 充当已保存**，该接口在无方案册的账号上返回 500 + `E01_9998`。
+  - **相机**：上半部分是 `/bff/recipe/camera` 的设备列表（选中项蓝色 check），**固件/连接状态用 `/bff/home` 按序列号或名称补齐**；下半部分把当前相机 9 个槽位放在一张白卡里，3×3 排列，带序号徽标与右上角移除按钮。区块标签是 13vp 的「我的相机」「相机上的方案」，后者右侧只显示「5 / 9」；**不再写「按相机上的显示顺序排列」这类说明**。槽位右上角 `xmark` 走确认框，确认后调用 `DELETE /camera/{guid}/{deviceId}/{recipeId}`；点击槽位打开同一张详情面板。
+- **文字层级**：页面标题 20 Bold、标题栏副标题 12；区块标签 13 Secondary（与设置页「存储 / 关于 / 调试」同级，不用 16 Bold）；卡片标题 16 Medium；hero 与详情标题 22 Bold；正文 15；说明与计数 12/13。页签统一 15，未选中 Regular、选中 Medium，不再用 Bold 把段控做得比页标题还重。
+- 卡片**只放方案名这一组文字**。接口里的 `creator` 大量是「Nikon」或「其他创作者」，逐卡重复只是噪音；作者信息只在详情面板出现，且官方显示「官方」、本人显示「我」、真实作者才显示名字，通用「其他创作者」隐藏。计数走本地化复数资源（`nikon_recipe_count`，英文 1 recipe / N recipes），不再写「共 N 个色彩方案」。
+- 标题栏副标题显示脱敏账号（如 `139****3026`），不直接铺完整手机号；演示账号显示「演示账号」。
+- 登录视图：深色 Nikon 品牌头图 + 白卡表单；表单标题 16 Medium，只保留一组「登录账号 / 登录后同步…」说明；手机号 11 位、验证码 6 位、发送后 60 秒倒计时。网络与 cookie 全部在 `NikonCloudService`，页面不直接发请求。第三段「离线演示」显示「示例数据」卡与「进入演示」按钮，不再用 `Toggle`，也不再重复「离线演示」徽标与提示。
+- 登录态切换**不要**再监听 `svc.mockMode` 回写 `loginMode`：从「离线演示」切回「短信验证码」时会被重置成「账号密码」（已修，2026-11-13）。`onStateChanged` 只在 state 变化时同步。
+- 详情面板用 `bindSheet`：`GlassEffect.isEnabled()` 时给 `ImmersiveMaterial(THICK)`；关闭磨砂玻璃时显式 `backgroundColor(bg_surface)` + `BlurStyle.NONE`，否则模拟器上 sheet 会透出下层页面。详情日期本地化到日（`formatDayKey`），底部不再放「注册到相机会自动同步」的长说明；占位图不重复画方案名，方案名只在图片下方出现一次。
 - 所有卡片 24vp 圆角、无描边，页面左右 16vp 边距，Grid 间距 10vp；空态/加载/错误都包在白卡里。暗色模式使用 dark 资源，已验证。
-- 模拟器在数据加载期间，标题栏的 `LoadingProgress` / 材质可能画出蓝色斜线或三角形；加载完成后消失，属于模拟器 GPU 现象，真机需复核。
+- 模拟器在数据加载/切换页签时，标题栏的 `LoadingProgress` / 材质偶尔会画出蓝色斜线或大片紫色楔形；切一下页签或等待重绘后消失，属于模拟器 GPU 现象，真机需复核。
 
 ### CacheManagementPage.ets
 

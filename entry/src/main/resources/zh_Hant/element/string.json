@@ -1026,11 +1026,11 @@
     },
     {
       "name": "nikon_cloud_login_title",
-      "value": "登入尼康雲創"
+      "value": "登入帳號"
     },
     {
       "name": "nikon_cloud_login_subtitle",
-      "value": "使用尼康帳號瀏覽與管理色彩方案"
+      "value": "登入後同步色彩方案與相機"
     },
     {
       "name": "nikon_cloud_login_password",
@@ -1042,7 +1042,7 @@
     },
     {
       "name": "nikon_cloud_account_hint",
-      "value": "尼康帳號（電子郵件/手機號碼）"
+      "value": "電子郵件或手機號碼"
     },
     {
       "name": "nikon_cloud_password_hint",
@@ -1062,7 +1062,7 @@
     },
     {
       "name": "nikon_cloud_resend_code",
-      "value": "%1$ds"
+      "value": "%1$ds 後重發"
     },
     {
       "name": "nikon_cloud_code_sent",
@@ -1086,15 +1086,15 @@
     },
     {
       "name": "nikon_cloud_mock_title",
-      "value": "內建範例資料"
+      "value": "範例資料"
     },
     {
       "name": "nikon_cloud_mock_desc",
-      "value": "不連線尼康伺服器，使用內建範例資料，方便模擬器驗收。"
+      "value": "不連線尼康伺服器，離線瀏覽範例內容。"
     },
     {
       "name": "nikon_cloud_enter_demo",
-      "value": "進入離線示範"
+      "value": "進入示範"
     },
     {
       "name": "nikon_cloud_offline_hint",
@@ -1122,15 +1122,15 @@
     },
     {
       "name": "nikon_cloud_recipe_count",
-      "value": "共 %1$d 個色彩方案"
+      "value": "%1$d 個方案"
     },
     {
       "name": "nikon_cloud_saved_count",
-      "value": "共 %1$d 個已儲存方案"
+      "value": "%1$d 個方案"
     },
     {
       "name": "nikon_cloud_available_cameras_count",
-      "value": "共 %1$d 台可用相機"
+      "value": "%1$d 台"
     },
     {
       "name": "nikon_cloud_refreshing",
@@ -1186,7 +1186,7 @@
     },
     {
       "name": "nikon_cloud_camera_slots",
-      "value": "相機上的色彩方案"
+      "value": "相機上的方案"
     },
     {
       "name": "nikon_cloud_camera_slots_limit",
@@ -1298,15 +1298,19 @@
     },
     {
       "name": "nikon_cloud_section_cameras",
-      "value": "我的照相機"
+      "value": "我的相機"
     },
     {
       "name": "nikon_cloud_slots_count",
-      "value": "已註冊 %1$d / %2$d"
+      "value": "%1$d / %2$d"
     },
     {
       "name": "nikon_cloud_page_subtitle_login",
-      "value": "登入尼康帳號"
+      "value": "未登入"
+    },
+    {
+      "name": "nikon_cloud_page_subtitle_demo",
+      "value": "無需帳號"
     },
     {
       "name": "nikon_cloud_logout_title",

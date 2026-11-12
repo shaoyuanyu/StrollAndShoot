@@ -64,6 +64,19 @@
           "value": "%d 条日志"
         }
       ]
+    },
+    {
+      "name": "nikon_recipe_count",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%d 个方案"
+        },
+        {
+          "quantity": "other",
+          "value": "%d 个方案"
+        }
+      ]
     }
   ]
 }

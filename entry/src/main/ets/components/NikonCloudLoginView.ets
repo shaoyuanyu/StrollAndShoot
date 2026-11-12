@@ -7,7 +7,7 @@
  */
 import { NikonCloudService } from '../services/NikonCloudService';
 import { WindowUtils } from '../utils/WindowUtils';
-import { ControlHeight, FontSize, Radius, pillRadius } from '../utils/UiTokens';
+import { ControlHeight, FontSize, Radius, RowHeight, pillRadius } from '../utils/UiTokens';
 
 @ComponentV2
 export struct NikonCloudLoginView {
@@ -93,9 +93,9 @@ export struct NikonCloudLoginView {
   @Builder
   HeroBanner() {
     Stack({ alignContent: Alignment.BottomStart }) {
-      Column({ space: 5 }) {
+      Column({ space: 4 }) {
         Text('NIKON')
-          .fontSize(10)
+          .fontSize(FontSize.Micro)
           .fontWeight(FontWeight.Medium)
           .fontColor('#E8B84A')
           .letterSpacing(2)
@@ -103,15 +103,12 @@ export struct NikonCloudLoginView {
           .fontSize(FontSize.Title)
           .fontWeight(FontWeight.Bold)
           .fontColor(Color.White)
-        Text($r('app.string.nikon_cloud_login_hero_sub'))
-          .fontSize(FontSize.Caption)
-          .fontColor('#CFE0E6')
       }
       .alignItems(HorizontalAlign.Start)
-      .padding({ left: 18, right: 18, bottom: 18 })
+      .padding({ left: 18, right: 18, bottom: 20 })
     }
     .width('100%')
-    .height(156)
+    .height(140)
     .borderRadius(Radius.Card)
     .clip(true)
     .linearGradient({
@@ -127,15 +124,16 @@ export struct NikonCloudLoginView {
   @Builder
   LoginForm() {
     Column({ space: 14 }) {
-      Column({ space: 3 }) {
+      Column({ space: 4 }) {
         Text($r('app.string.nikon_cloud_login_title'))
-          .fontSize(FontSize.PageTitle)
-          .fontWeight(FontWeight.Bold)
+          .fontSize(FontSize.CardTitle)
+          .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .width('100%')
         Text($r('app.string.nikon_cloud_login_subtitle'))
           .fontSize(FontSize.Caption)
           .fontColor($r('app.color.text_secondary'))
+          .lineHeight(18)
           .width('100%')
       }
       .width('100%')
@@ -149,7 +147,7 @@ export struct NikonCloudLoginView {
               .fontColor([$r('app.color.text_tertiary')])
             TextInput({ placeholder: $r('app.string.nikon_cloud_account_hint'), text: this.username })
               .layoutWeight(1)
-              .height(56)
+              .height(RowHeight.Single)
               .fontSize(FontSize.Body)
               .fontColor($r('app.color.text_primary'))
               .placeholderColor($r('app.color.text_tertiary'))
@@ -173,7 +171,7 @@ export struct NikonCloudLoginView {
               .type(InputType.Password)
               .showPasswordIcon(true)
               .layoutWeight(1)
-              .height(56)
+              .height(RowHeight.Single)
               .fontSize(FontSize.Body)
               .fontColor($r('app.color.text_primary'))
               .placeholderColor($r('app.color.text_tertiary'))
@@ -193,7 +191,7 @@ export struct NikonCloudLoginView {
               .type(InputType.PhoneNumber)
               .maxLength(11)
               .layoutWeight(1)
-              .height(56)
+              .height(RowHeight.Single)
               .fontSize(FontSize.Body)
               .fontColor($r('app.color.text_primary'))
               .placeholderColor($r('app.color.text_tertiary'))
@@ -217,7 +215,7 @@ export struct NikonCloudLoginView {
               .type(InputType.Number)
               .maxLength(6)
               .layoutWeight(1)
-              .height(56)
+              .height(RowHeight.Single)
               .fontSize(FontSize.Body)
               .fontColor($r('app.color.text_primary'))
               .placeholderColor($r('app.color.text_tertiary'))
@@ -228,7 +226,7 @@ export struct NikonCloudLoginView {
             Button(this.countdown > 0
               ? $r('app.string.nikon_cloud_resend_code', this.countdown)
               : $r('app.string.nikon_cloud_send_code'))
-              .width(100)
+              .width(110)
               .height(32)
               .fontSize(FontSize.Caption)
               .fontColor($r('app.color.primary'))
@@ -251,6 +249,7 @@ export struct NikonCloudLoginView {
         Text(this.svc.loginError)
           .fontSize(FontSize.Caption)
           .fontColor($r('app.color.status_error'))
+          .lineHeight(18)
           .width('100%')
       }
 
@@ -287,24 +286,16 @@ export struct NikonCloudLoginView {
   @Builder
   DemoCard() {
     Column({ space: 12 }) {
-      Row({ space: 8 }) {
-        Text($r('app.string.nikon_cloud_mock_badge'))
-          .fontSize(FontSize.Micro)
-          .fontColor($r('app.color.primary'))
-          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-          .backgroundColor($r('app.color.primary_soft'))
-          .borderRadius(Radius.Chip)
-        Text($r('app.string.nikon_cloud_mock_title'))
-          .fontSize(FontSize.CardTitle)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.text_primary'))
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
+      Text($r('app.string.nikon_cloud_mock_title'))
+        .fontSize(FontSize.CardTitle)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary'))
+        .width('100%')
 
       Text($r('app.string.nikon_cloud_mock_desc'))
         .fontSize(FontSize.Body)
         .fontColor($r('app.color.text_secondary'))
+        .lineHeight(22)
         .width('100%')
 
       Button() {
@@ -327,11 +318,6 @@ export struct NikonCloudLoginView {
       .borderRadius(pillRadius(ControlHeight.Bar))
       .enabled(!this.svc.authBusy)
       .onClick(() => { this.onEnterDemo(); })
-
-      Text($r('app.string.nikon_cloud_offline_hint'))
-        .fontSize(FontSize.Caption)
-        .fontColor($r('app.color.text_tertiary'))
-        .width('100%')
     }
     .width('100%')
     .padding(16)
