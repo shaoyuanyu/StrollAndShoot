@@ -737,7 +737,8 @@ export struct MainScreen {
               this.syncDownloadedKeys();
             },
             onOpenGpsManagement: () => { this.pageInfos.pushPath({ name: 'GpsManagementPage' }); },
-            onOpenCacheManagement: () => { this.pageInfos.pushPath({ name: 'CacheManagementPage' }); }
+            onOpenCacheManagement: () => { this.pageInfos.pushPath({ name: 'CacheManagementPage' }); },
+            onOpenNikonCloud: () => { this.pageInfos.pushPath({ name: 'NikonCloudPage' }); }
           })
         }
         .tabBar(this.TabItem($r('app.string.tab_settings'), $r('sys.symbol.gearshape'), 2))

@@ -113,11 +113,23 @@ NavDestination，标签页容器。持有标签状态、下载进度、已下载
 - 导航类行带 `chevron_right`（定位记录管理、缩略图缓存）。删除定位记录统一放在「定位记录管理」页（多选批量删除，或全屏轨迹页「更多」里删当天），设置页不再提供「清除定位记录」入口，避免误触。
 - 调试日志面板仍是等宽字体、高 240vp，只在调试包里渲染。
 - 调试区新增「模拟 GPS 轨迹」开关：以当前定位为起点生成相机图案，覆盖今天的地图/列表显示；真实 `gps_records.jsonl` 不变，关掉开关立即恢复。仅 debug 包可见。
+- 调试区新增「尼康云创」入口（仅 debug 包）：行内标注「仅调试」，点击进入 `NikonCloudPage`；账号、色彩方案与相机功能见下文「NikonCloudPage.ets」。
 - 调试区新增「关闭磨砂玻璃」开关（2026-11-09，仅 debug 包）：打开后 `utils/GlassEffect.ets` 把所有 `.systemMaterial(...)` 换成官方 `uiMaterial.Material.empty`、`backgroundBlurStyle` 换成 `BlurStyle.NONE`、`linearGradientBlur` 半径归零。模拟器 GPU 不支持磨砂着色器，材质叠加时会画出乱花的多边形，打开它才能拿截图验收布局与交互；真机不需要。
 
 调试包判定与模拟相机见 [AGENTS.md](AGENTS.md) 的「调试用的虚拟相机」；模拟 GPS 轨迹见上文「SettingsPage.ets」。
 
 - 「外观 → 语言」提供跟随系统 / 简体中文 / 繁體中文 / English；默认跟随系统。选项切换后弹「应用将重启」确认框，确认后调用 `i18n.System.setAppPreferredLanguage()` 并用 `ApplicationContext.restartApp()` 重启进程（官方要求冷启动才重新加载资源）。语言偏好存在独立的 `model/LanguageStore.ets`，不要追加到 `SettingsStore`。
+
+### NikonCloudPage.ets（尼康云创，仅调试）
+
+- 入口在**设置 → 调试 → 尼康云创**，行标题旁有「仅调试」胶囊；`onOpenNikonCloud` 把 `NikonCloudPage` push 到 `MainScreen` 的 `NavPathStack`。页面本身也是 `NavDestination` + `PageHeader`，和其他二级页一致。
+- 页面按 `NikonCloudService.state` 分三态：`loggedOut` 显示登录视图、`loading` 显示加载、`ready` 显示主视图。主视图顶部是账号卡（头像/名称/邮箱或手机号/刷新/退出），下面三个页签：
+  - **灵感库**：`NikonRecipeCard` 列表，展示 `/bff/recipe` 返回的全部色彩方案；点卡片打开 `bindSheet` 详情（渐变大图、创作者、简介、优化校准、色彩参数、拍摄信息）。
+  - **已保存**：顶部「全部方案」+ 方案册横向胶囊，下面是 `/bff/recipe/published` 返回的方案列表；切换方案册会重新请求。
+  - **相机**：上半部分是可用照相机（名称/序列号/固件/连接状态），下半部分是当前相机 9 个色彩方案槽位。槽位右上角 `xmark` 走确认框，确认后调用 `DELETE /camera/{guid}/{deviceId}/{recipeId}`；点击槽位打开同一张详情面板。
+- 登录视图支持「账号密码」和「短信验证码」两种方式，用 `Select` 切换；手机号做 11 位本地校验，验证码 6 位校验，发送后 60 秒倒计时。网络与 cookie 全部在 `NikonCloudService`，页面不直接发请求。
+- 调试包默认打开「离线演示模式」：不连接尼康服务器，直接进入 15 条示例方案、3 个方案册、2 台模拟相机。关掉开关即可看到真实登录表单；该开关持久化在 `preferences` 的 `nikon_cloud.mock_mode`。
+- 详情面板用 `bindSheet`，材质与预览器详情面板同一套：`GlassEffect.isEnabled()` 时给 `ImmersiveMaterial(THICK)`，否则回退不透明底色。
 
 ### CacheManagementPage.ets
 

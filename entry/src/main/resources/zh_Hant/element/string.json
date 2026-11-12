@@ -1007,6 +1007,278 @@
     {
       "name": "viewer_share_scanning",
       "value": "掃描完成後才能取得原圖"
+    },
+    {
+      "name": "nikon_cloud_title",
+      "value": "尼康雲創"
+    },
+    {
+      "name": "nikon_cloud_page_subtitle_debug",
+      "value": "僅除錯"
+    },
+    {
+      "name": "nikon_cloud_page_subtitle",
+      "value": "僅除錯 · %1$s"
+    },
+    {
+      "name": "nikon_cloud_settings_subtitle",
+      "value": "僅除錯 · 帳號、色彩方案與相機"
+    },
+    {
+      "name": "nikon_cloud_login_title",
+      "value": "登入尼康雲創"
+    },
+    {
+      "name": "nikon_cloud_login_subtitle",
+      "value": "使用尼康帳號瀏覽與管理色彩方案"
+    },
+    {
+      "name": "nikon_cloud_login_password",
+      "value": "帳號密碼"
+    },
+    {
+      "name": "nikon_cloud_login_sms",
+      "value": "簡訊驗證碼"
+    },
+    {
+      "name": "nikon_cloud_account_hint",
+      "value": "尼康帳號（電子郵件/手機號碼）"
+    },
+    {
+      "name": "nikon_cloud_password_hint",
+      "value": "密碼"
+    },
+    {
+      "name": "nikon_cloud_phone_hint",
+      "value": "手機號碼"
+    },
+    {
+      "name": "nikon_cloud_code_hint",
+      "value": "簡訊驗證碼"
+    },
+    {
+      "name": "nikon_cloud_send_code",
+      "value": "取得驗證碼"
+    },
+    {
+      "name": "nikon_cloud_resend_code",
+      "value": "%1$ds"
+    },
+    {
+      "name": "nikon_cloud_code_sent",
+      "value": "驗證碼已傳送"
+    },
+    {
+      "name": "nikon_cloud_login_button",
+      "value": "登入"
+    },
+    {
+      "name": "nikon_cloud_logging_in",
+      "value": "登入中…"
+    },
+    {
+      "name": "nikon_cloud_login_hero_sub",
+      "value": "色彩方案 · 靈感庫"
+    },
+    {
+      "name": "nikon_cloud_mock_badge",
+      "value": "離線示範"
+    },
+    {
+      "name": "nikon_cloud_mock_title",
+      "value": "內建範例資料"
+    },
+    {
+      "name": "nikon_cloud_mock_desc",
+      "value": "不連線尼康伺服器，使用內建範例資料，方便模擬器驗收。"
+    },
+    {
+      "name": "nikon_cloud_enter_demo",
+      "value": "進入離線示範"
+    },
+    {
+      "name": "nikon_cloud_offline_hint",
+      "value": "離線示範資料僅供介面驗收。"
+    },
+    {
+      "name": "nikon_cloud_mock_mode",
+      "value": "離線示範模式"
+    },
+    {
+      "name": "nikon_cloud_mock_mode_desc",
+      "value": "不連線尼康伺服器，使用內建範例資料，方便模擬器驗收。"
+    },
+    {
+      "name": "nikon_cloud_tab_library",
+      "value": "靈感庫"
+    },
+    {
+      "name": "nikon_cloud_tab_saved",
+      "value": "已儲存"
+    },
+    {
+      "name": "nikon_cloud_tab_camera",
+      "value": "相機"
+    },
+    {
+      "name": "nikon_cloud_recipe_count",
+      "value": "共 %1$d 個色彩方案"
+    },
+    {
+      "name": "nikon_cloud_saved_count",
+      "value": "共 %1$d 個已儲存方案"
+    },
+    {
+      "name": "nikon_cloud_available_cameras_count",
+      "value": "共 %1$d 台可用相機"
+    },
+    {
+      "name": "nikon_cloud_refreshing",
+      "value": "正在重新整理…"
+    },
+    {
+      "name": "nikon_cloud_not_updated",
+      "value": "尚未載入"
+    },
+    {
+      "name": "nikon_cloud_updated_at",
+      "value": "更新於 %1$s"
+    },
+    {
+      "name": "nikon_cloud_refreshed",
+      "value": "已重新整理"
+    },
+    {
+      "name": "nikon_cloud_logout",
+      "value": "登出"
+    },
+    {
+      "name": "nikon_cloud_demo_badge",
+      "value": "示範資料"
+    },
+    {
+      "name": "nikon_cloud_demo_account",
+      "value": "示範帳號"
+    },
+    {
+      "name": "nikon_cloud_empty_recipes",
+      "value": "尚無色彩方案"
+    },
+    {
+      "name": "nikon_cloud_empty_recipes_hint",
+      "value": "登入後從尼康雲創同步色彩方案。"
+    },
+    {
+      "name": "nikon_cloud_empty_saved",
+      "value": "尚無已儲存方案"
+    },
+    {
+      "name": "nikon_cloud_empty_saved_hint",
+      "value": "在尼康雲創儲存的色彩方案會顯示在這裡。"
+    },
+    {
+      "name": "nikon_cloud_empty_cameras",
+      "value": "沒有可用的相機"
+    },
+    {
+      "name": "nikon_cloud_empty_cameras_hint",
+      "value": "請先在尼康雲創註冊相機。"
+    },
+    {
+      "name": "nikon_cloud_camera_slots",
+      "value": "相機上的色彩方案"
+    },
+    {
+      "name": "nikon_cloud_camera_slots_limit",
+      "value": "最多 9 個"
+    },
+    {
+      "name": "nikon_cloud_camera_slots_desc",
+      "value": "依相機上的顯示順序排列。"
+    },
+    {
+      "name": "nikon_cloud_empty_slots",
+      "value": "尚無已註冊的色彩方案"
+    },
+    {
+      "name": "nikon_cloud_empty_slots_hint",
+      "value": "在「已儲存」中選擇方案並註冊到相機。"
+    },
+    {
+      "name": "nikon_cloud_slot_empty",
+      "value": "空槽位"
+    },
+    {
+      "name": "nikon_cloud_serial_no",
+      "value": "序號 %1$s"
+    },
+    {
+      "name": "nikon_cloud_firmware_version",
+      "value": "韌體 %1$s"
+    },
+    {
+      "name": "nikon_cloud_connected",
+      "value": "已連線"
+    },
+    {
+      "name": "nikon_cloud_not_connected",
+      "value": "未連線"
+    },
+    {
+      "name": "nikon_cloud_connection_unknown",
+      "value": "狀態未知"
+    },
+    {
+      "name": "nikon_cloud_picture_control",
+      "value": "優化校準"
+    },
+    {
+      "name": "nikon_cloud_parameters",
+      "value": "色彩參數"
+    },
+    {
+      "name": "nikon_cloud_shooting_info",
+      "value": "拍攝資訊"
+    },
+    {
+      "name": "nikon_cloud_detail_hint",
+      "value": "在尼康雲創中把方案註冊到相機後，相機連線 Wi-Fi 時會自動同步。"
+    },
+    {
+      "name": "nikon_cloud_remove_title",
+      "value": "從相機移除"
+    },
+    {
+      "name": "nikon_cloud_remove_message",
+      "value": "確定從相機移除「%1$s」？"
+    },
+    {
+      "name": "nikon_cloud_badge_nikon",
+      "value": "官方"
+    },
+    {
+      "name": "nikon_cloud_badge_saved",
+      "value": "已儲存"
+    },
+    {
+      "name": "nikon_cloud_badge_camera",
+      "value": "相機"
+    },
+    {
+      "name": "nikon_cloud_badge_recipe",
+      "value": "方案"
+    },
+    {
+      "name": "nikon_cloud_loading",
+      "value": "正在載入…"
+    },
+    {
+      "name": "nikon_cloud_retry",
+      "value": "重試"
+    },
+    {
+      "name": "nikon_cloud_book_all",
+      "value": "全部方案"
     }
   ]
 }
