@@ -6,6 +6,7 @@
  * 全部交给 NikonCloudService。
  */
 import { NikonCloudService } from '../services/NikonCloudService';
+import { NikonCredentialStore, NikonSavedCredential } from '../services/NikonCredentialStore';
 import { WindowUtils } from '../utils/WindowUtils';
 import { ControlHeight, FontSize, Radius, RowHeight, pillRadius } from '../utils/UiTokens';
 
@@ -21,10 +22,37 @@ export struct NikonCloudLoginView {
   @Local phone: string = '';
   @Local code: string = '';
   @Local countdown: number = 0;
+  /** 用户显式勾选后才保存密码；默认关闭。 */
+  @Local savePassword: boolean = false;
   private timerId: number = -1;
+  private readonly credentials: NikonCredentialStore = NikonCredentialStore.getInstance();
+  private credentialLoaded: boolean = false;
+
+  aboutToAppear(): void {
+    this.loadSavedCredential();
+  }
 
   aboutToDisappear(): void {
     this.stopCountdown();
+  }
+
+  private async loadSavedCredential(): Promise<void> {
+    if (this.credentialLoaded) return;
+    const saved: NikonSavedCredential | null = await this.credentials.load();
+    this.credentialLoaded = true;
+    if (saved === null) return;
+    // 用户已经开始输入时不要覆盖；正常进入页面时字段应为空。
+    if (this.username !== '' || this.password !== '') return;
+    this.username = saved.username;
+    this.password = saved.password;
+    this.savePassword = true;
+  }
+
+  private onSavePasswordChanged(isOn: boolean): void {
+    this.savePassword = isOn;
+    if (!isOn) {
+      this.credentials.clear();
+    }
   }
 
   @Monitor('modeIndex')
@@ -75,8 +103,19 @@ export struct NikonCloudLoginView {
     if (this.svc.authBusy) return;
     if (this.modeIndex === 1) {
       await this.svc.loginWithSms(this.phone.trim(), this.code.trim());
+      return;
+    }
+    await this.svc.loginWithPassword(this.username.trim(), this.password);
+    if (this.svc.state !== 'ready') return;
+    if (this.savePassword) {
+      const saved = await this.credentials.save(this.username.trim(), this.password);
+      if (saved) {
+        this.toast($r('app.string.nikon_cloud_password_saved'));
+      } else {
+        this.toast($r('app.string.nikon_cloud_password_save_failed'));
+      }
     } else {
-      await this.svc.loginWithPassword(this.username.trim(), this.password);
+      await this.credentials.clear();
     }
   }
 
@@ -119,6 +158,31 @@ export struct NikonCloudLoginView {
         ['#2C5A66', 1.0]
       ]
     })
+  }
+
+  @Builder
+  SavePasswordRow() {
+    Row({ space: 10 }) {
+      Toggle({ type: ToggleType.Checkbox, isOn: this.savePassword })
+        .selectedColor($r('app.color.primary'))
+        .enabled(!this.svc.authBusy)
+        .onChange((isOn: boolean) => { this.onSavePasswordChanged(isOn); })
+
+      Column({ space: 2 }) {
+        Text($r('app.string.nikon_cloud_save_password'))
+          .fontSize(FontSize.Body)
+          .fontColor($r('app.color.text_primary'))
+          .width('100%')
+        Text($r('app.string.nikon_cloud_save_password_hint'))
+          .fontSize(FontSize.Caption)
+          .fontColor($r('app.color.text_tertiary'))
+          .width('100%')
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
   }
 
   @Builder
@@ -244,6 +308,10 @@ export struct NikonCloudLoginView {
       .backgroundColor($r('app.color.bg_page'))
       .borderRadius(Radius.Inner)
       .clip(true)
+
+      if (this.modeIndex === 0) {
+        this.SavePasswordRow()
+      }
 
       if (this.svc.loginError !== '') {
         Text(this.svc.loginError)

@@ -137,6 +137,7 @@ NavDestination，标签页容器。持有标签状态、下载进度、已下载
 - 标题栏副标题显示脱敏账号（如 `139****3026`），不直接铺完整手机号；演示账号显示「演示账号」。
 - 登录视图：深色 Nikon 品牌头图 + 白卡表单；表单标题 16 Medium，只保留一组「登录账号 / 登录后同步…」说明；手机号 11 位、验证码 6 位、发送后 60 秒倒计时。网络与 cookie 全部在 `NikonCloudService`，页面不直接发请求。第三段「离线演示」显示「示例数据」卡与「进入演示」按钮，不再用 `Toggle`，也不再重复「离线演示」徽标与提示。
 - 登录态切换**不要**再监听 `svc.mockMode` 回写 `loginMode`：从「离线演示」切回「短信验证码」时会被重置成「账号密码」（已修，2026-11-13）。`onStateChanged` 只在 state 变化时同步。
+- **保存密码（2026-11-13）**：账号密码表单下新增 `ToggleType.Checkbox`，默认不勾选；用户勾选且登录成功后，由 `NikonCredentialStore` 把账号 + 密码整段 JSON 写入 Asset Store Kit 的 `Tag.SECRET`（AES256-GCM，密钥在通用密钥库），下次进入登录页自动填入并保持勾选；取消勾选立即删除。短信登录不显示这一项。这里只做「预填」，不自动提交；token 仍有效时还是由 `restoreSession()` 直接进入。**密码不要写进 Preferences，也不要自己再包一层 HUKS**。
 - 详情面板用 `bindSheet`：`GlassEffect.isEnabled()` 时给 `ImmersiveMaterial(THICK)`；关闭磨砂玻璃时显式 `backgroundColor(bg_surface)` + `BlurStyle.NONE`，否则模拟器上 sheet 会透出下层页面。详情日期本地化到日（`formatDayKey`），底部不再放「注册到相机会自动同步」的长说明；占位图不重复画方案名，方案名只在图片下方出现一次。
 - 所有卡片 24vp 圆角、无描边，页面左右 16vp 边距，Grid 间距 10vp；空态/加载/错误都包在白卡里。暗色模式使用 dark 资源，已验证。
 - 模拟器在数据加载/切换页签时，标题栏的 `LoadingProgress` / 材质偶尔会画出蓝色斜线或大片紫色楔形；切一下页签或等待重绘后消失，属于模拟器 GPU 现象，真机需复核。

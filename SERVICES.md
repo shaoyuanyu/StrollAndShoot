@@ -256,8 +256,16 @@ interface PhotoEntry {
   3. `POST` 验证码，`maxRedirects: 0` 截住 302，从 `Location` 取 `code`；
   4. `POST /token`，`grant_type=authorization_code` + `code_verifier` 换 token。
   同一个 `HttpRequest` 实例 `enableAutoCookie(true)`（API 26），cookie 自动在 GET/POST 之间共享；页面销毁/登录结束后 `destroy()`。
-- token 存在 `preferences` 的 `nikon_cloud` 里（access/refresh/expires/guid/name/email/phone/country/language，明文，仅调试包可用）。到期前 60 秒自动 refresh；401 统一清会话回登录页。
+- token 存在 `preferences` 的 `nikon_cloud` 里（access/refresh/expires/guid/name/email/phone/country/language，明文，仅调试包可用）。到期前 60 秒自动 refresh；401 统一清会话回登录页。**这里的明文只指 token；「保存密码」不写 Preferences，走下面的 `NikonCredentialStore`。**
 - 登录成功后 `GET https://auth.accounts.cld.nikon.com.cn/auth/realms/user/protocol/openid-connect/userinfo`（`Authorization: Bearer`）取 `guid`、`countryCode`、`languageCode`，后续请求带 `country` 与 `lang_code`。**不要用 IR 的 `/info/userinfo`**：它只返回 `authority`/`nikonUserId`，没有 guid。
+
+### NikonCredentialStore（`services/NikonCredentialStore.ets`）
+
+- 只在用户勾选「保存密码」且账号密码登录成功后写入；保存的是 `{username,password}` 的 JSON 字节，整段放进 Asset Store Kit 的 `Tag.SECRET`，固定 alias `nikon_cloud_saved_login`；账号和密码都不放在 alias / data label 里。
+- Asset Store Kit 在安全环境完成加解密和访问控制（AES256-GCM，密钥在通用密钥库），不需要 `ohos.permission.STORE_PERSISTENT_DATA`，也不手搓加密。
+- 读：`asset.query`（`ReturnType.ALL`）→ UTF-8 解码 → JSON；没有记录 / 解析失败 / 服务不可用都返回 `null`，登录页保持空表单。写：`asset.add` + `CONFLICT_RESOLUTION.OVERWRITE`。清除：`asset.remove`，`24000002`（未找到）视为成功。
+- 取消勾选立即 `clear()`；登录成功但未勾选也会 `clear()`。只有保存/清除失败才打 hilog warn，日志里**不能出现账号或密码**。
+- 2026-11-13 在模拟器用临时自测验证过「写入 → 读取 → 登录页自动填入 → 取消勾选清除」；正式登录成功路径需要真实账号再走一遍。
 
 **数据接口（两个后端）**
 

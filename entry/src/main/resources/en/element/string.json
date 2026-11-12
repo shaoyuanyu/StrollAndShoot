@@ -1033,6 +1033,22 @@
       "value": "Sync recipes and cameras with your account"
     },
     {
+      "name": "nikon_cloud_save_password",
+      "value": "Save password"
+    },
+    {
+      "name": "nikon_cloud_save_password_hint",
+      "value": "Encrypted on this device; filled in next time"
+    },
+    {
+      "name": "nikon_cloud_password_saved",
+      "value": "Password saved"
+    },
+    {
+      "name": "nikon_cloud_password_save_failed",
+      "value": "Could not save password. Try again later."
+    },
+    {
       "name": "nikon_cloud_login_password",
       "value": "Account & password"
     },

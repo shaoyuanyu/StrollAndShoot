@@ -1033,6 +1033,22 @@
       "value": "登录后同步色彩方案与相机"
     },
     {
+      "name": "nikon_cloud_save_password",
+      "value": "保存密码"
+    },
+    {
+      "name": "nikon_cloud_save_password_hint",
+      "value": "加密保存在本机，下次自动填入"
+    },
+    {
+      "name": "nikon_cloud_password_saved",
+      "value": "密码已保存"
+    },
+    {
+      "name": "nikon_cloud_password_save_failed",
+      "value": "密码保存失败，请稍后重试"
+    },
+    {
       "name": "nikon_cloud_login_password",
       "value": "账号密码"
     },
