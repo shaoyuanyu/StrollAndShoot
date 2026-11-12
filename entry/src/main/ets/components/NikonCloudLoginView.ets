@@ -1,21 +1,21 @@
 /**
  * 尼康云创登录视图。
  *
- * 两种真实登录方式（账号密码 / 手机短信验证码）+ 调试包的离线演示。
- * 页面只负责输入与倒计时，网络、cookie、token 全部交给 NikonCloudService。
+ * 登录方式由页面标题栏的玻璃分段控件控制（0 账号密码 / 1 短信验证码 /
+ * 2 离线演示），本组件只负责表单、倒计时与演示入口；网络、cookie、token
+ * 全部交给 NikonCloudService。
  */
 import { NikonCloudService } from '../services/NikonCloudService';
-import { FontSize, ControlHeight, Radius, pillRadius } from '../utils/UiTokens';
-
-const LOGIN_METHOD_OPTIONS: SelectOption[] = [
-  { value: $r('app.string.nikon_cloud_login_password') },
-  { value: $r('app.string.nikon_cloud_login_sms') }
-];
+import { WindowUtils } from '../utils/WindowUtils';
+import { ControlHeight, FontSize, Radius, pillRadius } from '../utils/UiTokens';
 
 @ComponentV2
 export struct NikonCloudLoginView {
   @Param svc: NikonCloudService = NikonCloudService.getInstance();
-  @Local modeIndex: number = 0;
+  /** 0 账号密码、1 短信验证码、2 离线演示。 */
+  @Param modeIndex: number = 0;
+  /** 内容需要避让的顶部高度（标题栏 + 分段控件）。 */
+  @Param topInset: number = 0;
   @Local username: string = '';
   @Local password: string = '';
   @Local phone: string = '';
@@ -27,10 +27,11 @@ export struct NikonCloudLoginView {
     this.stopCountdown();
   }
 
-  private loginMethodLabel(): ResourceStr {
-    return this.modeIndex === 1
-      ? $r('app.string.nikon_cloud_login_sms')
-      : $r('app.string.nikon_cloud_login_password');
+  @Monitor('modeIndex')
+  onModeChanged(): void {
+    this.stopCountdown();
+    this.countdown = 0;
+    this.svc.loginError = '';
   }
 
   private toast(message: ResourceStr): void {
@@ -80,182 +81,171 @@ export struct NikonCloudLoginView {
   }
 
   private async onEnterDemo(): Promise<void> {
+    if (this.svc.authBusy) return;
     await this.svc.enterDemo();
   }
 
-  private onMockToggle(on: boolean): void {
-    this.svc.setMockMode(on);
-    if (!on) {
-      this.countdown = 0;
-      this.stopCountdown();
-    }
+  private bottomPadding(): number {
+    const px = WindowUtils.navigationIndicatorHeightPx;
+    return 24 + (px > 0 ? px2vp(px) : 0);
   }
 
   @Builder
   HeroBanner() {
     Stack({ alignContent: Alignment.BottomStart }) {
-      Column({ space: 4 }) {
-        Text('Nikon Imaging Cloud')
+      Column({ space: 5 }) {
+        Text('NIKON')
+          .fontSize(10)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#E8B84A')
+          .letterSpacing(2)
+        Text('Imaging Cloud')
           .fontSize(FontSize.Title)
           .fontWeight(FontWeight.Bold)
-          .fontColor('#FFFFFF')
+          .fontColor(Color.White)
         Text($r('app.string.nikon_cloud_login_hero_sub'))
           .fontSize(FontSize.Caption)
-          .fontColor('#E8F0F3')
+          .fontColor('#CFE0E6')
       }
       .alignItems(HorizontalAlign.Start)
       .padding({ left: 18, right: 18, bottom: 18 })
     }
-    .width('100%').height(140)
+    .width('100%')
+    .height(156)
     .borderRadius(Radius.Card)
     .clip(true)
     .linearGradient({
       angle: 120,
       colors: [
-        ['#0B2238', 0.0],
-        ['#155E6B', 0.58],
-        ['#D9A441', 1.0]
+        ['#0B1B26', 0.0],
+        ['#143647', 0.62],
+        ['#2C5A66', 1.0]
       ]
     })
   }
 
   @Builder
-  DemoCard() {
-    Column({ space: 12 }) {
-      Row({ space: 8 }) {
-        Text($r('app.string.nikon_cloud_mock_badge'))
-          .fontSize(FontSize.Micro)
-          .fontColor($r('app.color.primary'))
-          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-          .backgroundColor($r('app.color.primary_soft'))
-          .borderRadius(Radius.Chip)
-        Text($r('app.string.nikon_cloud_mock_title'))
-          .fontSize(FontSize.CardTitle)
+  LoginForm() {
+    Column({ space: 14 }) {
+      Column({ space: 3 }) {
+        Text($r('app.string.nikon_cloud_login_title'))
+          .fontSize(FontSize.PageTitle)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
+          .width('100%')
+        Text($r('app.string.nikon_cloud_login_subtitle'))
+          .fontSize(FontSize.Caption)
+          .fontColor($r('app.color.text_secondary'))
+          .width('100%')
       }
       .width('100%')
-      .alignItems(VerticalAlign.Center)
+      .alignItems(HorizontalAlign.Start)
 
-      Text($r('app.string.nikon_cloud_mock_desc'))
-        .fontSize(FontSize.Body)
-        .fontColor($r('app.color.text_secondary'))
-        .width('100%')
+      Column() {
+        if (this.modeIndex === 0) {
+          Row({ space: 10 }) {
+            SymbolGlyph($r('sys.symbol.person'))
+              .fontSize(20)
+              .fontColor([$r('app.color.text_tertiary')])
+            TextInput({ placeholder: $r('app.string.nikon_cloud_account_hint'), text: this.username })
+              .layoutWeight(1)
+              .height(56)
+              .fontSize(FontSize.Body)
+              .fontColor($r('app.color.text_primary'))
+              .placeholderColor($r('app.color.text_tertiary'))
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 0 })
+              .onChange((value: string) => { this.username = value; })
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12 })
+          .alignItems(VerticalAlign.Center)
 
-      Button($r('app.string.nikon_cloud_enter_demo'))
-        .width('100%')
-        .height(ControlHeight.Bar)
-        .fontSize(FontSize.Body)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_on_primary'))
-        .backgroundColor($r('app.color.primary'))
-        .borderRadius(pillRadius(ControlHeight.Bar))
-        .enabled(!this.svc.authBusy)
-        .onClick(() => { this.onEnterDemo(); })
+          Divider()
+            .color($r('app.color.divider'))
+            .margin({ left: 42, right: 12 })
 
-      Text($r('app.string.nikon_cloud_offline_hint'))
-        .fontSize(FontSize.Caption)
-        .fontColor($r('app.color.text_tertiary'))
-        .width('100%')
-    }
-    .width('100%')
-    .padding(16)
-    .backgroundColor($r('app.color.bg_surface'))
-    .borderRadius(Radius.Card)
-    .border({ width: 1, color: $r('app.color.card_border') })
-  }
+          Row({ space: 10 }) {
+            SymbolGlyph($r('sys.symbol.lock'))
+              .fontSize(20)
+              .fontColor([$r('app.color.text_tertiary')])
+            TextInput({ placeholder: $r('app.string.nikon_cloud_password_hint'), text: this.password })
+              .type(InputType.Password)
+              .showPasswordIcon(true)
+              .layoutWeight(1)
+              .height(56)
+              .fontSize(FontSize.Body)
+              .fontColor($r('app.color.text_primary'))
+              .placeholderColor($r('app.color.text_tertiary'))
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 0 })
+              .onChange((value: string) => { this.password = value; })
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12 })
+          .alignItems(VerticalAlign.Center)
+        } else {
+          Row({ space: 10 }) {
+            SymbolGlyph($r('sys.symbol.phone'))
+              .fontSize(20)
+              .fontColor([$r('app.color.text_tertiary')])
+            TextInput({ placeholder: $r('app.string.nikon_cloud_phone_hint'), text: this.phone })
+              .type(InputType.PhoneNumber)
+              .maxLength(11)
+              .layoutWeight(1)
+              .height(56)
+              .fontSize(FontSize.Body)
+              .fontColor($r('app.color.text_primary'))
+              .placeholderColor($r('app.color.text_tertiary'))
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 0 })
+              .onChange((value: string) => { this.phone = value; })
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12 })
+          .alignItems(VerticalAlign.Center)
 
-  @Builder
-  LoginForm() {
-    Column({ space: 12 }) {
-      Text($r('app.string.nikon_cloud_login_title'))
-        .fontSize(FontSize.PageTitle)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_primary'))
-        .width('100%')
-      Text($r('app.string.nikon_cloud_login_subtitle'))
-        .fontSize(FontSize.Caption)
-        .fontColor($r('app.color.text_secondary'))
-        .width('100%')
+          Divider()
+            .color($r('app.color.divider'))
+            .margin({ left: 42, right: 12 })
 
-      Select(LOGIN_METHOD_OPTIONS)
-        .selected(this.modeIndex)
-        .value(this.loginMethodLabel())
-        .font({ size: FontSize.Body, weight: FontWeight.Medium })
-        .fontColor($r('app.color.text_primary'))
-        .selectedOptionFont({ size: FontSize.Body, weight: FontWeight.Medium })
-        .selectedOptionFontColor($r('app.color.primary'))
-        .optionFont({ size: FontSize.Body })
-        .height(ControlHeight.Pill)
-        .borderRadius(pillRadius(ControlHeight.Pill))
-        .onSelect((index: number) => {
-          this.modeIndex = index;
-          this.svc.loginError = '';
-        })
+          Row({ space: 10 }) {
+            SymbolGlyph($r('sys.symbol.message'))
+              .fontSize(20)
+              .fontColor([$r('app.color.text_tertiary')])
+            TextInput({ placeholder: $r('app.string.nikon_cloud_code_hint'), text: this.code })
+              .type(InputType.Number)
+              .maxLength(6)
+              .layoutWeight(1)
+              .height(56)
+              .fontSize(FontSize.Body)
+              .fontColor($r('app.color.text_primary'))
+              .placeholderColor($r('app.color.text_tertiary'))
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 0 })
+              .onChange((value: string) => { this.code = value; })
 
-      if (this.modeIndex === 0) {
-        TextInput({ placeholder: $r('app.string.nikon_cloud_account_hint'), text: this.username })
-          .height(52)
-          .fontSize(FontSize.Body)
-          .fontColor($r('app.color.text_primary'))
-          .placeholderColor($r('app.color.text_tertiary'))
-          .backgroundColor($r('app.color.bg_page'))
-          .borderRadius(Radius.Chip)
-          .padding({ left: 14, right: 14 })
-          .onChange((value: string) => { this.username = value; })
-
-        TextInput({ placeholder: $r('app.string.nikon_cloud_password_hint'), text: this.password })
-          .type(InputType.Password)
-          .showPasswordIcon(true)
-          .height(52)
-          .fontSize(FontSize.Body)
-          .fontColor($r('app.color.text_primary'))
-          .placeholderColor($r('app.color.text_tertiary'))
-          .backgroundColor($r('app.color.bg_page'))
-          .borderRadius(Radius.Chip)
-          .padding({ left: 14, right: 14 })
-          .onChange((value: string) => { this.password = value; })
-      } else {
-        TextInput({ placeholder: $r('app.string.nikon_cloud_phone_hint'), text: this.phone })
-          .type(InputType.PhoneNumber)
-          .maxLength(11)
-          .height(52)
-          .fontSize(FontSize.Body)
-          .fontColor($r('app.color.text_primary'))
-          .placeholderColor($r('app.color.text_tertiary'))
-          .backgroundColor($r('app.color.bg_page'))
-          .borderRadius(Radius.Chip)
-          .padding({ left: 14, right: 14 })
-          .onChange((value: string) => { this.phone = value; })
-
-        Row({ space: 8 }) {
-          TextInput({ placeholder: $r('app.string.nikon_cloud_code_hint'), text: this.code })
-            .type(InputType.Number)
-            .maxLength(6)
-            .height(52)
-            .layoutWeight(1)
-            .fontSize(FontSize.Body)
-            .fontColor($r('app.color.text_primary'))
-            .placeholderColor($r('app.color.text_tertiary'))
-            .backgroundColor($r('app.color.bg_page'))
-            .borderRadius(Radius.Chip)
-            .padding({ left: 14, right: 14 })
-            .onChange((value: string) => { this.code = value; })
-
-          Button(this.countdown > 0
-            ? $r('app.string.nikon_cloud_resend_code', this.countdown)
-            : $r('app.string.nikon_cloud_send_code'))
-            .width(104)
-            .height(52)
-            .fontSize(FontSize.Caption)
-            .fontColor($r('app.color.primary'))
-            .backgroundColor($r('app.color.primary_soft'))
-            .borderRadius(Radius.Chip)
-            .enabled(this.countdown === 0 && !this.svc.authBusy)
-            .onClick(() => { this.onSendCode(); })
+            Button(this.countdown > 0
+              ? $r('app.string.nikon_cloud_resend_code', this.countdown)
+              : $r('app.string.nikon_cloud_send_code'))
+              .width(100)
+              .height(32)
+              .fontSize(FontSize.Caption)
+              .fontColor($r('app.color.primary'))
+              .backgroundColor($r('app.color.primary_soft'))
+              .borderRadius(pillRadius(32))
+              .enabled(this.countdown === 0 && !this.svc.authBusy)
+              .onClick(() => { this.onSendCode(); })
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12 })
+          .alignItems(VerticalAlign.Center)
         }
-        .width('100%')
       }
+      .width('100%')
+      .backgroundColor($r('app.color.bg_page'))
+      .borderRadius(Radius.Inner)
+      .clip(true)
 
       if (this.svc.loginError !== '') {
         Text(this.svc.loginError)
@@ -291,55 +281,82 @@ export struct NikonCloudLoginView {
     .padding(16)
     .backgroundColor($r('app.color.bg_surface'))
     .borderRadius(Radius.Card)
-    .border({ width: 1, color: $r('app.color.card_border') })
     .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
-  MockSwitch() {
-    Row({ space: 12 }) {
-      Column({ space: 3 }) {
-        Text($r('app.string.nikon_cloud_mock_mode'))
+  DemoCard() {
+    Column({ space: 12 }) {
+      Row({ space: 8 }) {
+        Text($r('app.string.nikon_cloud_mock_badge'))
+          .fontSize(FontSize.Micro)
+          .fontColor($r('app.color.primary'))
+          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+          .backgroundColor($r('app.color.primary_soft'))
+          .borderRadius(Radius.Chip)
+        Text($r('app.string.nikon_cloud_mock_title'))
           .fontSize(FontSize.CardTitle)
+          .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
-          .alignSelf(ItemAlign.Start)
-        Text($r('app.string.nikon_cloud_mock_mode_desc'))
-          .fontSize(FontSize.Caption)
-          .fontColor($r('app.color.text_tertiary'))
-          .alignSelf(ItemAlign.Start)
       }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
 
-      Toggle({ type: ToggleType.Switch, isOn: this.svc.mockMode })
-        .onChange((on: boolean) => { this.onMockToggle(on); })
+      Text($r('app.string.nikon_cloud_mock_desc'))
+        .fontSize(FontSize.Body)
+        .fontColor($r('app.color.text_secondary'))
+        .width('100%')
+
+      Button() {
+        Row({ space: 8 }) {
+          if (this.svc.authBusy) {
+            LoadingProgress()
+              .width(18).height(18)
+              .color($r('app.color.text_on_primary'))
+          }
+          Text($r('app.string.nikon_cloud_enter_demo'))
+            .fontSize(FontSize.Body)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_on_primary'))
+        }
+        .alignItems(VerticalAlign.Center)
+      }
+      .width('100%')
+      .height(ControlHeight.Bar)
+      .backgroundColor($r('app.color.primary'))
+      .borderRadius(pillRadius(ControlHeight.Bar))
+      .enabled(!this.svc.authBusy)
+      .onClick(() => { this.onEnterDemo(); })
+
+      Text($r('app.string.nikon_cloud_offline_hint'))
+        .fontSize(FontSize.Caption)
+        .fontColor($r('app.color.text_tertiary'))
+        .width('100%')
     }
     .width('100%')
     .padding(16)
     .backgroundColor($r('app.color.bg_surface'))
     .borderRadius(Radius.Card)
-    .border({ width: 1, color: $r('app.color.card_border') })
+    .alignItems(HorizontalAlign.Start)
   }
 
   build() {
     Scroll() {
-      Column({ space: 12 }) {
+      Column({ space: 16 }) {
         this.HeroBanner()
-
-        if (this.svc.mockMode) {
+        if (this.modeIndex === 2) {
           this.DemoCard()
         } else {
           this.LoginForm()
         }
-
-        this.MockSwitch()
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 8, bottom: 96 })
+      .padding({ left: 16, right: 16, top: 8, bottom: this.bottomPadding() })
     }
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
     .align(Alignment.Top)
+    .contentStartOffset(this.topInset)
   }
 }

@@ -1291,6 +1291,30 @@
     {
       "name": "nikon_cloud_account_label",
       "value": "尼康帳號"
+    },
+    {
+      "name": "nikon_cloud_section_saved",
+      "value": "已儲存的方案"
+    },
+    {
+      "name": "nikon_cloud_section_cameras",
+      "value": "我的照相機"
+    },
+    {
+      "name": "nikon_cloud_slots_count",
+      "value": "已註冊 %1$d / %2$d"
+    },
+    {
+      "name": "nikon_cloud_page_subtitle_login",
+      "value": "登入尼康帳號"
+    },
+    {
+      "name": "nikon_cloud_logout_title",
+      "value": "登出"
+    },
+    {
+      "name": "nikon_cloud_logout_message",
+      "value": "登出後需要重新登入尼康帳號。"
     }
   ]
 }

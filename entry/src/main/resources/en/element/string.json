@@ -1291,6 +1291,30 @@
     {
       "name": "nikon_cloud_account_label",
       "value": "Nikon account"
+    },
+    {
+      "name": "nikon_cloud_section_saved",
+      "value": "Saved recipes"
+    },
+    {
+      "name": "nikon_cloud_section_cameras",
+      "value": "My cameras"
+    },
+    {
+      "name": "nikon_cloud_slots_count",
+      "value": "%1$d of %2$d registered"
+    },
+    {
+      "name": "nikon_cloud_page_subtitle_login",
+      "value": "Sign in to Nikon"
+    },
+    {
+      "name": "nikon_cloud_logout_title",
+      "value": "Sign out"
+    },
+    {
+      "name": "nikon_cloud_logout_message",
+      "value": "You will need to sign in to your Nikon account again."
     }
   ]
 }
