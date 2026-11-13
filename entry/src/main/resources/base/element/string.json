@@ -1149,6 +1149,10 @@
       "value": "%1$d 台"
     },
     {
+      "name": "nikon_cloud_refresh",
+      "value": "刷新"
+    },
+    {
       "name": "nikon_cloud_refreshing",
       "value": "正在刷新…"
     },

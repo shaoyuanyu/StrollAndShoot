@@ -4,7 +4,7 @@
  * 视觉约定与相机/设置页一致：白卡 24vp 圆角、无描边、页面底色 #F1F3F5；
  * 图片优先用服务端 URL，没有 URL 或加载失败时用方案自带双色渐变占位。
  */
-import { FontSize, IconSize, Radius, pillRadius } from '../utils/UiTokens';
+import { FontSize, IconSize, LineHeight, Radius, pillRadius } from '../utils/UiTokens';
 import { NikonCamera, NikonCameraSlot, NikonRecipe } from '../model/NikonCloudModels';
 
 /** 组件默认值：ArkTS 的 @Param 不支持 undefined，用完整对象兜底。 */
@@ -19,9 +19,14 @@ const EMPTY_CAMERA: NikonCamera = {
   lastConnection: '', recipeIds: [], syncStatus: 0, syncDate: ''
 };
 
-/** 9 宫格单格：图片 72vp + 名称 32vp + 间隙与内边距，固定高度保证三行对齐。 */
+/** 9 宫格单格：图片 72vp + 名称最多 3 行 + 间隙与内边距，固定高度保证三行对齐。 */
 const SLOT_IMAGE_HEIGHT: number = 72;
-const SLOT_HEIGHT: number = 120;
+const SLOT_TITLE_LINES: number = 3;
+const SLOT_TITLE_HEIGHT: number = LineHeight.Caption * SLOT_TITLE_LINES;
+const SLOT_HEIGHT: number = SLOT_IMAGE_HEIGHT + 4 + SLOT_TITLE_HEIGHT + 12;
+/** 两列卡片标题最多 3 行；固定高度让同一行的卡片底边对齐。 */
+const CARD_TITLE_LINES: number = 3;
+const CARD_TITLE_HEIGHT: number = LineHeight.CardTitle * CARD_TITLE_LINES;
 
 @ComponentV2
 export struct NikonRecipeImage {
@@ -107,14 +112,15 @@ export struct NikonRecipeCard {
           .fontSize(FontSize.CardTitle)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
-          .lineHeight(22)
-          .height(44)
-          .maxLines(2)
+          .lineHeight(LineHeight.CardTitle)
+          .height(CARD_TITLE_HEIGHT)
+          .maxLines(CARD_TITLE_LINES)
+          .lineBreakStrategy(LineBreakStrategy.HIGH_QUALITY)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
       }
       .width('100%')
-      .padding({ left: 12, right: 12, top: 8, bottom: 12 })
+      .padding({ left: 8, right: 8, top: 8, bottom: 12 })
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
@@ -153,11 +159,12 @@ export struct NikonRecipeHero {
         .fontSize(FontSize.Title)
         .fontWeight(FontWeight.Bold)
         .fontColor(Color.White)
-        .lineHeight(28)
-        .maxLines(2)
+        .lineHeight(LineHeight.Title)
+        .maxLines(3)
+        .lineBreakStrategy(LineBreakStrategy.HIGH_QUALITY)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
-        .padding({ left: 16, right: 16, bottom: 16 })
+        .padding({ left: 16, right: 16, bottom: 18 })
     }
     .width('100%')
     .aspectRatio(1.55)
@@ -219,67 +226,80 @@ export struct NikonCameraRow {
       .backgroundColor($r('app.color.primary_soft'))
 
       Column({ space: 4 }) {
-        Row({ space: 6 }) {
+        // 相机名独占第一行，不再和连接状态抢宽度；长名称最多两行。
+        Row({ space: 8 }) {
           Text(this.camera.name)
             .fontSize(FontSize.CardTitle)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary'))
-            .maxLines(1)
+            .lineHeight(LineHeight.CardTitle)
+            .maxLines(2)
+            .lineBreakStrategy(LineBreakStrategy.HIGH_QUALITY)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
 
-          Row({ space: 4 }) {
-            Row()
-              .width(6).height(6)
-              .borderRadius(pillRadius(6))
-              .backgroundColor(this.statusColor())
-            Text(this.statusText())
+          SymbolGlyph(this.selected ? $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.circle'))
+            .fontSize(IconSize.Large)
+            .fontColor([this.selected ? $r('app.color.primary') : $r('app.color.text_tertiary')])
+            .flexShrink(0)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Top)
+
+        // 连接状态、序列号、固件放在同一行；状态固定在最左，元数据放不下时省略，
+        // 不再挤占第一行的相机名。
+        Row({ space: 5 }) {
+          Row()
+            .width(6).height(6)
+            .borderRadius(pillRadius(6))
+            .backgroundColor(this.statusColor())
+          Text(this.statusText())
+            .fontSize(FontSize.Caption)
+            .lineHeight(LineHeight.Caption)
+            .fontColor(this.statusColor())
+            .maxLines(1)
+            .flexShrink(0)
+          if (this.camera.serialNo !== '' || this.firmwareValue() !== '') {
+            Text('·')
               .fontSize(FontSize.Caption)
-              .fontColor(this.statusColor())
-              .maxLines(1)
+              .lineHeight(LineHeight.Caption)
+              .fontColor($r('app.color.text_tertiary'))
+              .flexShrink(0)
           }
-          .flexShrink(0)
+          if (this.camera.serialNo !== '') {
+            Text($r('app.string.nikon_cloud_serial_no', this.camera.serialNo))
+              .fontSize(FontSize.Caption)
+              .lineHeight(LineHeight.Caption)
+              .fontColor($r('app.color.text_tertiary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
+          }
+          if (this.camera.serialNo !== '' && this.firmwareValue() !== '') {
+            Text('·')
+              .fontSize(FontSize.Caption)
+              .lineHeight(LineHeight.Caption)
+              .fontColor($r('app.color.text_tertiary'))
+              .flexShrink(0)
+          }
+          if (this.firmwareValue() !== '') {
+            Text($r('app.string.nikon_cloud_firmware_version', this.firmwareValue()))
+              .fontSize(FontSize.Caption)
+              .lineHeight(LineHeight.Caption)
+              .fontColor($r('app.color.text_tertiary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
+          }
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
-
-        if (this.camera.serialNo !== '' || this.firmwareValue() !== '') {
-          Row({ space: 6 }) {
-            if (this.camera.serialNo !== '') {
-              Text($r('app.string.nikon_cloud_serial_no', this.camera.serialNo))
-                .fontSize(FontSize.Caption)
-                .fontColor($r('app.color.text_tertiary'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .flexShrink(1)
-            }
-            if (this.camera.serialNo !== '' && this.firmwareValue() !== '') {
-              Text('·')
-                .fontSize(FontSize.Caption)
-                .fontColor($r('app.color.text_tertiary'))
-                .flexShrink(0)
-            }
-            if (this.firmwareValue() !== '') {
-              Text($r('app.string.nikon_cloud_firmware_version', this.firmwareValue()))
-                .fontSize(FontSize.Caption)
-                .fontColor($r('app.color.text_tertiary'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .flexShrink(0)
-            }
-          }
-          .width('100%')
-        }
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-
-      SymbolGlyph(this.selected ? $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.circle'))
-        .fontSize(IconSize.Large)
-        .fontColor([this.selected ? $r('app.color.primary') : $r('app.color.text_tertiary')])
     }
     .width('100%')
-    .padding({ top: 12, bottom: 12 })
+    .padding({ top: 14, bottom: 14 })
     .border({ width: { bottom: this.last ? 0 : 0.5 }, color: $r('app.color.divider') })
     .onClick(() => { this.onTap(this.camera); })
   }
@@ -322,9 +342,10 @@ export struct NikonCameraSlotCard {
           Text(this.slot.recipe.name)
             .fontSize(FontSize.Caption)
             .fontColor($r('app.color.text_primary'))
-            .lineHeight(16)
-            .height(32)
-            .maxLines(2)
+            .lineHeight(LineHeight.Caption)
+            .height(SLOT_TITLE_HEIGHT)
+            .maxLines(SLOT_TITLE_LINES)
+            .lineBreakStrategy(LineBreakStrategy.BALANCED)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
         }
@@ -387,11 +408,13 @@ export struct NikonCloudEmpty {
         .fontColor([$r('app.color.text_tertiary')])
       Text(this.text)
         .fontSize(FontSize.Body)
+        .lineHeight(LineHeight.Body)
         .fontColor($r('app.color.text_secondary'))
         .textAlign(TextAlign.Center)
       if (this.hint !== '') {
         Text(this.hint)
-          .fontSize(FontSize.Caption)
+          .fontSize(FontSize.Section)
+          .lineHeight(LineHeight.Section)
           .fontColor($r('app.color.text_tertiary'))
           .textAlign(TextAlign.Center)
       }
@@ -405,10 +428,11 @@ export struct NikonCloudEmpty {
 }
 
 /**
- * 区块标题：13vp 辅助文字，与设置页的「存储 / 关于 / 调试」同级。
+ * 区块标题：15vp Medium 主文字 + 12vp 计数。
  *
- * 不使用 16vp 粗体——那是卡片标题的层级；区块标题太重会和卡片标题打架。
- * 加载状态由标题栏的刷新按钮统一表达，这里不再重复转圈。
+ * 13vp 次级色更像说明文字，会让「我的相机 / 相机上的方案」失去标题感；
+ * 这里用正文级字号和 Medium 字重，计数仍保持 12vp 三级色，层级是
+ * 「页标题 20 > 区块标题 15 > 卡片标题 16 > 说明 12」。
  */
 @ComponentV2
 export struct NikonSectionHeader {
@@ -418,8 +442,10 @@ export struct NikonSectionHeader {
   build() {
     Row({ space: 8 }) {
       Text(this.title)
-        .fontSize(FontSize.Section)
-        .fontColor($r('app.color.text_secondary'))
+        .fontSize(FontSize.Body)
+        .fontWeight(FontWeight.Medium)
+        .lineHeight(LineHeight.Body)
+        .fontColor($r('app.color.text_primary'))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
@@ -427,6 +453,7 @@ export struct NikonSectionHeader {
       if (this.caption !== '') {
         Text(this.caption)
           .fontSize(FontSize.Caption)
+          .lineHeight(LineHeight.Caption)
           .fontColor($r('app.color.text_tertiary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -468,7 +495,8 @@ export struct NikonCloudErrorBar {
         .fontSize(IconSize.Body)
         .fontColor([$r('app.color.status_error')])
       Text(this.text)
-        .fontSize(FontSize.Caption)
+        .fontSize(FontSize.Section)
+        .lineHeight(LineHeight.Section)
         .fontColor($r('app.color.status_error'))
         .layoutWeight(1)
       Button($r('app.string.nikon_cloud_retry'))
@@ -494,18 +522,20 @@ export struct NikonChip {
 
   build() {
     Text(this.label)
-      .fontSize(FontSize.Caption)
-      .fontWeight(this.selected ? FontWeight.Bold : FontWeight.Medium)
+      .fontSize(FontSize.Section)
+      .lineHeight(LineHeight.Section)
+      .fontWeight(FontWeight.Medium)
       .fontColor(this.selected
         ? $r('app.color.text_on_primary')
         : $r('app.color.text_primary'))
-      .height(32)
+      .height(34)
+      .maxLines(1)
       .padding({ left: 14, right: 14 })
       .textAlign(TextAlign.Center)
       .backgroundColor(this.selected
         ? $r('app.color.primary')
         : $r('app.color.bg_surface'))
-      .borderRadius(pillRadius(32))
+      .borderRadius(pillRadius(34))
       .onClick(() => { this.onTap(); })
   }
 }

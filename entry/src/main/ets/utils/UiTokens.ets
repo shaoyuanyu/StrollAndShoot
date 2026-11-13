@@ -28,6 +28,33 @@ export class FontSize {
   static readonly Micro: number = 10;
 }
 
+/**
+ * 与字号配套的行高。
+ *
+ * 文字是否被裁，首先取决于行高与容器高度是否同源；页面不要再手写 18/22/28。
+ * 多行标题的固定高度一律用 `行高 × 行数` 计算。
+ */
+export class LineHeight {
+  /** 一级页大标题。 */
+  static readonly Display: number = 36;
+  /** 详情/面板标题。 */
+  static readonly Title: number = 30;
+  /** 二级页标题。 */
+  static readonly PageTitle: number = 26;
+  /** 卡片标题、列表行标题。 */
+  static readonly CardTitle: number = 22;
+  /** 正文。 */
+  static readonly Body: number = 22;
+  /** 长段正文，比 Body 松一点。 */
+  static readonly Reading: number = 24;
+  /** 区块标签、辅助说明。 */
+  static readonly Section: number = 18;
+  /** 副标题、计数、小号说明。 */
+  static readonly Caption: number = 16;
+  /** 页签、最小标签。 */
+  static readonly Micro: number = 14;
+}
+
 export class IconSize {
   /** 勾选、地图小图标。 */
   static readonly Small: number = 12;

@@ -1050,11 +1050,11 @@
     },
     {
       "name": "nikon_cloud_login_password",
-      "value": "Account & password"
+      "value": "Password"
     },
     {
       "name": "nikon_cloud_login_sms",
-      "value": "SMS code"
+      "value": "SMS"
     },
     {
       "name": "nikon_cloud_account_hint",
@@ -1098,7 +1098,7 @@
     },
     {
       "name": "nikon_cloud_mock_badge",
-      "value": "Offline demo"
+      "value": "Demo"
     },
     {
       "name": "nikon_cloud_mock_title",
@@ -1147,6 +1147,10 @@
     {
       "name": "nikon_cloud_available_cameras_count",
       "value": "%1$d cameras"
+    },
+    {
+      "name": "nikon_cloud_refresh",
+      "value": "Refresh"
     },
     {
       "name": "nikon_cloud_refreshing",

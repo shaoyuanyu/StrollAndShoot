@@ -123,23 +123,25 @@ NavDestination，标签页容器。持有标签状态、下载进度、已下载
 ### NikonCloudPage.ets（尼康云创，仅调试）
 
 - 入口在**设置 → 调试 → 尼康云创**，行标题旁有「仅调试」胶囊；`onOpenNikonCloud` 把 `NikonCloudPage` push 到 `MainScreen` 的 `NavPathStack`。
-- 页面用 `NavDestination` + 自定义 `.title({ builder, height }, { barStyle: STACK })`，**不再用 `PageHeader`**。标题栏高度 = 状态栏 + 56（标题行）+ 52（分段控件行）；返回 / 刷新 / 退出是 `ULTRA_THIN` 玻璃控件，内容从标题栏下方滚过。
+- 页面用 `NavDestination` + 自定义 `.title({ builder, height }, { barStyle: STACK })`，**不再用 `PageHeader`**。标题栏高度 = 状态栏 + 56（标题行）+ 52（分段控件行）；返回是圆形玻璃控件，刷新与退出收进右侧同一个 `ellipsis_circle` 玻璃菜单（`bindMenu`），标题因此拿到完整宽度，英文 “Nikon Imaging Cloud” 也不会被右侧按钮挤掉。内容从标题栏下方滚过。
 - 标题栏第二行是官方 `CapsuleSegmentButtonV2`（挂在标题栏里，所以能拿到真沉浸光感）：
   - 登录态三段：账号密码 / 短信验证码 / 离线演示；
   - 登录后三段：灵感库 / 已保存 / 相机。
   - 分段控件用 `buttonBackgroundColor` 做关掉磨砂时的兜底；登录态切换第三段会调用 `setMockMode`，登录后切换只改 `activeTab`。
 - 页面按 `NikonCloudService.state` 分三态：`loggedOut` 登录视图、`loading` 居中加载、`ready` 主视图。主视图内容：
   - **灵感库**：两列 `Grid`；第一条是 `NikonRecipeHero` 大图，其余 `NikonRecipeCard`；一次 30 条，底部「加载更多」。展示 `/bff/authed/recipe/release` 的「创意色彩灵感库」公开方案（本账号 144 条）。顶部只留一行「144 个方案」计数，**不再重复放「创意色彩灵感库」区块标题**；页签本身已经说明了内容。点卡片打开 `bindSheet` 详情。
-  - **已保存**：同一个 `Grid`（无 hero），展示 `/bff/recipe` 的 `localRecipes`（本账号 11 条）；顶部只留「11 个方案」，方案册用 `NikonChip` 横向胶囊，0 个方案册时不显示。**不要再用 `/bff/recipe/published` 充当已保存**，该接口在无方案册的账号上返回 500 + `E01_9998`。
-  - **相机**：上半部分是 `/bff/recipe/camera` 的设备列表（选中项蓝色 check），**固件/连接状态用 `/bff/home` 按序列号或名称补齐**；下半部分把当前相机 9 个槽位放在一张白卡里，3×3 排列，带序号徽标与右上角移除按钮。区块标签是 13vp 的「我的相机」「相机上的方案」，后者右侧只显示「5 / 9」；**不再写「按相机上的显示顺序排列」这类说明**。槽位右上角 `xmark` 走确认框，确认后调用 `DELETE /camera/{guid}/{deviceId}/{recipeId}`；点击槽位打开同一张详情面板。
-- **文字层级**：页面标题 20 Bold、标题栏副标题 12；区块标签 13 Secondary（与设置页「存储 / 关于 / 调试」同级，不用 16 Bold）；卡片标题 16 Medium；hero 与详情标题 22 Bold；正文 15；说明与计数 12/13。页签统一 15，未选中 Regular、选中 Medium，不再用 Bold 把段控做得比页标题还重。
+  - **已保存**：同一个 `Grid`（无 hero），展示 `/bff/recipe` 的 `localRecipes`（本账号 11 条）；顶部只留「11 个方案」，方案册用 `NikonChip` 可换行胶囊（`Flex` + `FlexWrap.Wrap`，不再用横向 `Scroll` 把最后一个名字切在屏幕边缘），0 个方案册时不显示。**不要再用 `/bff/recipe/published` 充当已保存**，该接口在无方案册的账号上返回 500 + `E01_9998`。
+  - **相机**：上半部分是 `/bff/recipe/camera` 的设备列表（选中项蓝色 check），**固件/连接状态用 `/bff/home` 按序列号或名称补齐**；下半部分把当前相机 9 个槽位放在一张白卡里，3×3 排列，带序号徽标与右上角移除按钮；槽位名最多 3 行。区块标题是 15vp Medium 主文字的「我的相机」「相机上的方案」，后者右侧只显示 12vp 的「5 / 9」；**不再写「按相机上的显示顺序排列」这类说明**。槽位右上角 `xmark` 走确认框，确认后调用 `DELETE /camera/{guid}/{deviceId}/{recipeId}`；点击槽位打开同一张详情面板。
+- **文字层级（2026-11-13 重做）**：页面标题 20 Bold/26；区块标题 15 Medium/22 主文字，区块计数 12/16，列表顶部计数 13/18 Secondary；卡片标题 16 Medium/22，最多 3 行，固定 66vp 让同一行卡片底边对齐；hero 与详情标题 22 Bold/30，hero 最多 3 行、详情不限行；正文 15/22，长段 15/24；说明 12/16。页签统一 15，未选中 Regular、选中 Medium。行高统一取 `UiTokens.LineHeight`，不再手写 18/22/28；多行标题的固定高度按「行高 × 行数」计算。
+- **相机行**：相机名独占第一行（16/22，最多 2 行），连接状态 + 序列号 + 固件收在第二行（12/16，元数据放不下时省略），不再让状态胶囊挤掉相机名。
+- **标题断行**：卡片标题用 `HighQuality` 断行；卡片左右文字内边距 8vp，使 9 个汉字能在 16vp 下排进第二行，避免最后一行只剩一个字。槽位标题用 `Balanced` 断行，3 行内优先等宽。
 - 卡片**只放方案名这一组文字**。接口里的 `creator` 大量是「Nikon」或「其他创作者」，逐卡重复只是噪音；作者信息只在详情面板出现，且官方显示「官方」、本人显示「我」、真实作者才显示名字，通用「其他创作者」隐藏。计数走本地化复数资源（`nikon_recipe_count`，英文 1 recipe / N recipes），不再写「共 N 个色彩方案」。
 - 标题栏副标题显示脱敏账号（如 `139****3026`），不直接铺完整手机号；演示账号显示「演示账号」。
 - 登录视图：深色 Nikon 品牌头图 + 白卡表单；表单标题 16 Medium，只保留一组「登录账号 / 登录后同步…」说明；手机号 11 位、验证码 6 位、发送后 60 秒倒计时。网络与 cookie 全部在 `NikonCloudService`，页面不直接发请求。第三段「离线演示」显示「示例数据」卡与「进入演示」按钮，不再用 `Toggle`，也不再重复「离线演示」徽标与提示。
 - 登录态切换**不要**再监听 `svc.mockMode` 回写 `loginMode`：从「离线演示」切回「短信验证码」时会被重置成「账号密码」（已修，2026-11-13）。`onStateChanged` 只在 state 变化时同步。
 - **保存密码（2026-11-13）**：账号密码表单下新增 `ToggleType.Checkbox`，默认不勾选；用户勾选且登录成功后，由 `NikonCredentialStore` 把账号 + 密码整段 JSON 写入 Asset Store Kit 的 `Tag.SECRET`（AES256-GCM，密钥在通用密钥库），下次进入登录页自动填入并保持勾选；取消勾选立即删除。短信登录不显示这一项。这里只做「预填」，不自动提交；token 仍有效时还是由 `restoreSession()` 直接进入。**密码不要写进 Preferences，也不要自己再包一层 HUKS**。
 - 详情面板用 `bindSheet`：`GlassEffect.isEnabled()` 时给 `ImmersiveMaterial(THICK)`；关闭磨砂玻璃时显式 `backgroundColor(bg_surface)` + `BlurStyle.NONE`，否则模拟器上 sheet 会透出下层页面。详情日期本地化到日（`formatDayKey`），底部不再放「注册到相机会自动同步」的长说明；占位图不重复画方案名，方案名只在图片下方出现一次。
-- 所有卡片 24vp 圆角、无描边，页面左右 16vp 边距，Grid 间距 10vp；空态/加载/错误都包在白卡里。暗色模式使用 dark 资源，已验证。
+- 所有卡片 24vp 圆角、无描边，页面左右 16vp 边距，Grid 间距 10vp；卡片文字左右 8vp（为保证 16vp 标题在第二行能排下 9 个汉字）。空态/加载/错误都包在白卡里。暗色模式使用 dark 资源，已验证。
 - 模拟器在数据加载/切换页签时，标题栏的 `LoadingProgress` / 材质偶尔会画出蓝色斜线或大片紫色楔形；切一下页签或等待重绘后消失，属于模拟器 GPU 现象，真机需复核。
 
 ### CacheManagementPage.ets

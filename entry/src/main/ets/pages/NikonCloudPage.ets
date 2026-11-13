@@ -40,7 +40,7 @@ import { TITLE_BAR_HEIGHT, titleBarInsetVp } from '../utils/TitleBarMetrics';
 import { WindowUtils } from '../utils/WindowUtils';
 import { formatDayKey } from '../utils/DateTimeText';
 import { L10n } from '../utils/L10n';
-import { FontSize, IconSize, Radius, pillRadius } from '../utils/UiTokens';
+import { FontSize, IconSize, LineHeight, Radius, pillRadius } from '../utils/UiTokens';
 import { GlassEffect } from '../utils/GlassEffect';
 
 /** 标题栏里页签行的高度；标题栏总高 = 状态栏 + 56 + 52。 */
@@ -380,14 +380,17 @@ export struct NikonCloudPage {
           .systemMaterial(GlassEffect.material(this.titleMaterial))
           .onClick(() => { this.pageInfos.pop(); })
 
-          Column({ space: 1 }) {
+          Column({ space: 2 }) {
             Text($r('app.string.nikon_cloud_title'))
               .fontSize(FontSize.PageTitle)
               .fontWeight(FontWeight.Bold)
+              .lineHeight(LineHeight.PageTitle)
               .fontColor($r('app.color.text_primary'))
               .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(this.subtitle())
               .fontSize(FontSize.Caption)
+              .lineHeight(LineHeight.Caption)
               .fontColor($r('app.color.text_secondary'))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -395,6 +398,8 @@ export struct NikonCloudPage {
           .layoutWeight(1)
           .alignItems(HorizontalAlign.Start)
 
+          // 刷新与退出收进同一个更多菜单：标题栏只留返回、标题、更多三组，
+          // 英文标题 “Nikon Imaging Cloud” 才有完整宽度，不再被右侧两颗按钮挤掉。
           if (this.svc.state === 'ready') {
             Button({ type: ButtonType.Circle }) {
               if (this.svc.dataBusy) {
@@ -402,7 +407,7 @@ export struct NikonCloudPage {
                   .width(18).height(18)
                   .color($r('app.color.primary'))
               } else {
-                SymbolGlyph($r('sys.symbol.arrow_clockwise'))
+                SymbolGlyph($r('sys.symbol.ellipsis_circle'))
                   .fontSize(IconSize.Nav)
                   .fontColor([$r('app.color.text_primary')])
               }
@@ -412,17 +417,16 @@ export struct NikonCloudPage {
             .borderRadius(pillRadius(40))
             .enabled(!this.svc.dataBusy)
             .systemMaterial(GlassEffect.material(this.titleMaterial))
-            .onClick(() => { this.onRefresh(); })
-
-            Button($r('app.string.nikon_cloud_logout'))
-              .height(36)
-              .padding({ left: 14, right: 14 })
-              .fontSize(FontSize.Section)
-              .fontColor($r('app.color.text_primary'))
-              .backgroundColor(Color.Transparent)
-              .borderRadius(pillRadius(36))
-              .systemMaterial(GlassEffect.material(this.titleMaterial))
-              .onClick(() => { this.confirmLogout(); })
+            .bindMenu([
+              {
+                value: $r('app.string.nikon_cloud_refresh'),
+                action: () => { this.onRefresh(); }
+              },
+              {
+                value: $r('app.string.nikon_cloud_logout'),
+                action: () => { this.confirmLogout(); }
+              }
+            ])
           }
         }
         .width('100%')
@@ -480,6 +484,7 @@ export struct NikonCloudPage {
         GridItem() {
           Text(this.libraryCaption())
             .fontSize(FontSize.Section)
+            .lineHeight(LineHeight.Section)
             .fontColor($r('app.color.text_secondary'))
             .width('100%')
             .padding({ top: 2 })
@@ -573,30 +578,32 @@ export struct NikonCloudPage {
 
   @Builder
   BookRow() {
-    Scroll() {
-      Row({ space: 8 }) {
+    // 方案册名称长短不一，换成可换行的 Flex：不再让最后一个胶囊被屏幕边缘硬切，
+    // 也不必靠横向滑动才能看全名字。
+    Flex({ wrap: FlexWrap.Wrap }) {
+      Row() {
         NikonChip({
           label: $r('app.string.nikon_cloud_book_all'),
           selected: this.svc.selectedBookId === '',
           onTap: () => { this.svc.selectBook(''); }
         })
+      }
+      .margin({ right: 8, bottom: 8 })
 
-        Repeat<NikonRecipeBook>(this.svc.books)
-          .each((ri: RepeatItem<NikonRecipeBook>) => {
+      Repeat<NikonRecipeBook>(this.svc.books)
+        .each((ri: RepeatItem<NikonRecipeBook>) => {
+          Row() {
             NikonChip({
               label: ri.item.name,
               selected: this.svc.selectedBookId === ri.item.id,
               onTap: () => { this.svc.selectBook(ri.item.id); }
             })
-          })
-          .key((book: NikonRecipeBook) => book.id)
-      }
-      .padding({ left: 2, right: 2 })
+          }
+          .margin({ right: 8, bottom: 8 })
+        })
+        .key((book: NikonRecipeBook) => book.id)
     }
     .width('100%')
-    .height(32)
-    .scrollable(ScrollDirection.Horizontal)
-    .scrollBar(BarState.Off)
   }
 
   @Builder
@@ -607,6 +614,7 @@ export struct NikonCloudPage {
         GridItem() {
           Text(this.savedCaption())
             .fontSize(FontSize.Section)
+            .lineHeight(LineHeight.Section)
             .fontColor($r('app.color.text_secondary'))
             .width('100%')
             .padding({ top: 2 })
@@ -820,6 +828,7 @@ export struct NikonCloudPage {
         .each((ri: RepeatItem<string>) => {
           Text(ri.item)
             .fontSize(FontSize.Caption)
+            .lineHeight(LineHeight.Caption)
             .fontColor($r('app.color.text_secondary'))
             .padding({ left: 10, right: 10, top: 6, bottom: 6 })
             .backgroundColor($r('app.color.bg_page'))
@@ -850,7 +859,8 @@ export struct NikonCloudPage {
           .fontSize(FontSize.Title)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
-          .lineHeight(28)
+          .lineHeight(LineHeight.Title)
+          .lineBreakStrategy(LineBreakStrategy.HIGH_QUALITY)
           .width('100%')
 
         if (this.hasCreator(recipe) || this.recipeDate(recipe) !== '') {
@@ -858,6 +868,7 @@ export struct NikonCloudPage {
             if (recipe.creatorKind === 'nikon') {
               Text($r('app.string.nikon_cloud_badge_nikon'))
                 .fontSize(FontSize.Caption)
+                .lineHeight(LineHeight.Caption)
                 .fontColor($r('app.color.primary'))
                 .padding({ left: 8, right: 8, top: 3, bottom: 3 })
                 .backgroundColor($r('app.color.primary_soft'))
@@ -888,18 +899,20 @@ export struct NikonCloudPage {
           Text(recipe.description)
             .fontSize(FontSize.Body)
             .fontColor($r('app.color.text_secondary'))
-            .lineHeight(22)
+            .lineHeight(LineHeight.Reading)
             .width('100%')
         }
 
         if (recipe.pictureControlName !== '') {
           Row({ space: 8 }) {
             Text($r('app.string.nikon_cloud_picture_control'))
-              .fontSize(FontSize.Caption)
+              .fontSize(FontSize.Section)
+              .lineHeight(LineHeight.Section)
               .fontColor($r('app.color.text_tertiary'))
               .flexShrink(0)
             Text(recipe.pictureControlName)
               .fontSize(FontSize.Body)
+              .lineHeight(LineHeight.Body)
               .fontColor($r('app.color.text_primary'))
               .layoutWeight(1)
           }
@@ -910,6 +923,8 @@ export struct NikonCloudPage {
         if (recipe.params.length > 0) {
           Text($r('app.string.nikon_cloud_parameters'))
             .fontSize(FontSize.Section)
+            .fontWeight(FontWeight.Medium)
+            .lineHeight(LineHeight.Section)
             .fontColor($r('app.color.text_secondary'))
             .width('100%')
           this.DetailParamChips(recipe.params)
@@ -918,12 +933,14 @@ export struct NikonCloudPage {
         if (recipe.shootingInfo !== '') {
           Text($r('app.string.nikon_cloud_shooting_info'))
             .fontSize(FontSize.Section)
+            .fontWeight(FontWeight.Medium)
+            .lineHeight(LineHeight.Section)
             .fontColor($r('app.color.text_secondary'))
             .width('100%')
           Text(recipe.shootingInfo)
-            .fontSize(FontSize.Caption)
+            .fontSize(FontSize.Section)
             .fontColor($r('app.color.text_secondary'))
-            .lineHeight(18)
+            .lineHeight(LineHeight.Section)
             .width('100%')
         }
       }
