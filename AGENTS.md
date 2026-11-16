@@ -44,7 +44,7 @@ HarmonyOS/ArkUI 知识见下文「HarmonyOS 开发知识」；调试、工具链
 
 ### 版本号
 
-agent 在完成每次功能开发或 bug 修复后，**必须**自动更新版本号。规则见下文「[版本号与发布](#版本号与发布)」。
+版本号是**发布产物**的属性，不是提交的属性。只在主 worktree（`main`）上合并分支、准备发版时递增一次；子 worktree（feature / fix 分支）里无论提交多少次都**不要**修改版本号。规则见下文「[版本号与发布](#版本号与发布)」与「[多 worktree 并行开发](#多-worktree-并行开发)」。
 
 ### 截图与验收
 
@@ -108,6 +108,14 @@ devecocli build clean
 /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc list targets
 ```
 
+**受限沙箱里的备用构建方式**（2026-11-17 实测）：在 DSH 这类会拦子进程的环境里，`devecocli build` 可能停在 `ohpm install failed: spawn EPERM`。改用 DevEco 自带 JBR 直接调 hvigor，产物、签名与 `devecocli build` 一致：
+
+```bash
+export JAVA_HOME=/Applications/DevEco-Studio.app/Contents/jbr/Contents/Home
+export DEVECO_SDK_HOME=/Applications/DevEco-Studio.app/Contents/sdk
+/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw assembleHap --no-daemon
+```
+
 - `devecocli build` 产出 `entry/build/<product>/outputs/default/` 下的两个 HAP：`entry-default-signed.hap`（AgentDebug 签名，已过 `hap-sign-tool verify-app`）与 `entry-default-unsigned.hap`。
 - 签名材料与 `AgentDebug` / `AgentRelease` 两套手动签名配置见下文「签名与分发」。
 - **签好的 HAP 能装真机**（2026-11-06 实测）：Profile 的 `debug-info.device-ids` 里登记了真机 UDID，手机打开无线调试后 `hdc -t IP:端口 install -r entry-default-signed.hap` 1.4 秒装完并成功启动。真正装不进的是**模拟器**，它只接受 unsigned 包。
@@ -127,6 +135,7 @@ StrollAndShoot/
 ├── build-profile.json5             # SDK 版本、products、signingConfigs（本地，未纳入版本控制）
 ├── code-linter.json5               # lint 规则
 ├── deploy.sh                       # 构建→签名→安装→启动（Linux 本地文件，未纳入版本控制）
+├── .agents/worktrees/              # 并行开发的链接 worktree：一个分支一个目录（被 gitignore）
 ├── entry/
 │   ├── build-profile.json5         # 模块构建；CMake 配置在 externalNativeOptions
 │   ├── src/main/
@@ -283,10 +292,17 @@ devecocli check lint entry/src/main/ets
 
 `versionCode = MAJOR * 1_000_000 + MINOR * 1_000 + PATCH`。例如 `1.2.3` → `1_002_003` → `1002003`。
 
-每次代码变更按以下步骤执行：
+**何时递增**：
 
-1. **判断变更类型**：新增功能 → MINOR；修复 bug → PATCH；破坏性变更 → MAJOR（极少）
-2. **读取** `AppScope/app.json5` 中的当前 `versionName` 和 `versionCode`
+- 版本号只在 `main` 上、**每次合并分支 / 发版时递增一次**。一条 feature 分支里提交 10 次也只对应一个版本步进，合并回 `main` 时按整条分支的净效果判断 MINOR / PATCH。
+- 子 worktree 内**禁止**修改 `AppScope/app.json5` 与 `build-profile.json5` 的 `versionName` / `versionCode`。子分支构建出的调试包沿用 `main` 当前版本号 + `{debug}`，同一版本反复覆盖安装是正常现象（`hdc install -r` 不要求版本号递增）。
+- 版本号改动只发生在 `main` 上：可以并进合并提交，也可以是一次独立的 `chore(release)` 提交。
+- 历史提交曾经每个 commit 都递增版本号（1.84.4 ~ 1.87.4 连续补丁号、revert 也各占一个版本），那是旧做法，不回改历史，新提交按本节执行。
+
+在 `main` 上合并分支 / 发版时按以下步骤执行（子 worktree 不执行）：
+
+1. **判断变更类型**：看整条分支的净效果——新增功能 → MINOR；修复 bug → PATCH；破坏性变更 → MAJOR（极少）
+2. **读取** `main` 上 `AppScope/app.json5` 的当前 `versionName` 和 `versionCode`
 3. **解析**当前 `versionName` 得到 `MAJOR.MINOR.PATCH`
 4. **递增**对应分段，低分段归零（如 MINOR+1 则 PATCH 归零）
 5. **计算**新的 `versionCode`
@@ -304,8 +320,52 @@ devecocli check lint entry/src/main/ets
   `AppScope/app.json5` 被两个 product 共用，写在那里会让发布包也带上 `{debug}`；`dist` 不要配 `versionName`，沿用 `app.json5` 的干净版本号。反过来（`app.json5` 写 `{debug}`、`dist` 覆盖）一旦忘了覆盖，发布包就会带调试标记，不要这么干。
 - 升版本时改两处：`AppScope/app.json5` 的 `versionCode` / `versionName`，以及 `build-profile.json5` 里 `default` 的 `versionName`。Linux 上的 `build-profile.json5` 是另一份，别忘了同步。
 - `versionCode` 不要拿来编码调试标记：它是整数，且每次升级必须严格递增。
-- 每次代码变更只递增一个分段；同时包含新功能和 bug 修复时按 MINOR 处理；纯文档/注释/重构（无行为变化）不更新版本号。
-- 版本更新与代码变更在同一轮编辑中完成，不需要额外的提交或沟通。
+- 每次合并只递增一个分段；同时包含新功能和 bug 修复时按 MINOR 处理；纯文档/注释/重构（无行为变化）不更新版本号。
+- 版本更新与合并动作在同一轮完成，不需要额外的提交或沟通。
+- 合并分支时 `AppScope/app.json5` 的冲突一律取 `main` 一侧的版本号，再按整条分支的净效果递增一次；不要保留分支里的旧版本号，也不要让两条分支各带一个版本号进主干。
+- `build-profile.json5` 不纳入版本控制，每个 worktree 各有一份本地副本；它的 `default.versionName` 必须与 `main` 当前调试版本一致，否则装到手机上的包会显示旧版本号（见「多 worktree 并行开发」）。
+
+## 多 worktree 并行开发
+
+并行开发模式：主 worktree 常驻 `main`，每项功能 / 修复在 `.agents/worktrees/<分支名>` 下建一个链接 worktree（独立分支、独立工作目录），多个 agent 同时推进，完成后合并回 `main`。`.agents` 已在 `.gitignore` 里（`/.agents`），worktree 不会污染主仓库状态。
+
+参考的社区做法：worktree 共享同一份 `.git` 对象库，一个分支只能在一个 worktree 里检出（[git worktree 文档](https://git-scm.com/docs/git-worktree)、[华为云社区：用 git worktree 告别频繁切分支](https://bbs.huaweicloud.com/blogs/513414)）；分支短命、频繁合并主干（[Trunk Based Development](https://trunkbaseddevelopment.com/)）；版本号表达发布产物而不是单个提交（[SemVer](https://semver.org/lang/zh-CN/)）。
+
+### 硬性规则
+
+1. **版本号只由 `main` 管**：子 worktree 不改 `versionName` / `versionCode`；一条分支不管多少提交，合并回 `main` 时只递增一次。见「版本号与发布」。
+2. **一个分支只能在一个 worktree 检出**：`git worktree add` 会拒绝重复检出，不要用 clone / 复制目录绕过。新 worktree 用 `git worktree add -b <分支> .agents/worktrees/<分支> main`。
+3. **新 worktree 先补齐本机配置**：`build-profile.json5`、`.profile/` 被 gitignore，新目录里没有，构建前从主 worktree 复制：
+
+   ```bash
+   cp build-profile.json5 .agents/worktrees/feat-xxx/
+   cp -R .profile .agents/worktrees/feat-xxx/
+   ```
+
+   缺 `build-profile.json5` 会丢 signingConfig / product 配置，缺 `.profile` 会找不到签名材料；Linux 上还有同样被忽略的 `deploy.sh`。**复制后核对 `default.versionName` 与 `main` 当前调试版本一致**——本地副本不会随 rebase 更新，长期不换会显示成旧版本号（尼康云创分支停在 `1.33.1{debug}` 就是这个原因）。
+4. **分支短命、频繁同步**：feature 分支寿命控制在几天内，`main` 有新提交就 rebase（或 merge）一次。长期落后的分支合并时冲突会爆炸，尤其是共享文档与版本号。
+5. **共享文件按主题改**：`AGENTS.md`、`PAGES.md`、`SERVICES.md` 是并行冲突高发区。子分支只改自己功能对应的小节；「版本号与发布」「构建、测试与部署」这类全局章节由 `main` 维护。rebase 冲突时共享文件以 `main` 版本为底，再叠加自己的主题改动。
+6. **合并一次只合一个分支**：合完一个、构建 + 真机验证通过，再合下一个；不要同时把几条分支塞进主干。合并者负责 rebase、解决冲突、递增版本号、构建验证。
+7. **提交信息**：分支内用 `feat(scope): ...` / `fix(scope): ...`，**不写版本号**；版本号只出现在 `main` 的合并提交里（如 `merge: 合并尼康云创界面与加密保存密码（1.88.0）`）。
+
+### 共享资源与冲突
+
+- **构建缓存共享**：所有 worktree 共用 `~/.hvigor`、`~/.ohpm`、`~/.codelinter`。构建统一加 `--no-daemon`，**两个 worktree 不要同时构建**，否则可能互相等待或报缓存错误。
+- **设备是独占资源**：同一台手机同一时间只服务一个 worktree 的真机验证。装包前确认当前装的是哪条分支、哪个提交；别人验证期间不要 `install -r` 覆盖，也不要 `hdc kill -r`（它会断开所有人的 hdc 会话）。
+- **应用数据共享**：`install -r` 保留 `SettingsStore`、缓存、模拟相机配对记录等。并行分支改了持久化字段 / 结构时提前说明；不要为了“干净”擅自 `bm uninstall`，会清掉本机数据。
+- **设备侧临时文件共享**：截图、日志落在同一台设备的同一路径，取回后立刻删除（见「应用窗口截图（真机验收）」），不要留到别人收尾。
+- **工作目录独立**：`build/`、`oh_modules/`、`.hvigor/` 每个 worktree 各一份，互不干扰；首次构建会重新装依赖，属正常现象。注意磁盘占用。
+
+### 清理
+
+合并完成后：
+
+```bash
+git worktree remove .agents/worktrees/feat-xxx
+git worktree prune
+```
+
+不要直接 `rm -rf` worktree 目录，否则 `.git/worktrees/` 里会留失效记录（用 `git worktree prune` 清）。
 
 ## 无线调试（Wi-Fi）
 
@@ -969,7 +1029,7 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 4. `devecocli build` + `devecocli check lint entry/src/main/ets`。
 5. 改了纯逻辑就补/跑 Local Test；改了 UI 就在模拟器验收，涉及相机/USB/EXIF/GPS/手势再上真机。
 6. 验收截图按规则取回并立即删除设备副本。
-7. 递增版本号并同步 `AppScope/app.json5` 与 `build-profile.json5` 的调试版本名。
+7. 版本号只在 `main` 上、合并分支时递增一次，并同步 `AppScope/app.json5` 与 `build-profile.json5` 的调试版本名；子 worktree 不改版本号（见「版本号与发布」「多 worktree 并行开发」）。
 8. 行为、设计或调试结论有变化时，同步更新对应文档；回退过代码则先清理再构建。
 
 ## 已知问题与历史
