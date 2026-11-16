@@ -121,6 +121,7 @@ export struct SettingsPage {
   @Event onOpenGpsManagement: () => void = () => {};
   @Event onOpenCacheManagement: () => void = () => {};
   @Event onOpenPairedCameras: () => void = () => {};
+  @Event onOpenNikonCloud: () => void = () => {};
   settings: SettingsStore = SettingsStore.getInstance();
   /** 应用语言偏好；单独 PersistenceV2 key，默认跟随系统。 */
   @Local languageStore: LanguageStore = LanguageStore.getInstance();
@@ -694,6 +695,45 @@ export struct SettingsPage {
         // ---- 调试 ----
         if (this.debugBuild) {
           this.GroupTitle($r('app.string.settings_section_debug'))
+
+          // 尼康云创入口：仅调试包出现，先接账号、色彩方案与相机。
+          Row({ space: 8 }) {
+            Column({ space: 3 }) {
+              Row({ space: 6 }) {
+                Text($r('app.string.nikon_cloud_title'))
+                  .fontSize(FontSize.CardTitle)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_primary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .layoutWeight(1)
+                Text($r('app.string.nikon_cloud_page_subtitle_debug'))
+                  .fontSize(FontSize.Micro)
+                  .fontColor($r('app.color.primary'))
+                  .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                  .backgroundColor($r('app.color.primary_soft'))
+                  .borderRadius(Radius.Chip)
+              }
+              .alignItems(VerticalAlign.Center)
+              Text($r('app.string.nikon_cloud_settings_subtitle'))
+                .fontSize(FontSize.Caption)
+                .fontColor($r('app.color.text_tertiary'))
+                .alignSelf(ItemAlign.Start)
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+
+            SymbolGlyph($r('sys.symbol.chevron_right'))
+              .fontSize(IconSize.Body)
+              .fontColor([$r('app.color.text_tertiary')])
+          }
+          .width('100%')
+          .height(RowHeight.Double)
+          .padding({ left: 16, right: 16 })
+          .backgroundColor($r('app.color.bg_surface'))
+          .borderRadius(Radius.Card)
+          .onClick(() => { this.onOpenNikonCloud(); })
+
           Column({ space: 12 }) {
             Row({ space: 12 }) {
               Column({ space: 3 }) {

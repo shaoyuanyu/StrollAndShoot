@@ -44,6 +44,11 @@
       "name": "WifiRemotePage",
       "pageSourceFile": "src/main/ets/pages/WifiRemotePage.ets",
       "buildFunction": "WifiRemotePageBuilder"
+    },
+    {
+      "name": "NikonCloudPage",
+      "pageSourceFile": "src/main/ets/pages/NikonCloudPage.ets",
+      "buildFunction": "NikonCloudPageBuilder"
     }
   ]
 }

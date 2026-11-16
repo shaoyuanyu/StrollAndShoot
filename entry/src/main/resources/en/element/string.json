@@ -2287,6 +2287,342 @@
     {
       "name": "camera_refresh_no_response",
       "value": "No response from the camera (it may be off or asleep)."
+    },
+    {
+      "name": "camera_connection_ptp",
+      "value": "USB PTP"
+    },
+    {
+      "name": "nikon_cloud_title",
+      "value": "Nikon Imaging Cloud"
+    },
+    {
+      "name": "nikon_cloud_page_subtitle_debug",
+      "value": "Debug only"
+    },
+    {
+      "name": "nikon_cloud_page_subtitle",
+      "value": "Debug only · %1$s"
+    },
+    {
+      "name": "nikon_cloud_settings_subtitle",
+      "value": "Debug only · account, recipes and cameras"
+    },
+    {
+      "name": "nikon_cloud_login_title",
+      "value": "Sign in"
+    },
+    {
+      "name": "nikon_cloud_login_subtitle",
+      "value": "Sync recipes and cameras with your account"
+    },
+    {
+      "name": "nikon_cloud_save_password",
+      "value": "Save password"
+    },
+    {
+      "name": "nikon_cloud_save_password_hint",
+      "value": "Encrypted on this device; filled in next time"
+    },
+    {
+      "name": "nikon_cloud_password_saved",
+      "value": "Password saved"
+    },
+    {
+      "name": "nikon_cloud_password_save_failed",
+      "value": "Could not save password. Try again later."
+    },
+    {
+      "name": "nikon_cloud_login_password",
+      "value": "Password"
+    },
+    {
+      "name": "nikon_cloud_login_sms",
+      "value": "SMS"
+    },
+    {
+      "name": "nikon_cloud_account_hint",
+      "value": "Email or phone"
+    },
+    {
+      "name": "nikon_cloud_password_hint",
+      "value": "Password"
+    },
+    {
+      "name": "nikon_cloud_phone_hint",
+      "value": "Phone number"
+    },
+    {
+      "name": "nikon_cloud_code_hint",
+      "value": "SMS code"
+    },
+    {
+      "name": "nikon_cloud_send_code",
+      "value": "Send code"
+    },
+    {
+      "name": "nikon_cloud_resend_code",
+      "value": "Resend in %1$ds"
+    },
+    {
+      "name": "nikon_cloud_code_sent",
+      "value": "Code sent"
+    },
+    {
+      "name": "nikon_cloud_login_button",
+      "value": "Sign in"
+    },
+    {
+      "name": "nikon_cloud_logging_in",
+      "value": "Signing in…"
+    },
+    {
+      "name": "nikon_cloud_login_hero_sub",
+      "value": "Recipes · inspiration library"
+    },
+    {
+      "name": "nikon_cloud_mock_badge",
+      "value": "Demo"
+    },
+    {
+      "name": "nikon_cloud_mock_title",
+      "value": "Sample data"
+    },
+    {
+      "name": "nikon_cloud_mock_desc",
+      "value": "Browse built-in samples offline, without connecting to Nikon."
+    },
+    {
+      "name": "nikon_cloud_enter_demo",
+      "value": "Enter demo"
+    },
+    {
+      "name": "nikon_cloud_offline_hint",
+      "value": "Offline demo data is for UI verification only."
+    },
+    {
+      "name": "nikon_cloud_mock_mode",
+      "value": "Offline demo mode"
+    },
+    {
+      "name": "nikon_cloud_mock_mode_desc",
+      "value": "Uses built-in samples instead of Nikon servers, for emulator verification."
+    },
+    {
+      "name": "nikon_cloud_tab_library",
+      "value": "Library"
+    },
+    {
+      "name": "nikon_cloud_tab_saved",
+      "value": "Saved"
+    },
+    {
+      "name": "nikon_cloud_tab_camera",
+      "value": "Camera"
+    },
+    {
+      "name": "nikon_cloud_recipe_count",
+      "value": "%1$d recipes"
+    },
+    {
+      "name": "nikon_cloud_saved_count",
+      "value": "%1$d recipes"
+    },
+    {
+      "name": "nikon_cloud_available_cameras_count",
+      "value": "%1$d cameras"
+    },
+    {
+      "name": "nikon_cloud_refresh",
+      "value": "Refresh"
+    },
+    {
+      "name": "nikon_cloud_refreshing",
+      "value": "Refreshing…"
+    },
+    {
+      "name": "nikon_cloud_not_updated",
+      "value": "Not loaded yet"
+    },
+    {
+      "name": "nikon_cloud_updated_at",
+      "value": "Updated %1$s"
+    },
+    {
+      "name": "nikon_cloud_refreshed",
+      "value": "Refreshed"
+    },
+    {
+      "name": "nikon_cloud_logout",
+      "value": "Sign out"
+    },
+    {
+      "name": "nikon_cloud_demo_badge",
+      "value": "Demo data"
+    },
+    {
+      "name": "nikon_cloud_demo_account",
+      "value": "Demo account"
+    },
+    {
+      "name": "nikon_cloud_empty_recipes",
+      "value": "No recipes yet"
+    },
+    {
+      "name": "nikon_cloud_empty_recipes_hint",
+      "value": "Recipes sync after signing in to Nikon Imaging Cloud."
+    },
+    {
+      "name": "nikon_cloud_empty_saved",
+      "value": "No saved recipes"
+    },
+    {
+      "name": "nikon_cloud_empty_saved_hint",
+      "value": "Recipes saved on Nikon Imaging Cloud appear here."
+    },
+    {
+      "name": "nikon_cloud_empty_cameras",
+      "value": "No available cameras"
+    },
+    {
+      "name": "nikon_cloud_empty_cameras_hint",
+      "value": "Register a camera on Nikon Imaging Cloud first."
+    },
+    {
+      "name": "nikon_cloud_camera_slots",
+      "value": "Recipes on camera"
+    },
+    {
+      "name": "nikon_cloud_camera_slots_limit",
+      "value": "Up to 9"
+    },
+    {
+      "name": "nikon_cloud_camera_slots_desc",
+      "value": "Shown in the order used by the camera."
+    },
+    {
+      "name": "nikon_cloud_empty_slots",
+      "value": "No registered recipes"
+    },
+    {
+      "name": "nikon_cloud_empty_slots_hint",
+      "value": "Choose a saved recipe and register it to a camera."
+    },
+    {
+      "name": "nikon_cloud_slot_empty",
+      "value": "Empty slot"
+    },
+    {
+      "name": "nikon_cloud_serial_no",
+      "value": "Serial No. %1$s"
+    },
+    {
+      "name": "nikon_cloud_firmware_version",
+      "value": "Firmware %1$s"
+    },
+    {
+      "name": "nikon_cloud_connected",
+      "value": "Connected"
+    },
+    {
+      "name": "nikon_cloud_not_connected",
+      "value": "Not connected"
+    },
+    {
+      "name": "nikon_cloud_connection_unknown",
+      "value": "Unknown"
+    },
+    {
+      "name": "nikon_cloud_picture_control",
+      "value": "Picture Control"
+    },
+    {
+      "name": "nikon_cloud_parameters",
+      "value": "Color parameters"
+    },
+    {
+      "name": "nikon_cloud_shooting_info",
+      "value": "Shooting info"
+    },
+    {
+      "name": "nikon_cloud_detail_hint",
+      "value": "Register the recipe to a camera on Nikon Imaging Cloud; it syncs when the camera connects to Wi-Fi."
+    },
+    {
+      "name": "nikon_cloud_remove_title",
+      "value": "Remove from camera"
+    },
+    {
+      "name": "nikon_cloud_remove_message",
+      "value": "Remove \"%1$s\" from the camera?"
+    },
+    {
+      "name": "nikon_cloud_badge_nikon",
+      "value": "Official"
+    },
+    {
+      "name": "nikon_cloud_badge_saved",
+      "value": "Saved"
+    },
+    {
+      "name": "nikon_cloud_badge_camera",
+      "value": "Camera"
+    },
+    {
+      "name": "nikon_cloud_badge_recipe",
+      "value": "Recipe"
+    },
+    {
+      "name": "nikon_cloud_loading",
+      "value": "Loading…"
+    },
+    {
+      "name": "nikon_cloud_retry",
+      "value": "Retry"
+    },
+    {
+      "name": "nikon_cloud_book_all",
+      "value": "All recipes"
+    },
+    {
+      "name": "nikon_cloud_badge_public",
+      "value": "Public"
+    },
+    {
+      "name": "nikon_cloud_load_more",
+      "value": "Load more"
+    },
+    {
+      "name": "nikon_cloud_account_label",
+      "value": "Nikon account"
+    },
+    {
+      "name": "nikon_cloud_section_saved",
+      "value": "Saved recipes"
+    },
+    {
+      "name": "nikon_cloud_section_cameras",
+      "value": "My cameras"
+    },
+    {
+      "name": "nikon_cloud_slots_count",
+      "value": "%1$d / %2$d"
+    },
+    {
+      "name": "nikon_cloud_page_subtitle_login",
+      "value": "Not signed in"
+    },
+    {
+      "name": "nikon_cloud_page_subtitle_demo",
+      "value": "No account needed"
+    },
+    {
+      "name": "nikon_cloud_logout_title",
+      "value": "Sign out"
+    },
+    {
+      "name": "nikon_cloud_logout_message",
+      "value": "You will need to sign in to your Nikon account again."
     }
   ]
 }

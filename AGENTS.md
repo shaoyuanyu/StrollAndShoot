@@ -62,7 +62,7 @@ agent 在完成每次功能开发或 bug 修复后，**必须**自动更新版�
 | 依赖管理 | ohpm。运行时没有第三方依赖，devDeps 只有 `@ohos/hypium`、`@ohos/hamock` |
 | 静态检查 | code-linter，规则见 `code-linter.json5`（performance + security） |
 | 设备类型 | 仅 `phone`，见 `module.json5` 的 `deviceTypes` |
-| 版本号 | 定义在 `AppScope/app.json5`，写作时为 1.30.1 / 1030001 |
+| 版本号 | 定义在 `AppScope/app.json5`，写作时为 1.88.0 / 1088000 |
 | 开发机 | macOS + DevEco Studio（日常开发）；Linux + command-line-tools（完整构建、签名、部署） |
 
 ## macOS 开发环境
@@ -686,6 +686,8 @@ HarmonyOS 开发者知识库 MCP（工具名前缀 `mcp__harmonyos_developer_kno
 | `services/NikonWifiCameraSettings.ets` | 白平衡、曝光模式、AF 模式 / 区域的属性码、取值映射与描述解析 |
 | `services/GpsRecorder.ets` | 连续定位、后台长时任务、按天聚合、模拟轨迹 |
 | `services/ThumbnailCache.ets` | 缩略图磁盘缓存、manifest、过期清理 |
+| `services/NikonCloudService.ets` | 尼康云创（仅调试）：Keycloak 登录、色彩方案/相机接口与离线演示 |
+| `services/NikonCredentialStore.ets` | 尼康云创「保存密码」：Asset Store Kit 加密存储账号密码 |
 | `services/AppLog.ets` | 内存环形缓冲 + `app_log.txt` 追加写 + hilog |
 | `services/SavedCameraStore.ets` | 多相机配对记录、旧单相机身份迁移、当前/上次连接选择 |
 | `services/UsbAttachWatcher.ets` | USB 相机插入监听：前台提示扫描、后台通知 |
@@ -870,6 +872,7 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 | 类别 | 取值 |
 |---|---|
 | 字号 `FontSize` | Display 28 / Title 22 / PageTitle 20 / CardTitle 16 / Body 15 / Section 13 / Caption 12 / Micro 10 / Nano 9（角标） |
+| 行高 `LineHeight` | Display 36 / Title 30 / PageTitle 26 / CardTitle 22 / Body 22 / Reading 24 / Section 18 / Caption 16 / Micro 14 |
 | 图标 `IconSize` | Small 12 / Body 16 / Nav 20 / Large 24 / Empty 44 |
 | 圆角 `Radius` | Card 24 / Inner 18 / Chip 12 / Thumb 4 / Line 1 |
 | 行高 `RowHeight` | Single 56 / Double 64 |
@@ -878,6 +881,7 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 - 胶囊/圆形按钮的圆角一律用 `pillRadius(height)`，不要写死半高。
 - 卡片 24、卡内嵌块 18、小胶囊 12 是三档静态圆角；新增页面先选角色，再取值。
 - 字号按角色取值，不按页面取值；同一语义在不同页面必须用同一个令牌。
+- 多行文字不要手写行高；用 `LineHeight` 对应档位，标题容器高度按「行高 × 行数」计算，避免字体放大或换行时被裁。
 
 #### 颜色资源
 

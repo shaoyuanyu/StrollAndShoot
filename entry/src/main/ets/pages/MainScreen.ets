@@ -1255,7 +1255,8 @@ export struct MainScreen {
             },
             onOpenGpsManagement: () => { this.pageInfos.pushPath({ name: 'GpsManagementPage' }); },
             onOpenCacheManagement: () => { this.pageInfos.pushPath({ name: 'CacheManagementPage' }); },
-            onOpenPairedCameras: () => { this.pageInfos.pushPath({ name: 'PairedCamerasPage' }); }
+            onOpenPairedCameras: () => { this.pageInfos.pushPath({ name: 'PairedCamerasPage' }); },
+            onOpenNikonCloud: () => { this.pageInfos.pushPath({ name: 'NikonCloudPage' }); }
           })
         }
         .tabBar(this.TabItem($r('app.string.tab_settings'), $r('sys.symbol.gearshape'), 2))

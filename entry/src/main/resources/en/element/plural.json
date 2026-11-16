@@ -77,6 +77,19 @@
           "value": "%d cameras"
         }
       ]
+    },
+    {
+      "name": "nikon_recipe_count",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%d recipe"
+        },
+        {
+          "quantity": "other",
+          "value": "%d recipes"
+        }
+      ]
     }
   ]
 }
