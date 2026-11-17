@@ -1,8 +1,9 @@
 /**
  * 边框编辑页。
  *
- * 交互：顶栏「保存」导出到相册；下方预设条切换构图；「调整」打开半模态面板，
- * 改边距 / 圆角 / 底色 / 比例 / 说明文字 / 字号 / 模糊强度。
+ * 交互：顶栏「保存」导出到相册；下方预设条切换构图；「调整」在页面底部展开
+ * 调整面板（**不遮挡照片**，预览区跟着缩到面板上方），改边距 / 圆角 / 底色 /
+ * 比例 / 说明文字 / 字号 / 模糊强度。
  *
  * 渲染：Canvas 预览与导出共用 `BorderRenderer`，预览只是把画布按可用区域
  * 等比缩小（`setTransform(scale)`），几何与导出完全同构。
@@ -52,6 +53,9 @@ enum BorderToggle {
   Date = 2,
   Logo = 3
 }
+
+/** 调整面板高度（vp）：面板是页面内的一块，不覆盖预览，预览区自动缩到它上方。 */
+const ADJUST_PANEL_HEIGHT = 336;
 
 /** 纯色底候选。文字颜色按底色亮度自动切换（见 BorderRenderer.borderTextColor）。 */
 const BG_COLORS: string[] = ['#FFFFFF', '#F6F1E7', '#111111', '#2E3238'];
@@ -604,18 +608,6 @@ export struct BorderEditorPage {
 
   // ========== 调整面板 ==========
 
-  private sheetOptions(): SheetOptions {
-    const opts: SheetOptions = {
-      height: SheetSize.MEDIUM,
-      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      preferType: SheetType.BOTTOM,
-      dragBar: true,
-      showClose: false,
-      backgroundColor: $r('app.color.bg_surface')
-    };
-    return opts;
-  }
-
   @Builder
   SectionTitle(text: ResourceStr) {
     Text(text)
@@ -675,14 +667,37 @@ export struct BorderEditorPage {
     this.touched(o, 400);
   }
 
+  /**
+   * 调整面板：页面底部的一块实体区域，不是半模态。
+   *
+   * 半模态（`bindSheet` MEDIUM）会盖住页面下半屏、还带一层遮罩，照片正好在那一带，
+   * 等于闭着眼睛调参数。这里改成页面内的面板：面板占多高，预览区就缩多少，
+   * 照片始终完整可见、不被压暗，预设条也留在面板上方可以随时切换。
+   */
   @Builder
-  AdjustSheet() {
+  AdjustPanel() {
     Column() {
-      Text($r('app.string.border_adjust_title'))
-        .fontSize(FontSize.PageTitle)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_primary'))
-        .width('100%')
+      Row() {
+        Text($r('app.string.border_adjust_title'))
+          .fontSize(FontSize.PageTitle)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_primary'))
+          .layoutWeight(1)
+        Row({ space: 4 }) {
+          Text($r('app.string.border_adjust_collapse'))
+            .fontSize(FontSize.Caption)
+            .fontColor($r('app.color.text_secondary'))
+          SymbolGlyph($r('sys.symbol.chevron_down'))
+            .fontSize(14)
+            .fontColor([$r('app.color.text_secondary')])
+        }
+        .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+        .borderRadius(Radius.Chip)
+        .backgroundColor($r('app.color.bg_page'))
+        .onClick(() => { this.adjustOpen = false; })
+      }
+      .width('100%')
+      .height(48)
 
       Scroll() {
         Column() {
@@ -850,8 +865,10 @@ export struct BorderEditorPage {
       .scrollBar(BarState.Off)
     }
     .width('100%')
-    .height('100%')
-    .padding({ left: 20, right: 20, top: 8 })
+    .height(ADJUST_PANEL_HEIGHT)
+    .padding({ left: 20, right: 20, top: 8, bottom: 20 })
+    .backgroundColor($r('app.color.bg_surface'))
+    .borderRadius({ topLeft: Radius.Card, topRight: Radius.Card })
   }
 
   // ========== 主布局 ==========
@@ -927,19 +944,23 @@ export struct BorderEditorPage {
         .scrollBar(BarState.Off)
         .width('100%')
 
-        // 调整
-        Row() {
-          Button($r('app.string.border_adjust'))
-            .width('100%')
-            .height(ControlHeight.Pill)
-            .fontSize(FontSize.Body)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-            .backgroundColor($r('app.color.bg_surface'))
-            .onClick(() => { this.adjustOpen = true; })
+        // 调整：展开后是页面内的面板，预览区跟着缩到面板上方，不会盖住照片
+        if (this.adjustOpen) {
+          this.AdjustPanel()
+        } else {
+          Row() {
+            Button($r('app.string.border_adjust'))
+              .width('100%')
+              .height(ControlHeight.Pill)
+              .fontSize(FontSize.Body)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+              .backgroundColor($r('app.color.bg_surface'))
+              .onClick(() => { this.adjustOpen = true; })
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 10, bottom: 24 })
         }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 10, bottom: 24 })
       }
       .width('100%')
       .height('100%')
@@ -947,7 +968,6 @@ export struct BorderEditorPage {
     }
     .hideTitleBar(true)
     .backgroundColor($r('app.color.bg_page'))
-    .bindSheet($$this.adjustOpen, this.AdjustSheet(), this.sheetOptions())
     .onReady((context: NavDestinationContext) => {
       this.pageInfos = context.pathStack;
       const param = context.pathInfo?.param as Record<string, Object> | undefined;
