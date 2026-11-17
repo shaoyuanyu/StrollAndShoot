@@ -6,6 +6,7 @@ import { CardShadow, FontSize, IconSize, RowHeight } from '../utils/UiTokens';
 import { Haptics } from '../utils/Haptics';
 import { GlassEffect } from '../utils/GlassEffect';
 import { uiMaterial } from '@kit.ArkUI';
+import { ThemeColor } from '../utils/ThemeColor';
 
 /**
  * 蓝牙遥控拍摄（1.70.0，1.71.0 加工具区）。
@@ -183,7 +184,7 @@ export struct BleRemotePage {
           .height(76)
           .borderRadius(38)
           .backgroundColor(this.pressed
-            ? $r('app.color.primary_soft') : $r('app.color.bg_page'))
+            ? ThemeColor.soft() : $r('app.color.bg_page'))
           .border({ width: 0.5, color: $r('app.color.divider') })
         if (this.svc.bleRemoteFocus) {
           Column()
@@ -350,7 +351,7 @@ export struct BleRemotePage {
       if (this.svc.bleRemoteSpecial === kind) {
         SymbolGlyph($r('sys.symbol.checkmark'))
           .fontSize(IconSize.Body)
-          .fontColor([$r('app.color.primary')])
+          .fontColor([ThemeColor.text()])
       }
     }
     .width('100%')
@@ -496,8 +497,8 @@ export struct BleRemotePage {
               .height(36)
               .padding({ left: 16, right: 16 })
               .fontSize(FontSize.Body)
-              .fontColor($r('app.color.primary'))
-              .backgroundColor($r('app.color.primary_soft'))
+              .fontColor(ThemeColor.text())
+              .backgroundColor(ThemeColor.soft())
               .borderRadius(18)
               .onClick(() => { this.enter(); })
           }
@@ -609,9 +610,9 @@ struct RemoteSheetButton {
       .height(44)
       .fontSize(FontSize.Body)
       .fontWeight(FontWeight.Medium)
-      .fontColor($r('app.color.text_on_primary'))
+      .fontColor(this.danger ? $r('app.color.text_on_primary') : ThemeColor.onFill())
       .backgroundColor(this.danger
-        ? $r('app.color.button_danger') : $r('app.color.primary'))
+        ? $r('app.color.button_danger') : ThemeColor.fill())
       .borderRadius(22)
       .enabled(this.active)
       .opacity(this.active ? 1 : 0.4)

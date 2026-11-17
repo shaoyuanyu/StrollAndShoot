@@ -16,6 +16,8 @@ import { titleBarTotalVp } from '../utils/TitleBarMetrics';
 import { L10n } from '../utils/L10n';
 import { CardShadow, ControlHeight, FontSize, IconSize, Radius, RowHeight, pillRadius } from '../utils/UiTokens';
 import { GlassEffect } from '../utils/GlassEffect';
+import { ThemeColor, ThemeOption } from '../utils/ThemeColor';
+import { ThemeColorStore } from '../model/ThemeColorStore';
 
 /** 深色模式下拉的取值顺序，与 DARK_OPTIONS 一一对应。 */
 const DARK_VALUES: number[] = [
@@ -204,11 +206,12 @@ export struct SettingsPage {
       cancel: () => { this.languageStore.appLanguage = previous; },
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => { this.languageStore.appLanguage = previous; }
       },
       secondaryButton: {
         value: $r('app.string.settings_language_restart'),
-        fontColor: $r('app.color.primary'),
+        fontColor: ThemeColor.text(),
         action: () => { this.applyLanguage(value, previous); }
       }
     });
@@ -413,6 +416,68 @@ export struct SettingsPage {
       .padding({ left: 4, top: 6 })
   }
 
+  /** 主题色选择：六个品牌色，两行三列。色块用官方圆形 Button + SymbolGlyph。 */
+  @Builder
+  ThemeColorRow() {
+    Column({ space: 12 }) {
+      Row() {
+        Text($r('app.string.settings_theme_color'))
+          .fontSize(FontSize.CardTitle)
+          .fontColor($r('app.color.text_primary'))
+          .layoutWeight(1)
+        Text(ThemeColor.current().label)
+          .fontSize(FontSize.Caption)
+          .fontColor($r('app.color.text_secondary'))
+      }
+      .width('100%')
+
+      Row({ space: 8 }) {
+        ThemeSwatch({
+          option: ThemeColor.options()[0],
+          selected: ThemeColor.key() === ThemeColor.options()[0].key,
+          onTap: () => { this.selectTheme(0); }
+        })
+        ThemeSwatch({
+          option: ThemeColor.options()[1],
+          selected: ThemeColor.key() === ThemeColor.options()[1].key,
+          onTap: () => { this.selectTheme(1); }
+        })
+        ThemeSwatch({
+          option: ThemeColor.options()[2],
+          selected: ThemeColor.key() === ThemeColor.options()[2].key,
+          onTap: () => { this.selectTheme(2); }
+        })
+      }
+      .width('100%')
+
+      Row({ space: 8 }) {
+        ThemeSwatch({
+          option: ThemeColor.options()[3],
+          selected: ThemeColor.key() === ThemeColor.options()[3].key,
+          onTap: () => { this.selectTheme(3); }
+        })
+        ThemeSwatch({
+          option: ThemeColor.options()[4],
+          selected: ThemeColor.key() === ThemeColor.options()[4].key,
+          onTap: () => { this.selectTheme(4); }
+        })
+        ThemeSwatch({
+          option: ThemeColor.options()[5],
+          selected: ThemeColor.key() === ThemeColor.options()[5].key,
+          onTap: () => { this.selectTheme(5); }
+        })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding({ top: 14, bottom: 14 })
+    .border({ width: { bottom: 0.5 }, color: $r('app.color.divider') })
+  }
+
+  private selectTheme(index: number): void {
+    ThemeColorStore.getInstance().themeKey = ThemeColor.options()[index].key;
+  }
+
   build() {
     Scroll(this.scroller) {
       Column({ space: 10 }) {
@@ -433,6 +498,7 @@ export struct SettingsPage {
               }
             }
           })
+          this.ThemeColorRow()
           SettingSelectRow({
             label: $r('app.string.settings_language'),
             options: LANGUAGE_OPTIONS,
@@ -709,9 +775,9 @@ export struct SettingsPage {
                   .layoutWeight(1)
                 Text($r('app.string.nikon_cloud_page_subtitle_debug'))
                   .fontSize(FontSize.Micro)
-                  .fontColor($r('app.color.primary'))
+                  .fontColor(ThemeColor.text())
                   .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-                  .backgroundColor($r('app.color.primary_soft'))
+                  .backgroundColor(ThemeColor.soft())
                   .borderRadius(Radius.Chip)
               }
               .alignItems(VerticalAlign.Center)
@@ -832,8 +898,8 @@ export struct SettingsPage {
               Button($r('app.string.settings_copy'))
                 .height(30)
                 .fontSize(FontSize.Caption)
-                .fontColor($r('app.color.primary'))
-                .backgroundColor($r('app.color.primary_soft'))
+                .fontColor(ThemeColor.text())
+                .backgroundColor(ThemeColor.soft())
                 .onClick(() => { this.onCopy(); })
             }
             .width('100%')
@@ -917,7 +983,7 @@ struct SettingSelectRow {
         .font({ size: FontSize.Body, weight: FontWeight.Medium })
         .fontColor($r('app.color.text_secondary'))
         .selectedOptionFont({ size: FontSize.Body, weight: FontWeight.Medium })
-        .selectedOptionFontColor($r('app.color.primary'))
+        .selectedOptionFontColor(ThemeColor.text())
         .optionFont({ size: FontSize.Body })
         .optionFontColor($r('app.color.text_primary'))
         .height(ControlHeight.Pill)
@@ -936,5 +1002,48 @@ struct SettingSelectRow {
     // 不带的仍钉在 56vp，和单行设置项的节奏一致。
     .constraintSize({ minHeight: RowHeight.Single })
     .border({ width: { bottom: this.last ? 0 : 0.5 }, color: $r('app.color.divider') })
+  }
+}
+
+@ComponentV2
+struct ThemeSwatch {
+  @Param option: ThemeOption = ThemeColor.options()[0];
+  @Param selected: boolean = false;
+  @Event onTap: () => void = () => {};
+
+  build() {
+    Column({ space: 6 }) {
+      Stack() {
+        Button({ type: ButtonType.Circle, stateEffect: false }) {
+          if (this.selected) {
+            SymbolGlyph($r('sys.symbol.checkmark'))
+              .fontSize(14)
+              .fontColor([this.option.light.onFill])
+          }
+        }
+        .width(30)
+        .height(30)
+        .backgroundColor(this.option.swatch)
+        // 点击交给外层 Column：只互换色块或标签都能选中
+        .hitTestBehavior(HitTestMode.None)
+      }
+      .width(38)
+      .height(38)
+      .borderRadius(19)
+      .border({
+        width: this.selected ? 2 : 0,
+        color: ThemeColor.text()
+      })
+
+      Text(this.option.label)
+        .fontSize(FontSize.Micro)
+        .lineHeight(14)
+        .fontColor(this.selected ? ThemeColor.text() : $r('app.color.text_secondary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .textAlign(TextAlign.Center)
+    }
+    .layoutWeight(1)
+    .onClick(() => { this.onTap(); })
   }
 }

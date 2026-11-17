@@ -29,6 +29,7 @@ import { WindowUtils } from '../utils/WindowUtils';
 import { ControlHeight, FontSize, IconSize, Radius } from '../utils/UiTokens';
 import { formatCaptureTime } from '../utils/DateTimeText';
 import { GlassEffect } from '../utils/GlassEffect';
+import { ThemeColor } from '../utils/ThemeColor';
 
 const TAG = 'PhotoViewer';
 const DOMAIN = 0x0001;
@@ -780,7 +781,7 @@ struct ThumbCellView {
           .objectFit(ImageFit.Cover)
           .width('100%').height('100%')
           .borderRadius(Radius.Thumb)
-          .border({ width: this.borderWeight * 2, color: $r('app.color.viewer_accent'), radius: Radius.Thumb })
+          .border({ width: this.borderWeight * 2, color: ThemeColor.fill(), radius: Radius.Thumb })
       } else if (this.realIdx >= 0) {
         Column()
           .width('100%').height('100%')
@@ -2366,7 +2367,7 @@ export struct PhotoViewerScreen {
           : $r('sys.symbol.bookmark'))
           .fontSize(IconSize.Large)
           .fontColor([this.currentPhotoFavorite()
-            ? $r('app.color.viewer_accent')
+            ? ThemeColor.text()
             : $r('app.color.viewer_chrome_text')])
           .width(IconSize.Large).height(IconSize.Large)
 
@@ -2578,10 +2579,10 @@ export struct PhotoViewerScreen {
               Row({ space: 4 }) {
                 Text($r('app.string.viewer_detail_open_track'))
                   .fontSize(FontSize.Caption)
-                  .fontColor($r('app.color.primary'))
+                  .fontColor(ThemeColor.text())
                 SymbolGlyph($r('sys.symbol.chevron_right'))
                   .fontSize(IconSize.Small)
-                  .fontColor([$r('app.color.primary')])
+                  .fontColor([ThemeColor.text()])
               }
               .width('100%')
               .justifyContent(FlexAlign.End)

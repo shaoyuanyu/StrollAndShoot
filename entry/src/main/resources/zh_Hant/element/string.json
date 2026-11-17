@@ -861,6 +861,34 @@
       "value": "深色"
     },
     {
+      "name": "settings_theme_color",
+      "value": "主題色"
+    },
+    {
+      "name": "theme_harmony_blue",
+      "value": "鴻蒙藍"
+    },
+    {
+      "name": "theme_nikon_yellow",
+      "value": "尼康黃"
+    },
+    {
+      "name": "theme_canon_red",
+      "value": "佳能紅"
+    },
+    {
+      "name": "theme_sony_silver",
+      "value": "索尼銀"
+    },
+    {
+      "name": "theme_fujifilm_red",
+      "value": "富士紅"
+    },
+    {
+      "name": "theme_panasonic_blue",
+      "value": "松下藍"
+    },
+    {
       "name": "settings_language",
       "value": "語言"
     },

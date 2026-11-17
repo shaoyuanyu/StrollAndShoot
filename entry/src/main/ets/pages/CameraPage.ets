@@ -14,6 +14,7 @@ import { cameraStandeeAspect, cameraStandeeMedia } from '../utils/CameraStandee'
 import { Haptics } from '../utils/Haptics';
 import { WindowUtils } from '../utils/WindowUtils';
 import { GlassEffect } from '../utils/GlassEffect';
+import { ThemeColor } from '../utils/ThemeColor';
 /**
  * 四选一的四项，顺序与 `CameraLinkMode` 的枚举值一一对应。
  *
@@ -865,13 +866,13 @@ export struct CameraPage {
     return Math.min(full, half);
   }
 
-  private dotColor(): Resource {
+  private dotColor(): ResourceColor {
     const phase = this.phase();
     if (this.scanFailed()) return $r('app.color.status_error');
     if (phase === CameraPhase.Connected) return $r('app.color.status_connected');
     if (phase === CameraPhase.Failed) return $r('app.color.status_error');
     if (phase === CameraPhase.Idle) return $r('app.color.text_tertiary');
-    return $r('app.color.primary');
+    return ThemeColor.text();
   }
 
   // ------------------------------------------------------------------
@@ -938,7 +939,7 @@ export struct CameraPage {
     const phase = this.phase();
     // 读卡失败 = 一次失败后的主操作：「重试」用主色实心，和无线失败那颗一致，
     // 不能用「断开连接」的中性底——它不是「结束」，而是「再试一次」。
-    if (this.scanFailed()) return $r('app.color.primary');
+    if (this.scanFailed()) return ThemeColor.fill();
     if (phase === CameraPhase.Connected || phase === CameraPhase.Pairing
       || phase === CameraPhase.Disconnecting || phase === CameraPhase.Switching) {
       return $r('app.color.action_neutral_fill');
@@ -954,14 +955,14 @@ export struct CameraPage {
     }
     if (phase === CameraPhase.Searching || phase === CameraPhase.Loading
       || phase === CameraPhase.Connecting) {
-      return $r('app.color.primary_light');
+      return ThemeColor.pale();
     }
-    return $r('app.color.primary');
+    return ThemeColor.fill();
   }
 
   private primaryActionTextColor(): ResourceColor {
     const phase = this.phase();
-    if (this.scanFailed()) return $r('app.color.text_on_primary');
+    if (this.scanFailed()) return ThemeColor.onFill();
     if (phase === CameraPhase.Connected || phase === CameraPhase.Pairing
       || phase === CameraPhase.Disconnecting || phase === CameraPhase.Switching) {
       return $r('app.color.text_primary');
@@ -973,9 +974,9 @@ export struct CameraPage {
     }
     if (phase === CameraPhase.Searching || phase === CameraPhase.Loading
       || phase === CameraPhase.Connecting) {
-      return $r('app.color.primary');
+      return ThemeColor.text();
     }
-    return $r('app.color.text_on_primary');
+    return ThemeColor.onFill();
   }
 
   /** 主操作：永远是「当前这一步」的入口。 */
@@ -1040,6 +1041,7 @@ export struct CameraPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.camera_sta_hotspot_continue'),
+        fontColor: ThemeColor.text(),
         action: () => {
           this.staHotspotPromptDismissed = true;
           this.svc.searchByMode();
@@ -1047,7 +1049,7 @@ export struct CameraPage {
       },
       secondaryButton: {
         value: $r('app.string.camera_sta_hotspot_retry'),
-        fontColor: $r('app.color.primary'),
+        fontColor: ThemeColor.text(),
         action: () => {
           const active = phoneHotspotActive();
           if (active !== false) {
@@ -1179,11 +1181,12 @@ export struct CameraPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => {}
       },
       secondaryButton: {
         value: $r('app.string.camera_mode_switch_confirm'),
-        fontColor: $r('app.color.primary'),
+        fontColor: ThemeColor.text(),
         action: () => { this.onSwitchMode(index); }
       }
     });
@@ -1230,7 +1233,7 @@ export struct CameraPage {
       Text(this.modeLabel())
         .fontSize(FontSize.Section)
         .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.primary'))
+        .fontColor(ThemeColor.text())
         .maxLines(1)
     }
     .width(this.thumbWidth())
@@ -1286,7 +1289,7 @@ export struct CameraPage {
         // 锁定时把官方自带的选中胶囊与选中文字都藏掉，改用下面自绘的滑块
         // （官方组件没有暴露滑块层，只有整体 translate，做不到「轨道不动」）。
         itemSelectedFontColor: ColorMetrics.resourceColor(
-          this.linked() ? Color.Transparent : $r('app.color.primary')),
+          this.linked() ? Color.Transparent : ThemeColor.text()),
         itemPadding: {
           top: LengthMetrics.vp(0),
           bottom: LengthMetrics.vp(0),
@@ -1397,10 +1400,10 @@ export struct CameraPage {
           Text($r('app.string.camera_guide_view_steps'))
             .fontSize(FontSize.Caption)
             .lineHeight(20)
-            .fontColor($r('app.color.primary'))
+            .fontColor(ThemeColor.text())
           SymbolGlyph($r('sys.symbol.chevron_right'))
             .fontSize(12)
-            .fontColor([$r('app.color.primary')])
+            .fontColor([ThemeColor.text()])
         }
         .height(20)
         .alignItems(VerticalAlign.Center)
@@ -1550,7 +1553,7 @@ export struct CameraPage {
 
   private cellColor(mode: number): ResourceColor {
     return this.svc.linkMode === mode
-      ? $r('app.color.primary') : $r('app.color.text_primary');
+      ? ThemeColor.text() : $r('app.color.text_primary');
   }
 
   /** 表格的一行：左侧功能名，右侧四个模式的支持标记。 */
@@ -1599,7 +1602,7 @@ export struct CameraPage {
       .fontSize(FontSize.Caption)
       .fontWeight(this.svc.linkMode === mode ? FontWeight.Medium : FontWeight.Regular)
       .fontColor(this.svc.linkMode === mode
-        ? $r('app.color.primary') : $r('app.color.text_secondary'))
+        ? ThemeColor.text() : $r('app.color.text_secondary'))
       .textAlign(TextAlign.Center)
       .layoutWeight(1)
       .maxLines(1)
@@ -1675,7 +1678,7 @@ export struct CameraPage {
         itemFontWeight: FontWeight.Regular,
         itemSelectedFontWeight: FontWeight.Bold,
         itemFontColor: ColorMetrics.resourceColor($r('app.color.text_secondary')),
-        itemSelectedFontColor: ColorMetrics.resourceColor($r('app.color.primary')),
+        itemSelectedFontColor: ColorMetrics.resourceColor(ThemeColor.text()),
         itemPadding: {
           top: LengthMetrics.vp(0),
           bottom: LengthMetrics.vp(0),
@@ -1821,7 +1824,7 @@ export struct CameraPage {
       if (this.inProgress()) {
         LoadingProgress()
           .width(16).height(16)
-          .color($r('app.color.primary'))
+          .color(ThemeColor.text())
           .flexShrink(0)
       } else {
         Row()
@@ -2084,7 +2087,7 @@ export struct CameraPage {
           .fontColor($r('app.color.text_primary'))
           .placeholderFont({ size: FontSize.Body })
           .placeholderColor($r('app.color.text_tertiary'))
-          .caretColor($r('app.color.primary'))
+          .caretColor(ThemeColor.fill())
           .maxLength(15)
           .borderRadius(Radius.Chip)
           // 材质上是半透明底 + 细描边；直接用 bg_page 会变成一块实心灰。
@@ -2102,9 +2105,9 @@ export struct CameraPage {
           .fontWeight(FontWeight.Medium)
           .borderRadius(pillRadius(48))
           .backgroundColor(this.wifiInput.trim() !== ''
-            ? $r('app.color.primary') : $r('app.color.control_track'))
+            ? ThemeColor.fill() : $r('app.color.control_track'))
           .fontColor(this.wifiInput.trim() !== ''
-            ? $r('app.color.text_on_primary') : $r('app.color.text_tertiary'))
+            ? ThemeColor.onFill() : $r('app.color.text_tertiary'))
           .enabled(this.wifiInput.trim() !== '' && !this.svc.scanning && !this.svc.wifiConnecting)
           .onClick(() => { this.submitManualIp(); })
       }
@@ -2131,10 +2134,10 @@ export struct CameraPage {
       Text($r('app.string.camera_sta_manual_action'))
         .fontSize(FontSize.Caption)
         .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.primary'))
+        .fontColor(ThemeColor.text())
       SymbolGlyph($r('sys.symbol.chevron_right'))
         .fontSize(10)
-        .fontColor([$r('app.color.primary')])
+        .fontColor([ThemeColor.text()])
     }
     .height(18)
     .padding({ right: 8 })
@@ -2485,7 +2488,7 @@ export struct CameraPage {
             type: ProgressType.Linear
           })
             .width('100%').height(3)
-            .color($r('app.color.primary'))
+            .color(ThemeColor.fill())
             .backgroundColor($r('app.color.divider'))
           Row() {
             Text(this.svc.scanPhaseText || $r('app.string.camera_scanning_fallback'))
@@ -2963,7 +2966,7 @@ export struct CameraPage {
       Row({ space: 8 }) {
         SymbolGlyph($r('sys.symbol.link'))
           .fontSize(IconSize.Body)
-          .fontColor([$r('app.color.primary')])
+          .fontColor([ThemeColor.text()])
         Text($r('app.string.camera_wifi_pairing_title'))
           .fontSize(FontSize.CardTitle)
           .fontWeight(FontWeight.Medium)
@@ -2974,7 +2977,7 @@ export struct CameraPage {
       Text(this.svc.pairingCode)
         .fontSize(40)
         .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.primary'))
+        .fontColor(ThemeColor.text())
         .letterSpacing(8)
         .width('100%')
         .textAlign(TextAlign.Center)
@@ -2989,14 +2992,14 @@ export struct CameraPage {
         .width('100%')
         .height(44)
         .borderRadius(pillRadius(44))
-        .backgroundColor($r('app.color.primary'))
-        .fontColor($r('app.color.text_on_primary'))
+        .backgroundColor(ThemeColor.fill())
+        .fontColor(ThemeColor.onFill())
         .onClick(() => { this.onCompletePairing(); })
     }
     .width('100%')
     .padding(16)
     // 抽屉本身就是白卡，这里用主色淡底当「面板」，否则白压白只剩一道阴影
-    .backgroundColor($r('app.color.primary_soft'))
+    .backgroundColor(ThemeColor.soft())
     .borderRadius(Radius.Inner)
   }
 
@@ -3281,7 +3284,7 @@ export struct CameraPage {
           SymbolGlyph($r('sys.symbol.camera'))
             .fontSize(REFRESH_CAMERA)
             .fontColor([this.refreshArmed()
-              ? $r('app.color.primary') : $r('app.color.text_primary')])
+              ? ThemeColor.text() : $r('app.color.text_primary')])
           // 实心相机：裁剪盒贴底，只露出「填充前沿」以下的一截。填充用
           // `text_secondary`（中性灰）而不是 `text_primary`：黑色/白色填充会把
           // 压在它上面的镜头圈吞掉；灰底上一个 `text_primary` 的圈才看得见。
@@ -3294,7 +3297,7 @@ export struct CameraPage {
               .objectFit(ImageFit.Contain)
               // SVG 的 fillColor 只影响 SVG；底下的描边符号颜色由 fontColor 管
               .fillColor(this.refreshArmed()
-                ? $r('app.color.primary') : $r('app.color.text_secondary'))
+                ? ThemeColor.text() : $r('app.color.text_secondary'))
               .opacity(this.refreshArmed() ? 0.45 : 1)
           }
           .width(REFRESH_CAMERA)
@@ -3306,7 +3309,7 @@ export struct CameraPage {
             .height(REFRESH_CAMERA)
             .objectFit(ImageFit.Contain)
             .fillColor(this.refreshArmed()
-              ? $r('app.color.primary') : $r('app.color.text_primary'))
+              ? ThemeColor.text() : $r('app.color.text_primary'))
         }
         .width(REFRESH_CAMERA)
         .height(REFRESH_CAMERA)

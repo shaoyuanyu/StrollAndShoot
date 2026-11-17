@@ -959,25 +959,52 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 
 #### 颜色资源
 
-颜色资源共 52 条（`base/element/color.json` 与 `dark/element/color.json` 各一份，含 `start_window_background`），分四组：
+颜色资源共 63 条（`base/element/color.json`）/ 59 条（`dark/element/color.json`），其中 `start_window_background` 由 `module.json5` 的启动页使用。分四组：
 
-- 品牌与语义：`primary`、`primary_light`、`primary_soft`、`status_connected`、`status_disconnected`、`status_error`、`button_danger`
-- 背景、材质与文本：`bg_page`、`bg_surface`、`bg_page_fade`、`bg_surface_fade`、`cover_bg`、`cover_bg_fade`、`bg_debug_log`、`thumbnail_placeholder`、`glass_bg`、`nav_bg`、`nav_bg_mid`、`nav_bg_weak`、`progress_track`、`scrim`、`filter_chip_bg`、`card_border`、`control_track`、`divider`、`text_primary`、`text_secondary`、`text_tertiary`、`text_on_primary`、`text_on_dark`、`log_text`
-- 预览器专用（跟随深浅色；浅色为页面底、深色为纯黑）：`viewer_backdrop`、`viewer_scrim`、`viewer_scrim_top`、`viewer_scrim_clear`、`viewer_banner_bg`、`viewer_text_on_dark_80`、`viewer_text_on_dark_70`、`viewer_chrome_text`、`viewer_chrome_text_secondary`、`viewer_glass_button`、`viewer_chrome`、`viewer_chrome_motion`、`viewer_material_tint`、`viewer_placeholder_bg`、`viewer_placeholder_thumb`、`viewer_placeholder_image`、`viewer_text_secondary`、`viewer_text_tertiary`、`viewer_accent`
+- 品牌与语义：`status_connected`、`status_disconnected`、`status_error`、`button_danger`、`danger_soft`
+- 背景、材质与文本：`bg_page`、`bg_surface`、`cover_bg`、`cover_bg_fade`、`bg_debug_log`、`thumbnail_placeholder`、`glass_bg`、`nav_bg`、`nav_bg_mid`、`nav_bg_weak`、`progress_track`、`scrim`、`filter_chip_bg`、`card_border`、`control_track`、`divider`、`text_primary`、`text_secondary`、`text_tertiary`、`text_on_primary`、`text_on_dark`、`log_text`
+- 预览器专用（跟随深浅色；浅色为页面底、深色为纯黑）：`viewer_backdrop`、`viewer_scrim`、`viewer_scrim_top`、`viewer_scrim_clear`、`viewer_banner_bg`、`viewer_text_on_dark_80`、`viewer_text_on_dark_70`、`viewer_chrome_text`、`viewer_chrome_text_secondary`、`viewer_glass_button`、`viewer_chrome`、`viewer_chrome_motion`、`viewer_material_tint`、`viewer_placeholder_bg`、`viewer_placeholder_thumb`、`viewer_placeholder_image`、`viewer_text_secondary`、`viewer_text_tertiary`
+- 相机封面 / 遥控页等页面专属：`cover_rim`、`cover_rim_fade`、`hero_glow`、`standee_placeholder_fill`、`standee_placeholder_border`、`action_neutral_fill`、`shadow_soft`、`shadow_fade`、`remote_*`
+
+**品牌主色不在 color.json 里**。它要随用户在「设置 → 外观 → 主题色」里选的品牌在运行时切换，资源限定符只能按深浅色切换、做不到品牌切换，所以集中到两份代码事实来源：
+
+- `utils/ThemeColor.ets`：六套品牌色与取色 API（唯一取色入口）。
+- `model/ThemeColorStore.ets`：持久化当前品牌（PersistenceV2 key `theme_color`，默认 `harmony`）与运行时深浅色缓存。
+
+六套主题：鸿蒙蓝（默认）、尼康黄、佳能红、索尼银、富士红、松下蓝。每套按用途拆开，**不要把品牌填充色直接当文字色**：
+
+| API | 用途 | 说明 |
+|---|---|---|
+| `ThemeColor.text()` | 中性底上的品牌文字 / 图标 | 尼康黄、索尼银、富士红在浅色下压深一档，保证白底可读 |
+| `ThemeColor.fill()` | 实心品牌面：主按钮、进度、状态点、选中块 | |
+| `ThemeColor.onFill()` | 压在 `fill()` 上的文字 / 图标 | 尼康黄用黑字，其余多为白字 |
+| `ThemeColor.soft()` | 品牌色半透明底 | 次级按钮、选中行 |
+| `ThemeColor.pale()` | 品牌色实心淡底 | 「进行中」按钮、示意图渐变 |
+| `ThemeColor.canvasHex()` / `canvasInt()` | Canvas / 地图折线 | 浅色取压深值、深色取提亮值 |
+| `ThemeColor.customTheme()` | `WithTheme` 的系统组件配色 | Select / Toggle / Slider / Progress 跟随品牌 |
+
+页面里**不要再引用 `app.color.primary` / `primary_light` / `primary_soft` / `viewer_accent`**（这些 token 已删除）；品牌主色一律走 `ThemeColor.*`，其他颜色继续 `$r('app.color.*')`。`ThemeColor` 读的是 `ThemeColorStore` 的 `@Trace` 字段，在 build 中调用即可在换主题时自动重渲染。
+
+根节点 `Index` 用 `WithTheme({ theme: this.customTheme })` 包住 `Navigation`；`@Monitor('themeStore.themeKey')` 换主题，`WithTheme` 同时负责系统组件的默认配色。`themeStore.dark` 由 `Index` 在启动、设置深浅色与系统主题变化时写入，供代码选浅/深那一套品牌值；不要让页面各自去算。
 
 设计语言为 HarmonyOS 沉浸光感：
 
 - 冷灰页面底
 - 纯黑/白卡片
-- 品牌蓝 `#0A59F7`（深色 `#4C91FF`）只用于主行动与选中态
+- 默认鸿蒙蓝 `#0A59F7`（深色沿用项目既有的 `#4C91FF`）；品牌色只用于主行动、选中态与进度，不大面积铺
 - 底栏与预览器标题栏使用半透明模糊材质
 
-**页面内监听深浅色变化**：用 `ApplicationContext.on('environment', callback)` 注册、`off('environment', callbackId)` 注销。回调里用 `WindowUtils.isDarkMode(ctx)` 取应用的有效模式，**不能用 `config.colorMode`**：官方文档明确，应用显式设置深浅色后，系统主题变化仍会触发该回调。`backgroundBlurStyle` 的 `colorMode`、`chromeBg()` 等在 build 里计算的值不会随资源系统自动刷新，必须用 `@Local` 状态驱动页面重建；预览器缩略图条已按此处理（2026-11-10，1.30.1）。
+**页面内监听深浅色变化**：用 `ApplicationContext.on('environment', callback)` 注册、`off('environment', callbackId)` 注销。回调里用 `WindowUtils.isDarkMode(ctx)` 取应用的有效模式，**不能用 `config.colorMode`**：官方文档明确，应用显式设置深浅色后，系统主题变化仍会触发该回调。`backgroundBlurStyle` 的 `colorMode`、`chromeBg()` 等在 build 里计算的值不会随资源系统自动刷新，必须用 `@Local` 状态驱动页面重建；预览器缩略图条已按此处理（2026-11-10，1.30.1）。`Index` 根节点也注册了同一个回调，用来同步 `ThemeColorStore.dark` 与系统栏图标色。
 
-**新增界面一律引用颜色资源与 UiTokens，不要写定颜色、字号、圆角、行高或图标尺寸。**
+**新增界面一律引用颜色资源、ThemeColor 与 UiTokens，不要写定颜色、字号、圆角、行高或图标尺寸。**
 
-- 已删除的死 token：`bg_elevated`、`tab_bar_bg`、`list_bg`、`action_bar_bg`、`detail_bg`、`sheet_bg`。
-- 裸色只有两处例外，均因 API 不接受 `Resource`：`WindowUtils` 的系统栏颜色字符串、`GpsTrackSketch` 的 Canvas `fillStyle`。两处取值与 `color.json` 手工保持一致，改 token 时必须同步。
+- 已删除的死 token：`primary`、`primary_light`、`primary_soft`、`viewer_accent`、`bg_elevated`、`tab_bar_bg`、`list_bg`、`action_bar_bg`、`detail_bg`、`sheet_bg`、`bg_surface_fade`、`remote_selection_fill`、`remote_selection_text`。
+- 裸色只允许这几种情况：
+  - `utils/ThemeColor.ets` 里的六套品牌 hex（运行时换肤，资源限定符表达不了；换色时同步该文件的取色口径注释）；
+  - `WindowUtils` 的系统栏颜色字符串（API 不接受 `Resource`）；
+  - Canvas / 地图（`GpsTrackSketch`、`GpsTrackMap`、`GpsTrackViewerPage`）——品牌折线用 `ThemeColor.canvasHex()/canvasInt()`，状态色与描边仍手写，改 `status_*` 时必须同步；
+  - 尼康云创的方案双色（`NikonCloudService` / `NikonCloudMock`）是内容数据，不是界面主题色；
+  - `MainScreen` 的 `0x01000000` 透明命中层。
 
 #### 字符串资源与多语言
 

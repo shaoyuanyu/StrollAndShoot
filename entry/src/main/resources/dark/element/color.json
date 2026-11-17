@@ -5,18 +5,6 @@
       "value": "#000000"
     },
     {
-      "name": "primary",
-      "value": "#4C91FF"
-    },
-    {
-      "name": "primary_light",
-      "value": "#1F3A66"
-    },
-    {
-      "name": "primary_soft",
-      "value": "#264C91FF"
-    },
-    {
       "name": "status_connected",
       "value": "#3CCB7F"
     },
@@ -77,6 +65,10 @@
       "value": "#FF6B5E"
     },
     {
+      "name": "danger_soft",
+      "value": "#26FF6B5E"
+    },
+    {
       "name": "filter_chip_bg",
       "value": "#1FFFFFFF"
     },
@@ -107,10 +99,6 @@
     {
       "name": "cover_bg_fade",
       "value": "#000E0F10"
-    },
-    {
-      "name": "bg_surface_fade",
-      "value": "#001C1C1E"
     },
     {
       "name": "nav_bg_mid",
@@ -177,10 +165,6 @@
       "value": "#888888"
     },
     {
-      "name": "viewer_accent",
-      "value": "#4C91FF"
-    },
-    {
       "name": "viewer_scrim_top",
       "value": "#A6000000"
     },
@@ -243,14 +227,6 @@
     {
       "name": "remote_material_tint",
       "value": "#33000000"
-    },
-    {
-      "name": "remote_selection_fill",
-      "value": "#FFFFFF"
-    },
-    {
-      "name": "remote_selection_text",
-      "value": "#000000"
     },
     {
       "name": "remote_sheet_wash",

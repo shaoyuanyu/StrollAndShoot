@@ -861,6 +861,34 @@
       "value": "Dark"
     },
     {
+      "name": "settings_theme_color",
+      "value": "Theme Color"
+    },
+    {
+      "name": "theme_harmony_blue",
+      "value": "Harmony Blue"
+    },
+    {
+      "name": "theme_nikon_yellow",
+      "value": "Nikon Yellow"
+    },
+    {
+      "name": "theme_canon_red",
+      "value": "Canon Red"
+    },
+    {
+      "name": "theme_sony_silver",
+      "value": "Sony Silver"
+    },
+    {
+      "name": "theme_fujifilm_red",
+      "value": "Fujifilm Red"
+    },
+    {
+      "name": "theme_panasonic_blue",
+      "value": "Panasonic Blue"
+    },
+    {
       "name": "settings_language",
       "value": "Language"
     },

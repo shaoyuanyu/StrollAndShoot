@@ -1,0 +1,225 @@
+import { CustomColors, CustomTheme } from '@kit.ArkUI';
+import { ThemeColorStore } from '../model/ThemeColorStore';
+
+/**
+ * 品牌主题色。
+ *
+ * 背景：项目的颜色分两层，背景/文本/分割线等仍走 `app.color.*` 资源，由资源
+ * 限定符自动切浅色/深色；品牌主色则要随用户选择在运行时切换，资源限定符做不到，
+ * 所以集中在这里用代码常量表达。页面里仍然只引用 token，不写裸色。
+ *
+ * 取色口径（2026-11-17）：
+ * - 鸿蒙蓝：#0A59F7 是 HarmonyOS 设计规范里的 brand 浅色值；深色沿用项目既有的
+ *   #4C91FF（规范里的深色 brand 是 #317AF7，这里不改默认观感）。
+ * - 尼康黄：#FFE100，取自 nikon.com 官方 logo SVG。
+ * - 佳能红：#CC0000，Canon Corporate Identity 规范的 sRGB / Hex 参考值。
+ * - 索尼银：Sony 规范只定义 Sony black（#000000），没有官方银色 hex；这里按
+ *   「黑 + 银」的产品语言调了一档中性银，仅作界面主题色。
+ * - 富士红：#E6002E，从 fujifilm.com 官方 logo PNG 采样得到。
+ * - 松下蓝：#0041C0，Panasonic 品牌规范（PMS 293C / R0 G65 B192 / Hex 0041c0）。
+ *
+ * 每套品牌色分五个用途，避免把「填充色」直接当文字色：
+ * - fill：实心按钮、进度、状态点等品牌面；
+ * - onFill：压在 fill 上的文字/图标；
+ * - text：白/黑中性底上的品牌色文字与图标（尼康黄、索尼银在浅色下必须压深，
+ *   否则黄字/银字在白底上看不清）；
+ * - soft：品牌色的半透明底，用于次级按钮、选中块；
+ * - pale：品牌色的实色淡底，用于「进行中」按钮和示意图渐变。
+ */
+export class BrandColors {
+  readonly fill: string;
+  readonly onFill: string;
+  readonly text: string;
+  readonly soft: string;
+  /** 20% 品牌色，给系统组件的选中背景（compEmphasizeSecondary）用。 */
+  readonly strong: string;
+  readonly pale: string;
+
+  constructor(fill: string, onFill: string, text: string, soft: string, pale: string) {
+    this.fill = fill;
+    this.onFill = onFill;
+    this.text = text;
+    this.soft = soft;
+    this.strong = `#33${fill.substring(1)}`;
+    this.pale = pale;
+  }
+}
+
+export class ThemeOption {
+  readonly key: string;
+  readonly label: ResourceStr;
+  readonly swatch: string;
+  readonly light: BrandColors;
+  readonly dark: BrandColors;
+
+  constructor(key: string, label: ResourceStr, light: BrandColors, dark: BrandColors) {
+    this.key = key;
+    this.label = label;
+    this.swatch = light.fill;
+    this.light = light;
+    this.dark = dark;
+  }
+}
+
+/** 系统组件（Select / Toggle / Slider 等）用的自定义配色。 */
+class AppColors implements CustomColors {
+  brand: ResourceColor;
+  fontEmphasize: ResourceColor;
+  iconEmphasize: ResourceColor;
+  backgroundEmphasize: ResourceColor;
+  compBackgroundEmphasize: ResourceColor;
+  compEmphasizeSecondary: ResourceColor;
+  compEmphasizeTertiary: ResourceColor;
+  fontOnPrimary: ResourceColor;
+  iconOnPrimary: ResourceColor;
+  interactiveFocus: ResourceColor;
+  interactiveSelect: ResourceColor;
+  interactiveActive: ResourceColor;
+
+  constructor(colors: BrandColors) {
+    // brand 是系统组件里「高亮文字/图标/开关」的颜色，用可读的 text 而不是 fill：
+    // 尼康黄、索尼银如果把 fill 直接交给 brand，浅色下会看不清。
+    this.brand = colors.text;
+    this.fontEmphasize = colors.text;
+    this.iconEmphasize = colors.text;
+    this.backgroundEmphasize = colors.fill;
+    this.compBackgroundEmphasize = colors.fill;
+    this.compEmphasizeSecondary = colors.strong;
+    this.compEmphasizeTertiary = colors.soft;
+    this.fontOnPrimary = colors.onFill;
+    this.iconOnPrimary = colors.onFill;
+    this.interactiveFocus = colors.fill;
+    this.interactiveSelect = colors.strong;
+    this.interactiveActive = colors.fill;
+  }
+}
+
+class AppCustomTheme implements CustomTheme {
+  colors: CustomColors;
+  darkColors: CustomColors;
+
+  constructor(light: CustomColors, dark: CustomColors) {
+    this.colors = light;
+    this.darkColors = dark;
+  }
+}
+
+export class ThemeColor {
+  static readonly DEFAULT_KEY: string = ThemeColorStore.DEFAULT_KEY;
+
+  private static readonly OPTIONS: ThemeOption[] = [
+    new ThemeOption(
+      'harmony',
+      $r('app.string.theme_harmony_blue'),
+      new BrandColors('#0A59F7', '#FFFFFF', '#0A59F7', '#140A59F7', '#EAF1FF'),
+      new BrandColors('#4C91FF', '#000000', '#4C91FF', '#264C91FF', '#1F3A66')
+    ),
+    new ThemeOption(
+      'nikon',
+      $r('app.string.theme_nikon_yellow'),
+      new BrandColors('#FFE100', '#000000', '#7A5C00', '#14FFE100', '#FFF8CC'),
+      new BrandColors('#FFE100', '#000000', '#FFE100', '#26FFE100', '#3A3512')
+    ),
+    new ThemeOption(
+      'canon',
+      $r('app.string.theme_canon_red'),
+      new BrandColors('#CC0000', '#FFFFFF', '#CC0000', '#14CC0000', '#FCE8E8'),
+      new BrandColors('#CC0000', '#FFFFFF', '#FF6B6B', '#26CC0000', '#4A1A1A')
+    ),
+    new ThemeOption(
+      'sony',
+      $r('app.string.theme_sony_silver'),
+      new BrandColors('#A9A9AE', '#000000', '#5C5C63', '#1FA9A9AE', '#F0F0F2'),
+      new BrandColors('#C7C7CC', '#000000', '#D6D6DB', '#33C7C7CC', '#3A3A3D')
+    ),
+    new ThemeOption(
+      'fujifilm',
+      $r('app.string.theme_fujifilm_red'),
+      new BrandColors('#E6002E', '#FFFFFF', '#C40027', '#14E6002E', '#FCE6EA'),
+      new BrandColors('#E6002E', '#FFFFFF', '#FF6B84', '#26E6002E', '#4A1520')
+    ),
+    new ThemeOption(
+      'panasonic',
+      $r('app.string.theme_panasonic_blue'),
+      new BrandColors('#0041C0', '#FFFFFF', '#0041C0', '#140041C0', '#E6EDF9'),
+      new BrandColors('#0041C0', '#FFFFFF', '#6FA8FF', '#260041C0', '#142E5A')
+    )
+  ];
+
+  static options(): ThemeOption[] {
+    return ThemeColor.OPTIONS;
+  }
+
+  static find(key: string): ThemeOption {
+    for (let i = 0; i < ThemeColor.OPTIONS.length; i++) {
+      if (ThemeColor.OPTIONS[i].key === key) {
+        return ThemeColor.OPTIONS[i];
+      }
+    }
+    return ThemeColor.OPTIONS[0];
+  }
+
+  /** 当前品牌。读 themeKey，调用方在 build 里取色即可自动订阅。 */
+  static current(): ThemeOption {
+    return ThemeColor.find(ThemeColorStore.getInstance().themeKey);
+  }
+
+  static key(): string {
+    return ThemeColorStore.getInstance().themeKey;
+  }
+
+  /** 当前有效深浅色。由 Index 在启动/切换/系统主题变化时维护。 */
+  static isDark(): boolean {
+    return ThemeColorStore.getInstance().dark;
+  }
+
+  /** 品牌面：实心按钮、进度、状态点、选中块。 */
+  static fill(): string {
+    const option = ThemeColor.current();
+    return ThemeColor.isDark() ? option.dark.fill : option.light.fill;
+  }
+
+  /** 压在品牌面上的文字/图标。 */
+  static onFill(): string {
+    const option = ThemeColor.current();
+    return ThemeColor.isDark() ? option.dark.onFill : option.light.onFill;
+  }
+
+  /** 中性底上的品牌色文字/图标；浅色下尼康黄、索尼银会换成压深的可读值。 */
+  static text(): string {
+    const option = ThemeColor.current();
+    return ThemeColor.isDark() ? option.dark.text : option.light.text;
+  }
+
+  /** 品牌色的半透明底。 */
+  static soft(): string {
+    const option = ThemeColor.current();
+    return ThemeColor.isDark() ? option.dark.soft : option.light.soft;
+  }
+
+  /** 品牌色的实色淡底。 */
+  static pale(): string {
+    const option = ThemeColor.current();
+    return ThemeColor.isDark() ? option.dark.pale : option.light.pale;
+  }
+
+  /** Canvas / 地图线：在浅色底与深色底上都要看得清，所以取可读的 text。 */
+  static canvasHex(): string {
+    return ThemeColor.text();
+  }
+
+  /** 地图折线要 number（0xAARRGGBB），与 canvasHex 同源。 */
+  static canvasInt(): number {
+    return ThemeColor.hexToInt(ThemeColor.canvasHex());
+  }
+
+  /** 给根节点 WithTheme 用；浅色/深色两套一次给全。 */
+  static customTheme(): CustomTheme {
+    const option = ThemeColor.find(ThemeColorStore.getInstance().themeKey);
+    return new AppCustomTheme(new AppColors(option.light), new AppColors(option.dark));
+  }
+
+  private static hexToInt(hex: string): number {
+    return (0xFF000000 | parseInt(hex.substring(1), 16)) >>> 0;
+  }
+}

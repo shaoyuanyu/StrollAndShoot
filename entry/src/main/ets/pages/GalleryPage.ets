@@ -7,6 +7,7 @@ import { titleBarTotalVp } from '../utils/TitleBarMetrics';
 import { FontSize, IconSize, Radius, pillRadius } from '../utils/UiTokens';
 import { formatDateParts } from '../utils/DateTimeText';
 import { FavoritesStore } from '../model/FavoritesStore';
+import { ThemeColor } from '../utils/ThemeColor';
 
 /** 扫描浮卡占用的高度（vp）：列表用 contentStartOffset 让开这么多。 */
 const SCAN_CARD_INSET = 64;
@@ -694,13 +695,13 @@ export struct GalleryPage {
             if (this.selectedHandles.has(cellRi.item!.displayPhoto.handle)) {
               SymbolGlyph($r('sys.symbol.checkmark'))
                 .fontSize(IconSize.Small)
-                .fontColor([$r('app.color.text_on_primary')])
+                .fontColor([ThemeColor.onFill()])
             }
           }
           .width(20).height(20)
           .borderRadius(pillRadius(20))
           .backgroundColor(this.selectedHandles.has(cellRi.item!.displayPhoto.handle)
-            ? $r('app.color.primary') : $r('app.color.scrim'))
+            ? ThemeColor.fill() : $r('app.color.scrim'))
           .border({
             width: this.selectedHandles.has(cellRi.item!.displayPhoto.handle) ? 0 : 1.5,
             color: $r('app.color.text_on_dark')
@@ -811,7 +812,7 @@ export struct GalleryPage {
       Row({ space: 10 }) {
         LoadingProgress()
           .width(18).height(18)
-          .color($r('app.color.primary'))
+          .color(ThemeColor.text())
         Column({ space: 2 }) {
           Text($r('app.string.gallery_scanning_title'))
             .fontSize(FontSize.Caption)
@@ -838,7 +839,7 @@ export struct GalleryPage {
         type: ProgressType.Linear
       })
         .width('100%').height(2)
-        .color($r('app.color.primary'))
+        .color(ThemeColor.fill())
         .backgroundColor($r('app.color.progress_track'))
     }
     .width('100%')
@@ -875,7 +876,7 @@ export struct GalleryPage {
             .fontSize(IconSize.Empty)
             .fontColor([$r('app.color.text_tertiary')])
           if (this.svc.scanning) {
-            LoadingProgress().width(28).height(28).color($r('app.color.primary'))
+            LoadingProgress().width(28).height(28).color(ThemeColor.text())
             Text($r('app.string.gallery_scanning'))
               .fontSize(FontSize.Body).fontColor($r('app.color.text_secondary'))
           } else {
@@ -911,18 +912,18 @@ export struct GalleryPage {
                           if (this.dateSelectState(ri.item.dateKey) === 2) {
                             SymbolGlyph($r('sys.symbol.checkmark'))
                               .fontSize(IconSize.Small)
-                              .fontColor([$r('app.color.text_on_primary')])
+                              .fontColor([ThemeColor.onFill()])
                           } else if (this.dateSelectState(ri.item.dateKey) === 1) {
                             Row()
                               .width(9).height(1.6)
                               .borderRadius(Radius.Line)
-                              .backgroundColor($r('app.color.text_on_primary'))
+                              .backgroundColor(ThemeColor.onFill())
                           }
                         }
                         .width(20).height(20)
                         .borderRadius(pillRadius(20))
                         .backgroundColor(this.dateSelectState(ri.item.dateKey) > 0
-                          ? $r('app.color.primary') : Color.Transparent)
+                          ? ThemeColor.fill() : Color.Transparent)
                         .border({
                           width: this.dateSelectState(ri.item.dateKey) > 0 ? 0 : 1.5,
                           color: $r('app.color.text_tertiary')

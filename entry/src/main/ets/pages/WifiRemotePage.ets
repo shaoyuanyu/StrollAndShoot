@@ -31,6 +31,7 @@ import { WindowUtils } from '../utils/WindowUtils';
 import { CardShadow, FontSize, IconSize, Radius } from '../utils/UiTokens';
 import { Haptics } from '../utils/Haptics';
 import { GlassEffect } from '../utils/GlassEffect';
+import { ThemeColor } from '../utils/ThemeColor';
 
 /** 顶部标题栏高度（不含状态栏）：56vp 胶囊 + 上下各 6vp 呼吸边。 */
 const REMOTE_TOP_BAR_HEIGHT: number = 62;
@@ -971,7 +972,7 @@ export struct WifiRemotePage {
         LoadingProgress()
           .width(28)
           .height(28)
-          .color($r('app.color.primary'))
+          .color(ThemeColor.text())
       } else {
         SymbolGlyph($r('sys.symbol.camera'))
           .fontSize(36)
@@ -991,8 +992,8 @@ export struct WifiRemotePage {
           .height(36)
           .padding({ left: 16, right: 16 })
           .fontSize(FontSize.Body)
-          .fontColor($r('app.color.primary'))
-          .backgroundColor($r('app.color.primary_soft'))
+          .fontColor(ThemeColor.text())
+          .backgroundColor(ThemeColor.soft())
           .borderRadius(18)
           .onClick(() => { this.restartLive(); })
       }
@@ -1158,7 +1159,7 @@ export struct WifiRemotePage {
         Text(this.exposureModeLabel())
           .fontSize(FontSize.Reading)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.primary'))
+          .fontColor(ThemeColor.text())
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
@@ -1357,7 +1358,7 @@ export struct WifiRemotePage {
           LoadingProgress()
             .width(18)
             .height(18)
-            .color($r('app.color.primary'))
+            .color(ThemeColor.text())
           Text($r('app.string.camera_wifi_remote_exposure_loading'))
             .fontSize(FontSize.Caption)
             .fontColor($r('app.color.text_secondary'))
@@ -1406,7 +1407,7 @@ export struct WifiRemotePage {
               .width(2)
               .height(12)
               .borderRadius(1)
-              .backgroundColor($r('app.color.primary'))
+              .backgroundColor(ThemeColor.fill())
           }
           .width('100%')
           .height(48)
@@ -1454,7 +1455,7 @@ export struct WifiRemotePage {
               .width(DIAL_ITEM_WIDTH)
               .fontSize(FontSize.CardTitle)
               .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.primary'))
+              .fontColor(ThemeColor.text())
               .textAlign(TextAlign.Center)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1526,7 +1527,7 @@ export struct WifiRemotePage {
       LoadingProgress()
         .width(18)
         .height(18)
-        .color($r('app.color.primary'))
+        .color(ThemeColor.text())
       Text(text)
         .fontSize(FontSize.Caption)
         .fontColor($r('app.color.text_secondary'))
@@ -1753,12 +1754,12 @@ struct RemoteExposureCell {
       Column({ space: 1 }) {
         Text(this.label)
           .fontSize(FontSize.Micro)
-          .fontColor(this.isActive ? $r('app.color.primary') : $r('app.color.text_secondary'))
+          .fontColor(this.isActive ? ThemeColor.text() : $r('app.color.text_secondary'))
           .maxLines(1)
         Text(this.currentValue)
           .fontSize(FontSize.Reading)
           .fontWeight(FontWeight.Medium)
-          .fontColor(this.isActive ? $r('app.color.primary') : $r('app.color.text_primary'))
+          .fontColor(this.isActive ? ThemeColor.text() : $r('app.color.text_primary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
@@ -1768,7 +1769,7 @@ struct RemoteExposureCell {
     .layoutWeight(1)
     .height(52)
     .padding({ left: 2, right: 2 })
-    .backgroundColor(this.isActive ? $r('app.color.primary_soft') : Color.Transparent)
+    .backgroundColor(this.isActive ? ThemeColor.soft() : Color.Transparent)
     .borderRadius(10)
     .enabled(this.isEnabled)
     .opacity(this.isEnabled ? 1 : 0.35)
@@ -1989,7 +1990,7 @@ struct RemoteSheetIntro {
         Text(this.currentValue)
           .fontSize(this.valueSize)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.primary'))
+          .fontColor(ThemeColor.text())
           .maxLines(this.valueSize >= 18 ? 1 : 2)
           .textAlign(TextAlign.End)
           .constraintSize({ maxWidth: this.valueSize >= 18 ? 120 : 150 })
@@ -2018,14 +2019,14 @@ struct RemoteOptionRow {
         Text(this.label)
           .fontSize(FontSize.Body)
           .fontColor(this.isSelected
-            ? $r('app.color.primary') : $r('app.color.text_primary'))
+            ? ThemeColor.text() : $r('app.color.text_primary'))
           .layoutWeight(1)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.isSelected) {
           SymbolGlyph($r('sys.symbol.checkmark'))
             .fontSize(IconSize.Body)
-            .fontColor([$r('app.color.primary')])
+            .fontColor([ThemeColor.text()])
         }
       }
       .width('100%')
@@ -2035,7 +2036,7 @@ struct RemoteOptionRow {
     .height(48)
     .padding(0)
     .backgroundColor(this.isSelected
-      ? $r('app.color.primary_soft') : Color.Transparent)
+      ? ThemeColor.soft() : Color.Transparent)
     .borderRadius(Radius.Chip)
     .enabled(this.isEnabled)
     .opacity(this.isEnabled ? 1 : 0.45)
