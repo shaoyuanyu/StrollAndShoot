@@ -37,7 +37,7 @@ import {
 import { CameraBrand, detectCameraBrand, parseCameraTitle } from '../utils/CameraBrand';
 import { BrandLogoStore } from '../services/BrandLogoStore';
 import { PageHeader } from '../components/PageHeader';
-import { ControlHeight, FontSize, Radius } from '../utils/UiTokens';
+import { FontSize, IconSize, Radius } from '../utils/UiTokens';
 
 const TAG = 'BorderEditor';
 /** 预设列表的顺序 = 底部条的顺序。预设只区分版式，底色由「底色」一行单独控制。 */
@@ -66,6 +66,8 @@ enum BorderToggle {
 
 /** 调整面板高度（vp）：面板是页面内的一块，不覆盖预览，预览区自动缩到它上方。 */
 const ADJUST_PANEL_HEIGHT = 336;
+/** 「调整」入口胶囊的高度（vp）：比预设块（48）小一档，比 40 的标题栏胶囊轻。 */
+const ADJUST_CHIP_HEIGHT = 36;
 /** 滑块行取值列的宽度（vp）；滑杆吃满标签与取值之间的剩余宽度。 */
 const SLIDER_VALUE_WIDTH = 44;
 
@@ -1248,18 +1250,29 @@ export struct BorderEditorPage {
         if (this.adjustOpen) {
           this.AdjustPanel()
         } else {
+          // 入口做成一枚居中的小胶囊，不用通栏大按钮：整条白底通栏压在小尺寸
+          // 预设块下面太重，和这一屏的节奏不搭（2026-11-17 用户反馈「太大、不协调」）。
+          // 带一个滑块图标，避免「一枚孤零零的白药丸」看不出是参数入口。
           Row() {
-            Button($r('app.string.border_adjust'))
-              .width('100%')
-              .height(ControlHeight.Pill)
-              .fontSize(FontSize.Body)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary'))
-              .backgroundColor($r('app.color.bg_surface'))
-              .onClick(() => { this.adjustOpen = true; })
+            Button() {
+              Row({ space: 6 }) {
+                SymbolGlyph($r('sys.symbol.slider_horizontal_2'))
+                  .fontSize(IconSize.Body)
+                  .fontColor([$r('app.color.text_primary')])
+                Text($r('app.string.border_adjust'))
+                  .fontSize(FontSize.Section)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_primary'))
+              }
+            }
+            .height(ADJUST_CHIP_HEIGHT)
+            .padding({ left: 16, right: 18 })
+            .backgroundColor($r('app.color.bg_surface'))
+            .onClick(() => { this.adjustOpen = true; })
           }
           .width('100%')
-          .padding({ left: 16, right: 16, top: 10, bottom: 24 })
+          .justifyContent(FlexAlign.Center)
+          .padding({ top: 8, bottom: 22 })
         }
       }
       .width('100%')
