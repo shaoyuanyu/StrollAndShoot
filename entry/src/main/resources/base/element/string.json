@@ -2765,6 +2765,102 @@
       "value": "系统图库里的成片会被覆盖成无边框的原图。应用无权删除系统图库里的照片，所以原图那张仍会保留；需要的话请到图库手动删掉多余的一张。"
     },
     {
+      "name": "settings_download_short",
+      "value": "短按下载"
+    },
+    {
+      "name": "settings_download_long",
+      "value": "长按下载"
+    },
+    {
+      "name": "download_action_original",
+      "value": "仅原图"
+    },
+    {
+      "name": "download_action_both",
+      "value": "原图 + 边框"
+    },
+    {
+      "name": "border_saved_app",
+      "value": "已保存到应用相册"
+    },
+    {
+      "name": "border_saved_app_album_failed",
+      "value": "已保存到应用；系统相册里的边框更新失败"
+    },
+    {
+      "name": "border_remove_message_app",
+      "value": "将移除边框并保留原图。系统相册里没有存过这张成片。"
+    },
+    {
+      "name": "work_title",
+      "value": "照片"
+    },
+    {
+      "name": "work_original",
+      "value": "原图"
+    },
+    {
+      "name": "work_border",
+      "value": "边框"
+    },
+    {
+      "name": "work_edit",
+      "value": "编辑边框"
+    },
+    {
+      "name": "work_add_border",
+      "value": "添加边框"
+    },
+    {
+      "name": "work_share",
+      "value": "分享"
+    },
+    {
+      "name": "work_save_border",
+      "value": "保存到相册"
+    },
+    {
+      "name": "work_saved_border",
+      "value": "已保存边框到系统相册"
+    },
+    {
+      "name": "work_share_preparing",
+      "value": "正在准备分享"
+    },
+    {
+      "name": "work_share_failed",
+      "value": "分享失败"
+    },
+    {
+      "name": "work_render_failed",
+      "value": "边框渲染失败"
+    },
+    {
+      "name": "work_original_failed",
+      "value": "原图读取失败"
+    },
+    {
+      "name": "work_loading",
+      "value": "正在加载…"
+    },
+    {
+      "name": "work_no_photo",
+      "value": "照片不在应用相册里"
+    },
+    {
+      "name": "viewer_saved_original",
+      "value": "已保存原图"
+    },
+    {
+      "name": "viewer_saved_original_border",
+      "value": "已保存原图与边框"
+    },
+    {
+      "name": "viewer_border_render_failed",
+      "value": "边框渲染失败，请重试"
+    },
+    {
       "name": "border_removed",
       "value": "已移除边框"
     },
@@ -2806,15 +2902,15 @@
     },
     {
       "name": "settings_downloads",
-      "value": "已下载照片"
+      "value": "应用相册"
     },
     {
       "name": "settings_downloads_subtitle",
-      "value": "加边框 / 修改已有边框"
+      "value": "原图 / 边框，分享与保存"
     },
     {
       "name": "downloads_title",
-      "value": "已下载照片"
+      "value": "应用相册"
     },
     {
       "name": "downloads_subtitle",
@@ -2822,15 +2918,15 @@
     },
     {
       "name": "downloads_hint",
-      "value": "点一张照片，添加边框或修改已有边框"
+      "value": "点一张查看原图与边框，也可以分享或存到系统相册"
     },
     {
       "name": "downloads_empty",
-      "value": "还没有下载照片"
+      "value": "应用相册还是空的"
     },
     {
       "name": "downloads_empty_hint",
-      "value": "在相机照片的预览页下载后，会出现在这里；可以随时回来加边框或改边框"
+      "value": "下载照片或加边框后，会出现在这里"
     },
     {
       "name": "downloads_load_more",
@@ -2838,11 +2934,11 @@
     },
     {
       "name": "downloads_bordered",
-      "value": "已加边框"
+      "value": "有边框"
     },
     {
       "name": "downloads_plain",
-      "value": "未加边框"
+      "value": "仅原图"
     },
     {
       "name": "downloads_status",

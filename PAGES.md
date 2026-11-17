@@ -1684,9 +1684,13 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   取值放在独立的 `model/PhotographerStore.ets`（PersistenceV2 key `photographer`），
   **不要并进 `SettingsStore`**——同样的理由：旧对象恢复时不会补新 `@Trace` 字段。
   姓名只用于边框的说明文字，不写 EXIF（导出 JPEG 不带 Artist / Copyright）。
-  2. 「已下载照片」：副标题「加边框 / 修改已有边框」，点开进入 `DownloadsPage`（见下文）。
+  2. 「应用相册」：副标题「原图 / 边框，分享与保存」，点开进入 `DownloadsPage`（见下文）。
   不放进画廊标题栏：那一行已经有格式筛选与「选择」两颗胶囊，再塞一颗会挤；
   这是照片后处理的管理入口，不是画廊主流程。
+- **下载按钮的短按 / 长按（2026-11-18）**：紧跟在「应用相册」下面，两行 `Select`：
+  「短按下载」「长按下载」，取值「仅原图 / 原图 + 边框」，默认短按仅原图、长按原图 + 边框。
+  两项必须不同；`model/DownloadActionStore.ets` 在把一项改成和另一项相同时，会自动交换
+  另一项。存 `download_actions` 这个独立 PersistenceV2 key，不并进 `SettingsStore`。
 - **「Wi-Fi STA」分组（1.75.0）**：一行开关「热点未开时弹窗提醒」，默认关。取值在独立的
   `model/StaHotspotStore.ets`（PersistenceV2 key `sta_hotspot`），**不要并进 `SettingsStore`**
   （旧对象恢复时不会补新字段）。打开后只在 STA 空闲态、`isHotspotActive()` 明确为 false
@@ -1784,7 +1788,10 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **底部操作栏（2026-11-10）**：下载 / 收藏 / 分享放在一个只有 56vp 高的 `Tabs` 悬浮底部页签里（`barOverlap(true)` + `barPosition: End` + `barFloatingStyle.systemMaterial`），`TabContent` 为空，照片区域仍由内容 `Column` 承担。材质底色跟随主题（浅色给白底、深色给黑底），避免胶囊与页面背板撞色。操作栏放在缩略图条**上方**（底部让出导航条 + `thumbStripHeight()` + 8vp），随单击照片与标题栏一起淡出；缩略图条常驻。
   - **产品决策（2026-11-10，用户确认）**：保留「Tabs 当材质背板」的 workaround，接受它与《底部页签》规范（页签放 3–5 个一级导航、不放次要动作）的语义偏差；不改成普通工具栏。以后若要求严格合规，按「普通底部工具栏 + backgroundBlurStyle/渐变」替换即可。
 - **照片显示区域上移（2026-11-11）**：底部控件（缩略图条 + 间距 + 操作栏）占掉图片区域一截，照片原来在整块区域里居中，视觉上偏下。现在主 `Swiper` 底部让出 `bottomChromeHeight() = thumbItemW + 16 + 8 + 56`，照片在剩余可见区域居中；`MorphGeometry.containRect(aspect, bottomChrome)` 使用同一个值，保证一镜到底落点不偏。以 365vp 屏宽、9 个缩略图为例：`itemW ≈ 35.3vp`，底部控件 `≈ 115.3vp`，照片中心上移 `≈ 57.6vp`。
-- **保存到系统相册**：底部操作栏的下载项未保存时是下载图标、已保存是绿色对勾、保存中显示转圈。复用画廊的 `svc.downloadPhotos`（USB 读取 → 写沙箱 → GPS → 系统相册确认框 → 下载记录）；先清空并暂停预览器自己的邻近预加载，避免抢同一条 USB 管道。保存成功后通过 NavPathStack 传入的 `onDownloadSaved` 回调让 `MainScreen.syncDownloadedKeys()` 刷新画廊绿点。扫描中拒绝保存；系统确认框取消时以「下载记录里没有这条」为准提示「已取消保存」。
+- **保存到系统相册（2026-11-18 短/长按）**：下载项未保存时是下载图标、已保存是绿色对勾、保存中显示转圈；绿色对勾只代表**原图**已经在系统相册，应用本地原图不算。单击 / 长按分别执行设置页 `DownloadActionStore` 里的动作：默认短按仅原图、长按原图 + 边框。
+  - 没有记录：走 `svc.downloadPhotos`（USB 读取 → 写沙箱 → GPS → 系统相册确认框 → 下载记录），只保存原图。
+  - 已有记录：走 `PhotoWorkService.saveToGallery`。原图还在应用本地时，用 `saveImagesWithOriginal` 一次确认框保存原图 + 边框（或只存原图），成功后换成相册 URI 并删本地源；原图已在相册时只处理边框，已有 `borderUri` 就覆盖、没有就新建。
+  - 先清空并暂停预览器自己的邻近预加载；保存成功后 `savedKeys = getDownloadedKeys()`，并通过 `onDownloadSaved` 刷新画廊绿点。扫描中拒绝保存；取消时提示「已取消保存」。
 - **收藏（2026-11-10）**：`model/FavoritesStore.ets` 用 `PersistenceV2`（key `photo_favorites`）持久化键列表，键与下载记录同源（`cameraKey::filename::size`）。预览器底部切换收藏，画廊单元格左下角显示书签角标，跨重启保留。
 - **分享（2026-11-11）**：**单击分享 = 原图**、**长按分享 = 压缩图**，两者都不弹选择框，直接走 `systemShare.SharedData` + `fileUri.getUriFromPath` 拉起系统面板。原图走 `CameraService.getOriginalBytes()`（相机原始压缩字节，优先命中 `compressedCache`，未命中时串行取一次 USB），不重新编码、保留 EXIF；压缩图把已解码 `PixelMap` 重编码为高质量 JPEG。取原图期间会暂停预览器的邻近预加载；扫描中拒绝取原图并提示。
 - **浅色模式适配（2026-11-10）**：预览器不再固定深色，页面背板、顶部压色、标题/操作栏文字、占位图、缩略图条与系统栏都跟随应用深浅色。`MorphBackdrop` 用 `viewer_backdrop`（浅色 `#F1F3F5` / 深色 `#000000`），与画廊页面同色，所以一镜到底的背景在浅色下不会先压黑再亮回来。`viewer_scrim_top/clear`、`viewer_glass_button`、`viewer_material_tint`、`viewer_chrome`、`viewer_chrome_motion`、`viewer_placeholder_*` 在 `base` / `dark` 各一套；标题与操作栏文字用 `viewer_chrome_text` / `viewer_chrome_text_secondary`。压在照片上的加载转圈（`text_on_dark` + `viewer_scrim`）与扫描横幅（`viewer_text_on_dark_*` + `viewer_banner_bg`）保持深色，避免照片底色变化时对比度丢失。`backgroundBlurStyle` 的 `colorMode`、系统栏图标由 `WindowUtils.isDarkMode()` 决定；进入/退出预览器时用 `applyThemeSystemBars()` 与全局主题对齐。浅色下标题栏、底部操作栏与详情面板的材质需在真机复核，模拟器只能验证布局、配色与材质形状。
@@ -1834,7 +1841,7 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 ## 照片后处理：边框编辑页
 
 > 照片后处理的第一项。入口有两处：预览器底部操作栏的 **边框**（还没下载的照片也能先看效果），
-> 以及「设置 → 照片 → 已下载照片」里的任意一行（相机断开后也能继续改）。
+> 以及「设置 → 照片 → 应用相册 → 一张照片 → 编辑边框」（相机断开后也能继续改）。
 >
 > **操作栏宽度是显式给的**：悬浮胶囊（`barOverlap` + `barFloatingStyle`）默认宽约 168vp，
 > 且不随页签内容变化——四项塞进去会把后两项裁掉，`barSideMargin` 在本平台实测也不生效。
@@ -1850,12 +1857,12 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **路由**：`route_map.json` 的 `BorderEditorPage`，参数是 `Record<string, Object>`（与
   `GpsTrackViewerPage` 同一种传参方式）：
   - 从预览器进入：`handle` / `size` / `filename` / `captureDate`，照片走 PTP `loadFullPhoto`；
-  - 从「已下载照片」进入：`downloadKey`，照片走下载记录里的相册 URI（应用自己保存的资产
-    默认可读，不需要 `READ_IMAGEVIDEO`），解码复用同一条 EXIF 方向 + TaskPool 管线。
+  - 从「应用相册」进入：`downloadKey`，照片走记录里的原图 URI（系统图库 URI 或应用本地
+    沙箱 URI 都走 `readImageBytes`），解码复用同一条 EXIF 方向 + TaskPool 管线。
   `size` 用来把当前照片映射回下载记录：已下载的照片从预览器进来也会恢复/写回同一条边框快照。
 - **入口守卫**：`PhotoViewer.openBorderEditor()` 在扫描中直接 toast 拒绝（USB 管道被目录遍历占着，
   这时取原图必失败）；不暂停预览器的邻近预加载队列，编辑页自己以 FOREGROUND 优先级取图。
-  从「已下载照片」进入不需要这条守卫——读的是本地相册 URI，与 PTP 管道无关。
+  从「应用相册」进入不需要这条守卫——读的是记录里的原图 URI（相册或应用本地），与 PTP 管道无关。
 - **结构**（从上到下）：`PageHeader`（标题「边框」、副标题品牌机型（如 `Nikon Z8`）、右侧「保存 / 保存中」）→
   预览 `Canvas`（按可用区域等比缩放，带投影）→ 预设条 →「调整」按钮 / 展开后的调整面板。
 - **预设条**：原图 / 画册 / 拍立得 / 模糊。**预设只描述版式，不描述颜色**（2026-11-17 起
@@ -1908,56 +1915,57 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   拖动边距 / 圆角时不会每帧都跑 effectKit。
 - **恢复已有边框（2026-11-18）**：下载记录里的 `border` 字段是一份 JSON 快照
   （`model/BorderRecord.ets`：选项 + 品牌机型 / 参数 / 日期等元数据 + 成片标题）。
-  从「已下载照片」或预览器打开时，有快照就整体恢复选项；元数据只补空字段，
+  从「应用相册」或预览器打开时，有快照就整体恢复选项；元数据只补空字段，
   EXIF 优先、快照兜底（模拟相机没有 EXIF，快照就是唯一来源）。拍摄人永远读当前设置，
   不写进快照。
-- **导出**：顶栏「保存」→ 按 1:1 重新算一次布局 → 离屏画布合成 → JPEG。
-  - **没有旧成片**：走系统相册确认框新建一张，toast「已保存到相册」；
-  - **已有成片**（记录里的 `borderUri`）：直接覆盖同一个图库资产（应用创建资产时拿到的
-    写权限是永久的），不再弹框、相册里也不会多出「照片(1)」，toast「已更新相册中的边框」；
-    覆盖失败才退回弹窗另存。
-  - 来自下载记录的照片保存后，把新的选项与成片 URI 写回 `DownloadRecord`；
-    取消保存不写记录。
-  - **还没下载、直接加边框的照片（2026-11-18）**：如果只存成片，原图不在图库、
-    注册表里也没有记录，以后就改不了边框。所以这种情况下「保存」会一次存两张
-    （原图 + 成片，系统确认框会显示「保存 2 张图片」），原图落盘前按拍摄时间补一次 GPS，
-    再补一条下载记录；之后从「已下载照片」或预览器打开都能继续改。已有下载记录时
-    仍然只存 / 覆盖成片，不会多出原图。
-  - **保存进图库的资产会自动归到系统图库「来自应用 → 走走拍拍」**：三方应用不能新建 /
-    命名系统用户相册（`WRITE_IMAGEVIDEO` 是受控权限），但图库会按创建应用归组，
-    这就是用户看到的「走走拍拍」相册；不要再尝试自己建相册。
-- **移除边框（2026-11-18）**：调整面板底部、在「恢复该样式默认值」下面多一枚
-  「移除边框」红色文字链接，只在 `borderUri` 非空（这张照片已经有成片）时出现。
-  点击弹确认框，说明「成片会被覆盖成无边框原图；应用无权删除系统图库照片，
-  原图那张仍保留」。确认后用原图字节覆盖同一张成片（`overwriteGalleryAsset`，
-  不重新编码），清掉记录里的 `border` / `borderUri`，回到列表。
-  **不能真正删除相册里的成片**：`MediaAssetChangeRequest.deleteAssets` 需要
-  `WRITE_IMAGEVIDEO`，项目里实测返回 201；确认框必须把这一点说清楚。
-  选「原图」预设再点保存时不再生成新图：已有成片就等同触发移除确认，没有就提示
+- **保存（2026-11-18 重构）**：顶栏「保存」**只写参数，不写系统相册**。
+  - 已有记录：把选项 / 元数据 JSON 写回 `DownloadRecord.border`；如果这张照片之前
+    明确「保存过边框到系统相册」（`borderUri` 非空），同一帧顺带按当前参数重画并覆盖
+    那张图库资产，避免相册里停着旧版。
+  - 没有记录（还没下载、直接加边框）：先取相机原图字节，写进应用沙箱
+    `filesDir/border_sources/<uuid>.jpg`，补一条 `DownloadRecord`（`localPath` 是本地 URI，
+    `localSourcePath` 是文件路径），再写边框参数。**不弹系统确认框**。
+  - 边框版本本身不落盘：查看、分享、存系统相册时由 `BorderWorkRenderer` 按参数实时渲染。
+    这样系统相册默认只有原图，应用里仍然有两版。
+- **移除边框**：调整面板底部的「移除边框」红色文字链接，`hasSavedBorder` 为真时出现
+  （只看参数，不要求已经存过系统相册）。确认后清掉 `border`（如有系统相册副本，
+  先用原图覆盖那张并清 `borderUri`）。应用本地的原图保留，记录退化成「仅原图」。
+  **不能真正删除系统图库资产**：`deleteAssets` 需要 `WRITE_IMAGEVIDEO`，实测返回 201；
+  有相册副本时确认框会说明「成片被覆盖成无边框原图，原图另留一张」。
+  选「原图」预设再点保存时不再生成新图：有边框就触发移除确认，没有就提示
   「原图样式没有可保存的边框」。
 - **加载失败**：预览区显示失败文案 +「重试」按钮（相册照片重新读 URI / 解码，
   PTP 照片复用 `loadFullPhoto`）。
 
-### DownloadsPage（`pages/DownloadsPage.ets`，2026-11-18）
+### DownloadsPage / PhotoWorkPage（应用相册，2026-11-18 重构）
 
-- **入口**：设置 → 照片 → 已下载照片（`MainScreen` 的 `onOpenDownloads` → `pushPath('DownloadsPage')`）。
-- **数据源**：`CameraService.getDownloadRecords()`（下载注册表），不是遍历系统图库
-  ——应用没有 `READ_IMAGEVIDEO`，不能随意读整个图库；注册表里的 URI 是应用自己保存时拿到的，
-  默认可读。排除 `missingSince` 非空的记录（已从图库删除）。
-- **列表**：按下载时间倒序；每条一行（76vp 卡片、缩略图 56vp、文件名 + 状态 + `chevron_right`）。
-  缩略图优先用 `borderUri`（看到的就是改完的成片），没有才用原图 URI；
-  状态是「已加边框 / 未加边框 · 日期」，有边框时日期取上次保存时间。
-  **用 `ForEach` 而不是 `Repeat`**：下载记录是原地改字段的普通对象，实测 `Repeat`
-  （无论是否 `virtualScroll`）在数据源替换后不会重建已挂载的行，清掉边框后状态和
-  缩略图仍停在旧值；`ForEach` 的 key 变化会重建对应行。代价是不做懒加载，所以一次
-  只挂最近 200 张（`ROW_PAGE_SIZE`），底部「加载更多」每次加 200；注册表里可能有很多
-  旧记录，不能一次全铺出来。
-- **刷新**：`getDownloadRecords()` 返回记录的浅拷贝，`@Local refreshVersion` 每次刷新 +1
-  编进 `ForEach` 的 key；`NavDestination.onShown` 在从边框编辑页返回时刷新。记录对象
-  原地变化、但 key 变了，行才会按新状态重建。
-- **点击**：把 `downloadKey` + 文件名 / 大小 / 拍摄时间压进 `BorderEditorPage`，
-  有快照就恢复上次的边框；保存后回到这里，状态与缩略图刷新。
-- **空态**：图标 +「还没有下载照片」+ 一句「先在相机照片的预览页下载」的说明。
+- **入口**：设置 → 照片 → 应用相册（`MainScreen` 的 `onOpenDownloads` → `pushPath('DownloadsPage')`）。
+- **数据源**：`CameraService.getDownloadRecords()`（下载注册表）。不是遍历系统图库——应用没有
+  `READ_IMAGEVIDEO`；记录里的原图可能是系统相册 URI，也可能是「没下载就直接加边框」时
+  落在应用沙箱的本地 URI。排除 `missingSince` 非空的记录。
+- **列表**：按下载时间倒序；每条一行（76vp 卡片、原图缩略图 56vp、文件名 + 状态 + `chevron_right`）。
+  **列表只显示原图**；有边框时缩略图左下角盖一枚「边框」小标，两版在详情页里看。
+  状态是「有边框 / 仅原图 · 日期」，有边框时日期取上次保存时间。
+  **用 `ForEach` 而不是 `Repeat`**：记录是原地改字段的普通对象，实测 `Repeat`
+  （无论是否 `virtualScroll`）在数据源替换后不会重建已挂载的行；`ForEach` 的 key 变化会
+  重建对应行。代价是不做懒加载，一次只挂最近 200 张（`ROW_PAGE_SIZE`），底部「加载更多」
+  每次加 200。
+- **刷新**：`getDownloadRecords()` 返回浅拷贝，`@Local refreshVersion` 每次刷新 +1 编进
+  `ForEach` 的 key；`NavDestination.onShown` 在从详情/编辑页返回时刷新。
+- **点击**：进入 `PhotoWorkPage`（详情），不再直接进边框编辑页。
+- **空态**：图标 +「应用相册还是空的」+ 一句「下载照片或加边框后，会出现在这里」。
+
+#### PhotoWorkPage（`pages/PhotoWorkPage.ets`）
+
+- **原图 / 边框切换**：`TabSegmentButtonV2`，只在有边框时出现；边框选中后用
+  `BorderWorkRenderer.renderPreview(record, ctx, 1600)` 实时渲染，显示 `Image(PixelMap)`，
+  渲染期间显示转圈。
+- **原图**：`Image(record.localPath)`，系统相册 URI 与应用沙箱 URI 都由 Image 直接加载。
+- **操作行**：编辑边框（没有边框时是「添加边框」）→ 回 `BorderEditorPage`；分享 →
+  `systemShare`，原图直接读字节，边框先渲染 JPEG；保存到相册 → 只处理边框版本
+  （已有 `borderUri` 就覆盖，否则走系统确认框；成功后写 `borderUri`）。
+- **边框版本不落盘**：详情页每次进入按参数渲染，返回编辑页改完参数后由 `onShown` 重新渲染。
+  用 `borderSeq` 防止旧渲染覆盖新参数。
 
 ### 四种样式的视觉约定
 

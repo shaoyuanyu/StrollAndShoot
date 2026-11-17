@@ -760,6 +760,7 @@ HarmonyOS 开发者知识库 MCP（工具名前缀 `mcp__harmonyos_developer_kno
 | `services/NikonCredentialStore.ets` | 尼康云创「保存密码」：Asset Store Kit 加密存储账号密码 |
 | `services/AppLog.ets` | 内存环形缓冲 + `app_log.txt` 追加写 + hilog |
 | `services/BorderComposer.ets` + `model/BorderLayout.ets` | 照片后处理（边框）：布局计算、离屏合成、模糊铺底与导出 |
+| `services/BorderWorkRenderer.ets` + `services/PhotoWorkService.ets` | 应用相册：按参数实时渲染边框、原图/边框两版分享与存系统相册（2026-11-18） |
 | `services/BrandLogoStore.ets` + `utils/CameraBrand.ets` | 边框的品牌机型（`Nikon Z8`）与品牌 Logo 着色 |
 | `services/SavedCameraStore.ets` | 多相机配对记录、旧单相机身份迁移、当前/上次连接选择 |
 | `services/UsbAttachWatcher.ets` | USB 相机插入监听：前台提示扫描、后台通知 |

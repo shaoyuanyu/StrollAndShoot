@@ -91,42 +91,39 @@
 - 新记录会额外写入 `cameraMake` / `cameraModel` / `captureDate`：相册照片读不到 EXIF 时
   （模拟相机、个别裁掉 `Make` 的相机），边框页仍能拼出「Nikon Z8」标题与拍摄日期。
 
-### 下载照片的边框快照与相册读回（2026-11-18）
+### 应用相册：边框参数与按需渲染（2026-11-18 重构）
 
-「已下载照片」要能再次加边框 / 修改已有边框，数据分两处：
+为了省系统相册空间，**边框成片不再保存到磁盘**：`DownloadRecord.border` 是完整状态，
+带边框版本在查看 / 分享 / 存系统相册时用 `BorderWorkRenderer` 实时渲染。
 
-- **原图**：`DownloadRecord.localPath` 是应用保存到系统图库时拿到的媒体 URI。应用对自己
-  创建的资产默认有读权限，直接 `fileIo.open(uri, READ_ONLY)` 读取即可，**不需要**
-  `READ_IMAGEVIDEO`；少数 URI 授权只剩写权限时，用
-  `photoAccessHelper.requestPhotoUrisReadPermission([uri])` 补一次读授权再重试。
-  解码走 `CameraService.decodeImageBytes()`：与 PTP 原图相同的 EXIF 方向校正 +
-  `decodeFullPhotoTask`（最长边 3072），不另起一套解码管线。
-- **边框状态**：`DownloadRecord.border` 是一份 JSON 快照（`model/BorderRecord.ets`），
-  含选项、元数据、成片标题与保存时间；`DownloadRecord.borderUri` 是最近一次成片的图库 URI。
-  快照跟着下载记录走（记录被清理时一起消失，不会留孤儿），注册表已有 journal + 快照两层落盘。
-  解析时逐字段校验：未知预设 / 对齐 / 品牌收回默认，数字夹回滑块范围，坏 JSON 返回 null
-  （页面按「没有边框」处理）。
-- **保存成片**：`saveImageToGallery(bytes, title, context, existingUri)`。`existingUri` 非空时
-  直接打开这个 URI 用 `WRITE_ONLY | TRUNC` 覆盖——同一资产、相册里不会多一张；失败（资产被删 /
-  授权失效）才退回 `showAssetsCreationDialog` 新建。返回 `GallerySaveResult`（`ok` / `uri` /
-  `replaced`），页面据此 toast「已保存到相册」或「已更新相册中的边框」。
-- **没下载就直接加边框**：`saveImagesWithOriginal()` 在同一个系统确认框里保存原图 + 成片
-  （系统提示「保存 2 张图片」），原图临时文件先按拍摄时间补 GPS，再 `copyToMedia` 写入两个
-  URI；随后 `recordSavedOriginal()` 用正常下载同源的键补一条 `DownloadRecord`。没有这一步，
-  成片就是孤儿，之后无法恢复边框选项。已经下载过的照片仍然只走 `saveImageToGallery`。
-  「原图」预设不写新成片：已有成片时等同移除边框，没有时提示没有可保存的边框。
-- **写回**：`updateDownloadBorder(key, borderJson, borderUri)` 原地改记录字段，
-  先追加 journal 再压缩成快照；`clearDownloadBorder(key)` 清掉快照与成片 URI。
-  `getDownloadRecord(key)` / `findDownloadRecordByPhoto()` /
-  `getDownloadRecords()` 给「已下载照片」与边框页使用（列表排除 `missingSince`，
-  并返回记录的浅拷贝，避免页面拿到会被原地改的对象）。
-- **移除边框**：`overwriteGalleryAsset(bytes, uri, context)` 只覆盖、不弹框（不存在就失败）；
-  用原图字节覆盖同一张成片，再 `clearDownloadBorder`。**不能删除**图库资产：
-  `MediaAssetChangeRequest.deleteAssets` 需要 `WRITE_IMAGEVIDEO`，实测返回 201；
-  相册里会留下原图 + 被覆盖成原图的成片，确认框里说明了要用户手动删多余的一张。
-- **系统相册归组**：应用保存的图片由图库自动归到「来自应用」下以应用名命名的来源相册
-  （「走走拍拍」）。三方应用不能新建 / 命名系统用户相册——`WRITE_IMAGEVIDEO` 是受控权限，
-  应由系统归组，不要申请也不要自建。
+- **原图**：`DownloadRecord.localPath` 可能是系统图库 URI（正常下载），也可能是应用本地
+  URI（没下载就直接加边框）。`CameraService.readImageBytes` 统一读这两种：
+  - 图库 URI：应用对自己创建的资产默认有读权限，直接 `fileIo.open`；少数 URI 授权只剩
+    写权限时，用 `photoAccessHelper.requestPhotoUrisReadPermission([uri])` 补一次读授权。
+  - 本地 URI：直接读沙箱文件。
+  解码走 `CameraService.decodeImageBytes()`（EXIF 方向 + `decodeFullPhotoTask`，最长边 3072）。
+- **本地原图**：`saveOriginalToApp()` 把相机原图写进 `filesDir/border_sources/<uuid>.jpg`，
+  `recordSavedOriginalLocal()` 建记录（`localSourcePath` 存文件路径）。系统相册此时没有新增。
+  用户下载原图后 `markRecordOriginalInAlbum()` 把 `localPath` 换成相册 URI、清 `localSourcePath`
+  并删掉本地文件，避免两处各存一份。
+- **边框状态**：`DownloadRecord.border` 是 `model/BorderRecord.ets` 的 JSON（选项 + 元数据 +
+  保存时间），解析时逐字段校验。`borderUri` 只表示「用户明确保存过边框到系统相册」；
+  没有它时边框版本只存在于应用内。
+- **渲染**：`services/BorderWorkRenderer.ets` 负责从记录还原 `BorderOptions` / `BorderMeta`、
+  取 Logo、生成模糊铺底、`computeBorderLayout`、`BorderComposer.compose`。详情页预览用
+  `renderPreview(maxEdge=1600)`，分享 / 存相册用 `renderJpeg(maxEdge=3072)`。
+  拍摄人取当前设置，不写进快照；品牌 Logo 由 `BrandLogoStore` 缓存。
+- **导出 / 分享**：`services/PhotoWorkService.ets`：
+  - `saveToGallery(key, includeBorder, ctx)` 给预览器下载按钮用：原图在本地时，
+    `saveImagesWithOriginal` 一次确认框保存原图 + 边框（或只存原图）并把记录换成相册 URI；
+    原图已在相册时只处理边框（`borderUri` 非空覆盖、否则新建）。
+  - `saveBorderToAlbum(key, ctx)` 给详情页「保存到相册」用。
+  - `share(record, border, ctx)` 用 `systemShare`；边框先渲染成临时 JPEG。
+  - 标题：原图 `相机型号_原名`，边框 `品牌机型_原名_border`，非法字符替换成下划线。
+- **移除边框**：`clearDownloadBorder(key)` 清掉 `border` / `borderUri`；如果存过系统相册副本，
+  先用原图覆盖那张（不能删除，`deleteAssets` 需要 `WRITE_IMAGEVIDEO`，实测 201），再清记录。
+- **系统相册归组**：应用保存的图片由图库自动归到「来自应用 → 走走拍拍」；三方应用不能
+  新建 / 命名系统用户相册，不要申请也不自建。
 
 ### 下载失败重试与断点续传（1.74.0）
 
@@ -343,11 +340,11 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
   厂商兜底；认不出就不显示 Logo，标题退回「清洗后的厂商名 + 型号」。调试用虚拟相机上报的
   `Mock` 不算品牌。
 
-**保存语义**：`saveImageToGallery` 与下载链路（`moveToGallery`）分开——处理后的成片不是
-「下载记录」，只做写入；文件名用 `<机型>_<原名>_border.jpg`，临时文件在 `cacheDir` 且无论成败都删。
-传 `existingUri` 时覆盖旧成片（见「下载照片的边框快照与相册读回」），否则走系统确认框新建；
-取消时 `ok=false`，页面提示「已取消保存」。边框页与下载记录通过 `downloadKey` 关联，
-保存成功才把选项 / 成片 URI 写回记录。
+**保存语义**：边框页的「保存」只写参数，不写系统相册（边框版本按需渲染，见
+「应用相册：边框参数与按需渲染」）。`saveImageToGallery` / `saveImagesWithOriginal` /
+`overwriteGalleryAsset` 只给 `PhotoWorkService` 的下载与「保存到相册」动作使用：
+传 `existingUri` 时覆盖旧成片，否则走系统确认框新建；临时文件在 `cacheDir` 且无论成败都删。
+取消时 `ok=false`，调用方提示「已取消保存」。
 
 **真机待验**：EXIF 参数行与 `Make`（模拟相机的合成 JPEG 没有 EXIF，模拟器只看得到 PTP 上报的
 品牌机型 + 日期）、USB 会话下打开编辑页的取图耗时、导出 JPEG 在相册里的观感与文件大小、
@@ -369,7 +366,7 @@ interface PhotoEntry {
 }
 ```
 
-同文件还有：`DisplayGroup`（内容优先模式下把同名文件合成一组）、`DownloadRecord`（下载注册表条目，键为 `${cameraIdentity}::${filename}::${size}`，含 `missingSince` 表示暂时进了「最近删除」；`cameraMake` / `cameraModel` / `captureDate` 是相册照片的 EXIF 兜底；`border` / `borderUri` 是边框快照与成片 URI）、`DownloadProgress`、`DownloadResult`、`GpsRecord`、`GpsDailyGroup`。
+同文件还有：`DisplayGroup`（内容优先模式下把同名文件合成一组）、`DownloadRecord`（应用相册条目，键为 `${cameraIdentity}::${filename}::${size}`，含 `missingSince` 表示暂时进了「最近删除」；`localPath` 是原图 URI（图库或应用本地）；`localSourcePath` 是本地原图文件路径；`cameraMake` / `cameraModel` / `captureDate` 是 EXIF 兜底；`border` 是边框参数 JSON，`borderUri` 只在明确存过系统相册时才有）、`DownloadProgress`、`DownloadResult`、`GpsRecord`、`GpsDailyGroup`。
 
 `model/SettingsStore.ets` 存放持久化设置（深色模式、画廊列数、显示模式）；`model/UiStateStore.ets` 存放上次标签页、画廊筛选和握持手；`model/StandeePreferenceStore.ets` 单独存「默认相机立牌」的 `defaultKey`（PersistenceV2 key `standee_preference`），空串表示不显示。相机页在真实型号为空时回退到它，真实型号优先；设置页提供「不显示」+ 10 个立牌型号的 `Select`。
 

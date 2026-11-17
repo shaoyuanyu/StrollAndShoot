@@ -29,14 +29,9 @@ export function DownloadsPageBuilder() {
   DownloadsPage();
 }
 
-/** 一条记录有没有成片：`borderUri` 是保存成功后才写入的，比解析 border 快。 */
+/** 应用相册的行只判断有没有边框参数；边框版本按需渲染，不在磁盘上存。 */
 function hasBorder(record: DownloadRecord): boolean {
-  return record.borderUri !== undefined && record.borderUri !== '';
-}
-
-/** 成片 URI 优先（看到的就是改完的样子），否则看原图。 */
-function thumbUri(record: DownloadRecord): string {
-  return hasBorder(record) && record.borderUri !== undefined ? record.borderUri : record.localPath;
+  return record.border !== undefined && record.border !== '';
 }
 
 @ComponentV2
@@ -79,13 +74,10 @@ export struct DownloadsPage {
     return formatIsoDate(record.downloadDate);
   }
 
-  private openEditor(record: DownloadRecord): void {
+  private openWork(record: DownloadRecord): void {
     const param: Record<string, Object> = {};
     param['downloadKey'] = record.key;
-    param['filename'] = record.filename;
-    param['size'] = record.size;
-    param['captureDate'] = record.captureDate !== undefined ? record.captureDate : '';
-    this.pageInfos.pushPath({ name: 'BorderEditorPage', param: param });
+    this.pageInfos.pushPath({ name: 'PhotoWorkPage', param: param });
   }
 
   @Builder
@@ -97,10 +89,20 @@ export struct DownloadsPage {
           .width('100%')
           .height('100%')
           .backgroundColor($r('app.color.control_track'))
-        Image(thumbUri(record))
+        Image(record.localPath)
           .width('100%')
           .height('100%')
           .objectFit(ImageFit.Cover)
+        // 列表只显示原图；有边框时用角标提示，两版在详情页里看/分享。
+        if (hasBorder(record)) {
+          Text($r('app.string.work_border'))
+            .fontSize(FontSize.Nano)
+            .fontColor($r('app.color.text_on_dark'))
+            .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+            .backgroundColor($r('app.color.primary'))
+            .borderRadius(6)
+            .position({ left: 4, bottom: 4 })
+        }
       }
       .width(THUMB_SIZE)
       .height(THUMB_SIZE)
@@ -137,7 +139,7 @@ export struct DownloadsPage {
     .backgroundColor($r('app.color.bg_surface'))
     .borderRadius(Radius.Inner)
     .shadow(CardShadow)
-    .onClick(() => { this.openEditor(record); })
+    .onClick(() => { this.openWork(record); })
   }
 
   @Builder

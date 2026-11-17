@@ -19,6 +19,7 @@ import borderLayoutTest from './BorderLayout.test';
 import photoExifTextTest from './PhotoExifText.test';
 import cameraBrandTest from './CameraBrand.test';
 import borderRecordTest from './BorderRecord.test';
+import downloadActionStoreTest from './DownloadActionStore.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -42,4 +43,5 @@ export default function testsuite() {
   photoExifTextTest();
   cameraBrandTest();
   borderRecordTest();
+  downloadActionStoreTest();
 }

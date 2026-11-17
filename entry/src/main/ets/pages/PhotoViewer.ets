@@ -11,6 +11,8 @@ import { GpsRecorder } from '../services/GpsRecorder';
 import { GpsTrack, type GpsDayTrack } from '../utils/GpsTrack';
 import { GpsTrackMap } from '../components/GpsTrackMap';
 import { FavoritesStore } from '../model/FavoritesStore';
+import { DownloadActionStore, DOWNLOAD_ACTION_BOTH } from '../model/DownloadActionStore';
+import { PhotoWorkService } from '../services/PhotoWorkService';
 import { PtpPriority } from './PtpHost';
 import type { DownloadProgress, GpsRecord, PhotoEntry } from '../model/PhotoEntry';
 import { CustomTransition } from '../CustomTransition/CustomNavigationUtils';
@@ -858,6 +860,8 @@ export struct PhotoViewerScreen {
   @Local photoTrack: GpsDayTrack | null = null;
   /** 正在把当前原图编码成分享文件。 */
   @Local shareBusy: boolean = false;
+  /** 下载按钮短按 / 长按行为（单独 PersistenceV2 key）。 */
+  @Local downloadActions: DownloadActionStore = DownloadActionStore.getInstance();
   /** 上滑手势采样：按下点与当前最大上移量（相对照片区域）。 */
   private swipeDownX: number = 0;
   private swipeDownY: number = 0;
@@ -1921,7 +1925,7 @@ export struct PhotoViewerScreen {
    * 复用画廊的下载管线（USB 读取 → 写沙箱 → 按拍摄时间写入 GPS → 系统相册确认框 →
    * 下载记录），所以保存后回到画廊会立刻显示已下载绿点。
    */
-  private async saveCurrentPhoto(): Promise<void> {
+  private async saveCurrentPhoto(includeBorder: boolean = false): Promise<void> {
     if (this.savingHandle >= 0) { return; }
     const photo = this.currentPhoto();
     if (photo === null) { return; }
@@ -1929,13 +1933,23 @@ export struct PhotoViewerScreen {
       this.toast($r('app.string.viewer_save_scanning'));
       return;
     }
-    if (this.isSaved(photo)) {
-      this.toast($r('app.string.viewer_already_saved'));
-      return;
-    }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     if (!ctx) {
       this.toast($r('app.string.viewer_save_failed'));
+      return;
+    }
+    const record = this.svc.findDownloadRecordByPhoto(photo.filename, photo.size);
+    const hasBorder = record !== null && PhotoWorkService.hasBorder(record);
+    this.svc.getLog().add(`[PhotoViewer] 下载动作 border=${includeBorder} ` +
+      `record=${record !== null} hasBorder=${hasBorder}`);
+    if (record === null && this.isSaved(photo)) {
+      this.toast($r('app.string.viewer_already_saved'));
+      return;
+    }
+    if (record !== null && this.svc.isAlbumUri(record.localPath) &&
+        (!includeBorder || !hasBorder)) {
+      // 原图已经进相册，而且这次没有要补的边框。
+      this.toast($r('app.string.viewer_already_saved'));
       return;
     }
 
@@ -1945,8 +1959,34 @@ export struct PhotoViewerScreen {
     this.cancelStableTimer();
     this.preloadQueue = [];
     this.pausePreloading();
-    this.svc.getLog().add(`[PhotoViewer] 保存到相册: ${photo.filename} (${photo.size} B)`);
+    this.svc.getLog().add(`[PhotoViewer] 保存到相册: ${photo.filename} ` +
+      `(${photo.size} B, border=${includeBorder})`);
     try {
+      if (record !== null) {
+        // 已经有一条记录（可能原图还在应用本地，也可能只在应用里加过边框）：
+        // 直接走应用相册的导出，不再重复下载一遍。
+        const outcome = await PhotoWorkService.saveToGallery(record.key, includeBorder, ctx);
+        if (this.destroyed) { return; }
+        this.savedKeys = this.svc.getDownloadedKeys();
+        if (outcome.ok) {
+          if (outcome.savedBorder) {
+            this.toast($r('app.string.viewer_saved_original_border'));
+          } else {
+            this.toast($r('app.string.viewer_saved_original'));
+          }
+          if (this.notifyDownloadSaved !== undefined) {
+            try { this.notifyDownloadSaved(); } catch (_e) { /* ignore */ }
+          }
+        } else if (outcome.cancelled) {
+          this.toast($r('app.string.viewer_save_cancelled'));
+        } else {
+          this.toast(includeBorder && hasBorder
+            ? $r('app.string.viewer_border_render_failed')
+            : $r('app.string.viewer_save_failed'));
+        }
+        return;
+      }
+
       await this.svc.downloadPhotos([photo.handle],
         (_progress: DownloadProgress) => { /* 顶栏用按钮转圈表达进度，不需要逐张回调 */ },
         ctx);
@@ -2272,7 +2312,14 @@ export struct PhotoViewerScreen {
       .width(this.actionItemWidth())
       .height('100%')
       .justifyContent(FlexAlign.Center)
-      .onClick(() => { this.saveCurrentPhoto(); })
+      .onClick(() => {
+        this.saveCurrentPhoto(this.downloadActions.shortAction === DOWNLOAD_ACTION_BOTH);
+      })
+      // 长按走设置里的另一种动作；默认短按只存原图、长按原图 + 边框。
+      .gesture(LongPressGesture({ repeat: false, duration: 500 })
+        .onAction(() => {
+          this.saveCurrentPhoto(this.downloadActions.longAction === DOWNLOAD_ACTION_BOTH);
+        }))
 
       // 边框（照片后处理入口）
       Column({ space: 2 }) {

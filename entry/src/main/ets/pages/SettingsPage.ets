@@ -3,6 +3,7 @@ import { i18n } from '@kit.LocalizationKit';
 import { SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
 import { SettingsStore } from '../model/SettingsStore';
 import { PhotographerStore } from '../model/PhotographerStore';
+import { DownloadActionStore, DOWNLOAD_ACTION_ORIGINAL, DOWNLOAD_ACTION_BOTH } from '../model/DownloadActionStore';
 import { LanguageStore } from '../model/LanguageStore';
 import { StandeePreferenceStore } from '../model/StandeePreferenceStore';
 import { CameraService } from '../services/CameraService';
@@ -46,6 +47,13 @@ const DISPLAY_VALUES: string[] = ['content_first', 'file_first'];
 const DISPLAY_OPTIONS: SelectOption[] = [
   { value: $r('app.string.settings_display_content_first') },
   { value: $r('app.string.settings_display_file_first') }
+];
+
+/** 下载按钮短按 / 长按的动作。两项必须不同（store 会交换另一项）。 */
+const DOWNLOAD_ACTION_VALUES: string[] = [DOWNLOAD_ACTION_ORIGINAL, DOWNLOAD_ACTION_BOTH];
+const DOWNLOAD_ACTION_OPTIONS: SelectOption[] = [
+  { value: $r('app.string.download_action_original') },
+  { value: $r('app.string.download_action_both') }
 ];
 
 /** 语言下拉的取值顺序，与 LANGUAGE_OPTIONS 一一对应。 */
@@ -150,6 +158,8 @@ export struct SettingsPage {
   @Local cameraStore: SavedCameraStore = SavedCameraStore.getInstance();
   /** 拍摄人姓名（署名）；单独 PersistenceV2 key，不并进 SettingsStore。 */
   @Local photographer: PhotographerStore = PhotographerStore.getInstance();
+  /** 下载按钮短按 / 长按行为（单独 PersistenceV2 key）。 */
+  @Local downloadActions: DownloadActionStore = DownloadActionStore.getInstance();
   /** 「拍摄人」半模态的输入框草稿与开关：取消时不写回设置。 */
   @Local photographerInput: string = '';
   @Local photographerSheetOpen: boolean = false;
@@ -400,6 +410,10 @@ export struct SettingsPage {
 
   private displayIndex(): number {
     return this.settings.displayMode === 'content_first' ? 0 : 1;
+  }
+
+  private downloadActionIndex(action: string): number {
+    return action === DOWNLOAD_ACTION_BOTH ? 1 : 0;
   }
 
   /** 已记录条数 + 保留策略清理条数；条数用复数资源，英文下不会出现 "1 records"。 */
@@ -720,6 +734,38 @@ export struct SettingsPage {
         .borderRadius(Radius.Card)
         .shadow(CardShadow)
         .onClick(() => { this.onOpenDownloads(); })
+
+        // 下载按钮的短按 / 长按：默认短按只存原图、长按原图 + 边框；
+        // 两项必须不同，store 会自动交换另一项。
+        Column() {
+          SettingSelectRow({
+            label: $r('app.string.settings_download_short'),
+            options: DOWNLOAD_ACTION_OPTIONS,
+            selectedIndex: this.downloadActionIndex(this.downloadActions.shortAction),
+            onSelect: (index: number) => {
+              const v = DOWNLOAD_ACTION_VALUES[index];
+              if (v !== undefined) {
+                this.downloadActions.setShort(v);
+              }
+            }
+          })
+          SettingSelectRow({
+            label: $r('app.string.settings_download_long'),
+            options: DOWNLOAD_ACTION_OPTIONS,
+            selectedIndex: this.downloadActionIndex(this.downloadActions.longAction),
+            last: true,
+            onSelect: (index: number) => {
+              const v = DOWNLOAD_ACTION_VALUES[index];
+              if (v !== undefined) {
+                this.downloadActions.setLong(v);
+              }
+            }
+          })
+        }
+        .width('100%').padding({ left: 16, right: 16 })
+        .backgroundColor($r('app.color.bg_surface'))
+        .borderRadius(Radius.Card)
+        .shadow(CardShadow)
 
         // ---- 画廊 ----
         this.GroupTitle($r('app.string.settings_section_gallery'))
