@@ -683,21 +683,19 @@ export struct BorderEditorPage {
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
           .layoutWeight(1)
-        Row({ space: 4 }) {
-          Text($r('app.string.border_adjust_collapse'))
-            .fontSize(FontSize.Caption)
-            .fontColor($r('app.color.text_secondary'))
-          SymbolGlyph($r('sys.symbol.chevron_down'))
-            .fontSize(14)
-            .fontColor([$r('app.color.text_secondary')])
-        }
-        .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-        .borderRadius(Radius.Chip)
-        .backgroundColor($r('app.color.bg_page'))
-        .onClick(() => { this.adjustOpen = false; })
+        // 与 PageHeader 右侧操作同一套样式：主色文字、透明底、44vp 高的点击区。
+        // 不要做成带灰底的胶囊：在标题旁边像一颗多余的小按钮，也和平板/系统面板不搭。
+        Button($r('app.string.border_adjust_collapse'))
+          .fontSize(FontSize.Body)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.primary'))
+          .height(ControlHeight.Pill)
+          .padding({ left: 12 })
+          .backgroundColor(Color.Transparent)
+          .onClick(() => { this.adjustOpen = false; })
       }
       .width('100%')
-      .height(48)
+      .height(ControlHeight.Pill)
 
       Scroll() {
         Column() {
@@ -860,6 +858,7 @@ export struct BorderEditorPage {
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
+        .padding({ top: 4 })
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
