@@ -979,6 +979,43 @@ export struct CameraPage {
     return ThemeColor.onFill();
   }
 
+  /**
+   * 主操作按钮是否用金属表面。
+   *
+   * 只有尼康黄 / 索尼银 + 用户开着金属开关 + 当前是实心品牌底（不是连接中
+   * 的 pale、也不是断开状态的中性底）时才用；条件与 primaryActionFill() 保持
+   * 同一套分支。
+   */
+  private primaryActionMetal(): boolean {
+    if (!ThemeColor.metalActive()) {
+      return false;
+    }
+    const phase = this.phase();
+    if (this.scanFailed()) {
+      return true;
+    }
+    if (phase === CameraPhase.Connected || phase === CameraPhase.Pairing
+      || phase === CameraPhase.Disconnecting || phase === CameraPhase.Switching) {
+      return false;
+    }
+    if (phase === CameraPhase.Failed && this.bleStuck()) {
+      return false;
+    }
+    if (phase === CameraPhase.Connecting
+      && (this.svc.bleConnecting || this.svc.linkMode === CameraLinkMode.BLE)) {
+      return false;
+    }
+    if (phase === CameraPhase.Searching || phase === CameraPhase.Loading
+      || phase === CameraPhase.Connecting) {
+      return false;
+    }
+    return true;
+  }
+
+  private wifiConnectMetal(): boolean {
+    return this.wifiInput.trim() !== '' && ThemeColor.metalActive();
+  }
+
   /** 主操作：永远是「当前这一步」的入口。 */
   private onPrimaryAction(): void {
     const phase = this.phase();
@@ -1894,6 +1931,9 @@ export struct CameraPage {
         .fontWeight(FontWeight.Medium)
         .borderRadius(pillRadius(36))
         .backgroundColor(this.primaryActionFill())
+        .linearGradient(this.primaryActionMetal() ? ThemeColor.metalGradient() : undefined)
+        .border(this.primaryActionMetal() ? ThemeColor.metalBorder() : ThemeColor.noBorder())
+        .clip(true)
         .fontColor(this.primaryActionTextColor())
         .enabled(!this.primaryActionDisabled())
         .flexShrink(0)
@@ -2106,6 +2146,9 @@ export struct CameraPage {
           .borderRadius(pillRadius(48))
           .backgroundColor(this.wifiInput.trim() !== ''
             ? ThemeColor.fill() : $r('app.color.control_track'))
+          .linearGradient(this.wifiConnectMetal() ? ThemeColor.metalGradient() : undefined)
+          .border(this.wifiConnectMetal() ? ThemeColor.metalBorder() : ThemeColor.noBorder())
+          .clip(true)
           .fontColor(this.wifiInput.trim() !== ''
             ? ThemeColor.onFill() : $r('app.color.text_tertiary'))
           .enabled(this.wifiInput.trim() !== '' && !this.svc.scanning && !this.svc.wifiConnecting)
@@ -2993,6 +3036,9 @@ export struct CameraPage {
         .height(44)
         .borderRadius(pillRadius(44))
         .backgroundColor(ThemeColor.fill())
+        .linearGradient(ThemeColor.metalGradient())
+        .border(ThemeColor.metalBorder())
+        .clip(true)
         .fontColor(ThemeColor.onFill())
         .onClick(() => { this.onCompletePairing(); })
     }

@@ -865,6 +865,14 @@
       "value": "主題色"
     },
     {
+      "name": "settings_metal",
+      "value": "金屬質感"
+    },
+    {
+      "name": "settings_metal_hint",
+      "value": "用於主按鈕、選中膠囊與主題色塊；僅尼康黃 / 索尼銀有金屬表面"
+    },
+    {
       "name": "theme_harmony_blue",
       "value": "鴻蒙藍"
     },

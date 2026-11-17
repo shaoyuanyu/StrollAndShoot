@@ -133,6 +133,8 @@ export struct SettingsPage {
   @Local injectPrefs: BleInjectStore = BleInjectStore.getInstance();
   /** STA 前是否检查手机热点（单独 PersistenceV2 key）。 */
   @Local staHotspotPref: StaHotspotStore = StaHotspotStore.getInstance();
+  /** 主题色偏好：当前品牌 + 尼康/索尼的金属开关（单独 PersistenceV2 key）。 */
+  @Local themeStore: ThemeColorStore = ThemeColorStore.getInstance();
   /** GPS 服务的真实状态。直接读单例的 @Trace 字段，不再要页面之间传副本。 */
   @Local gps: GpsRecorder = GpsRecorder.getInstance();
   /** 开关的显示值。用 !! 双向绑定，启动失败时才能把滑块弹回去。 */
@@ -474,6 +476,34 @@ export struct SettingsPage {
     .border({ width: { bottom: 0.5 }, color: $r('app.color.divider') })
   }
 
+  /** 金属质感开关：只对尼康黄 / 索尼银显示。 */
+  @Builder
+  MetalToggleRow() {
+    Row() {
+      Column({ space: 2 }) {
+        Text($r('app.string.settings_metal'))
+          .fontSize(FontSize.CardTitle)
+          .fontColor($r('app.color.text_primary'))
+          .alignSelf(ItemAlign.Start)
+        Text($r('app.string.settings_metal_hint'))
+          .fontSize(FontSize.Caption)
+          .lineHeight(16)
+          .fontColor($r('app.color.text_tertiary'))
+          .maxLines(2)
+          .alignSelf(ItemAlign.Start)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      .padding({ right: 12 })
+
+      Toggle({ type: ToggleType.Switch, isOn: this.themeStore.metalEnabled })
+        .onChange((on: boolean) => { this.themeStore.metalEnabled = on; })
+    }
+    .width('100%')
+    .constraintSize({ minHeight: RowHeight.Double })
+    .border({ width: { bottom: 0.5 }, color: $r('app.color.divider') })
+  }
+
   private selectTheme(index: number): void {
     ThemeColorStore.getInstance().themeKey = ThemeColor.options()[index].key;
   }
@@ -499,6 +529,9 @@ export struct SettingsPage {
             }
           })
           this.ThemeColorRow()
+          if (ThemeColor.current().metal !== null) {
+            this.MetalToggleRow()
+          }
           SettingSelectRow({
             label: $r('app.string.settings_language'),
             options: LANGUAGE_OPTIONS,
@@ -1024,6 +1057,9 @@ struct ThemeSwatch {
         .width(30)
         .height(30)
         .backgroundColor(this.option.swatch)
+        .linearGradient(ThemeColor.metalGradientFor(this.option))
+        .border(ThemeColor.metalBorderFor(this.option))
+        .clip(true)
         // 点击交给外层 Column：只互换色块或标签都能选中
         .hitTestBehavior(HitTestMode.None)
       }

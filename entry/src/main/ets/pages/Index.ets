@@ -56,6 +56,8 @@ struct Index {
 
     // 旧版本或已删除的品牌 key 回落到默认，避免设置页没有任何选中态。
     this.themeStore.themeKey = ThemeColor.current().key;
+    // 旧对象恢复时可能没有 metalEnabled，缺省按开。
+    this.themeStore.ensureDefaults();
 
     // Push the main tab screen as the initial Navigation destination
     this.pageInfos.pushPath({ name: 'MainScreen' });

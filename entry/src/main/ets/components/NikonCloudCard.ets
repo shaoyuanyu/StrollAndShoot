@@ -536,6 +536,9 @@ export struct NikonChip {
       .backgroundColor(this.selected
         ? ThemeColor.fill()
         : $r('app.color.bg_surface'))
+      .linearGradient(this.selected ? ThemeColor.metalGradient() : undefined)
+      .border(this.selected ? ThemeColor.metalBorder() : ThemeColor.noBorder())
+      .clip(true)
       .borderRadius(pillRadius(34))
       .onClick(() => { this.onTap(); })
   }

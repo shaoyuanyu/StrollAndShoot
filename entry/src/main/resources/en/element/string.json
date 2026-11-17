@@ -865,6 +865,14 @@
       "value": "Theme Color"
     },
     {
+      "name": "settings_metal",
+      "value": "Metallic Finish"
+    },
+    {
+      "name": "settings_metal_hint",
+      "value": "Applies to primary buttons, selected chips and theme swatches. Only Nikon Yellow and Sony Silver have a metallic surface."
+    },
+    {
       "name": "theme_harmony_blue",
       "value": "Harmony Blue"
     },

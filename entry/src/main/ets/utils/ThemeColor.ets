@@ -18,6 +18,11 @@ import { ThemeColorStore } from '../model/ThemeColorStore';
  * - 富士红：#E6002E，从 fujifilm.com 官方 logo PNG 采样得到。
  * - 松下蓝：#0041C0，Panasonic 品牌规范（PMS 293C / R0 G65 B192 / Hex 0041c0）。
  *
+ * 金属层（2026-11-17）：尼康黄 / 索尼银额外带一套 MetalPalette，用于主按钮、
+ * 选中胶囊、主题色块等「关键面」。主题 token 本身仍是实色（CustomColors 的
+ * 字段类型是 ResourceColor，系统组件也只吃实色），金属只作为自定义表面的
+ * linearGradient + 上下受光边，不能交给 WithTheme。
+ *
  * 每套品牌色分五个用途，避免把「填充色」直接当文字色：
  * - fill：实心按钮、进度、状态点等品牌面；
  * - onFill：压在 fill 上的文字/图标；
@@ -45,19 +50,58 @@ export class BrandColors {
   }
 }
 
+/**
+ * 金属表面的一档。
+ *
+ * 主题 token 只能是实色（CustomColors 的字段类型是 ResourceColor），所以金属
+ * 质感单独做成表面参数：linearGradient 负责主渐变，rimTop / rimBottom 是上下
+ * 各 1vp 的受光边与背光边。这里只用静态渐变，不叠加 systemMaterial，避免把
+ * 主按钮变成高功耗的玻璃材质。
+ */
+export class MetalSurface implements LinearGradientOptions {
+  angle: number;
+  colors: Array<[ResourceColor, number]>;
+  /** 顶部 1vp 受光边。 */
+  rimTop: string;
+  /** 底部 1vp 背光边。 */
+  rimBottom: string;
+
+  constructor(angle: number, colors: Array<[ResourceColor, number]>,
+    rimTop: string, rimBottom: string) {
+    this.angle = angle;
+    this.colors = colors;
+    this.rimTop = rimTop;
+    this.rimBottom = rimBottom;
+  }
+}
+
+export class MetalPalette {
+  readonly light: MetalSurface;
+  readonly dark: MetalSurface;
+
+  constructor(light: MetalSurface, dark: MetalSurface) {
+    this.light = light;
+    this.dark = dark;
+  }
+}
+
 export class ThemeOption {
   readonly key: string;
   readonly label: ResourceStr;
   readonly swatch: string;
   readonly light: BrandColors;
   readonly dark: BrandColors;
+  /** 只有尼康黄 / 索尼银有金属表面；其他主题为 null。 */
+  readonly metal: MetalPalette | null;
 
-  constructor(key: string, label: ResourceStr, light: BrandColors, dark: BrandColors) {
+  constructor(key: string, label: ResourceStr, light: BrandColors, dark: BrandColors,
+    metal: MetalPalette | null = null) {
     this.key = key;
     this.label = label;
     this.swatch = light.fill;
     this.light = light;
     this.dark = dark;
+    this.metal = metal;
   }
 }
 
@@ -118,7 +162,15 @@ export class ThemeColor {
       'nikon',
       $r('app.string.theme_nikon_yellow'),
       new BrandColors('#FFE100', '#000000', '#7A5C00', '#14FFE100', '#FFF8CC'),
-      new BrandColors('#FFE100', '#000000', '#FFE100', '#26FFE100', '#3A3512')
+      new BrandColors('#FFE100', '#000000', '#FFE100', '#26FFE100', '#3A3512'),
+      new MetalPalette(
+        new MetalSurface(135, [
+          ['#FFF7C2', 0.0], ['#FFE100', 0.28], ['#E8B900', 0.62], ['#FFEF73', 1.0]
+        ], '#B3FFFFFF', '#33000000'),
+        new MetalSurface(135, [
+          ['#FFF0A0', 0.0], ['#FFE100', 0.30], ['#D9AE00', 0.65], ['#FFE94D', 1.0]
+        ], '#80FFFFFF', '#4D000000')
+      )
     ),
     new ThemeOption(
       'canon',
@@ -130,7 +182,15 @@ export class ThemeColor {
       'sony',
       $r('app.string.theme_sony_silver'),
       new BrandColors('#A9A9AE', '#000000', '#5C5C63', '#1FA9A9AE', '#F0F0F2'),
-      new BrandColors('#C7C7CC', '#000000', '#D6D6DB', '#33C7C7CC', '#3A3A3D')
+      new BrandColors('#C7C7CC', '#000000', '#D6D6DB', '#33C7C7CC', '#3A3A3D'),
+      new MetalPalette(
+        new MetalSurface(160, [
+          ['#F7F7F9', 0.0], ['#D2D2D7', 0.26], ['#9A9AA1', 0.58], ['#E8E8EC', 1.0]
+        ], '#CCFFFFFF', '#33000000'),
+        new MetalSurface(160, [
+          ['#E4E4E8', 0.0], ['#BFBFC5', 0.30], ['#8F8F95', 0.62], ['#D6D6DB', 1.0]
+        ], '#80FFFFFF', '#4D000000')
+      )
     ),
     new ThemeOption(
       'fujifilm',
@@ -213,7 +273,77 @@ export class ThemeColor {
     return ThemeColor.hexToInt(ThemeColor.canvasHex());
   }
 
-  /** 给根节点 WithTheme 用；浅色/深色两套一次给全。 */
+  /** 当前主题是否真的有金属表面（尼康黄 / 索尼银）且用户没有关掉。 */
+  static metalActive(): boolean {
+    return ThemeColorStore.getInstance().metalEnabled !== false
+      && ThemeColor.current().metal !== null;
+  }
+
+  /** 主题色块预览用：只看这个选项有没有金属层，不要求当前主题是它。 */
+  static metalPreviewEnabled(option: ThemeOption): boolean {
+    return ThemeColorStore.getInstance().metalEnabled !== false && option.metal !== null;
+  }
+
+  /** 当前主题的金属渐变；不是尼康/索尼或开关关闭时返回 undefined。 */
+  static metalGradient(): MetalSurface | undefined {
+    if (!ThemeColor.metalActive()) {
+      return undefined;
+    }
+    const metal = ThemeColor.current().metal;
+    if (metal === null) {
+      return undefined;
+    }
+    return ThemeColor.isDark() ? metal.dark : metal.light;
+  }
+
+  /** 金属表面的上下受光边；关闭时返回 0 宽边框。 */
+  static metalBorder(): BorderOptions {
+    const surface = ThemeColor.metalGradient();
+    if (surface === undefined) {
+      return ThemeColor.noBorder();
+    }
+    const border: BorderOptions = {
+      width: { top: 1, bottom: 1 },
+      color: { top: surface.rimTop, bottom: surface.rimBottom }
+    };
+    return border;
+  }
+
+  /** 主题色块用：固定取浅色金属面，深色模式下色块仍能看出品牌金属。 */
+  static metalGradientFor(option: ThemeOption): MetalSurface | undefined {
+    if (!ThemeColor.metalPreviewEnabled(option)) {
+      return undefined;
+    }
+    const metal = option.metal;
+    if (metal === null) {
+      return undefined;
+    }
+    return metal.light;
+  }
+
+  static metalBorderFor(option: ThemeOption): BorderOptions {
+    const surface = ThemeColor.metalGradientFor(option);
+    if (surface === undefined) {
+      return ThemeColor.noBorder();
+    }
+    const border: BorderOptions = {
+      width: { top: 1, bottom: 1 },
+      color: { top: surface.rimTop, bottom: surface.rimBottom }
+    };
+    return border;
+  }
+
+  static noBorder(): BorderOptions {
+    const none: BorderOptions = { width: 0 };
+    return none;
+  }
+
+  /**
+   * 给根节点 WithTheme 用；浅色/深色两套一次给全。
+   *
+   * 这里只给系统组件实色 token；金属表面不能塞进 CustomColors，必须由页面在
+   * 自己的自定义组件上叠 linearGradient。
+   */
   static customTheme(): CustomTheme {
     const option = ThemeColor.find(ThemeColorStore.getInstance().themeKey);
     return new AppCustomTheme(new AppColors(option.light), new AppColors(option.dark));

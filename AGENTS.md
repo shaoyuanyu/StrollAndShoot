@@ -983,6 +983,14 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 | `ThemeColor.canvasHex()` / `canvasInt()` | Canvas / 地图折线 | 浅色取压深值、深色取提亮值 |
 | `ThemeColor.customTheme()` | `WithTheme` 的系统组件配色 | Select / Toggle / Slider / Progress 跟随品牌 |
 
+**金属表面（只对尼康黄 / 索尼银）**：系统主题 token 只能实色，`CustomColors` 的字段类型是 `ResourceColor`，不能塞 `linearGradient`；系统也没有「金属材质」——沉浸光感只有 `ULTRA_THIN` ~ `ULTRA_THICK` 五档厚薄。金属是应用自己用官方 `linearGradient` + 上下各 1vp 受光边做的表面层：
+
+- `ThemeOption.metal` 只给尼康黄 / 索尼银挂 `MetalPalette`（浅色/深色各一套渐变与受光边）；
+- `ThemeColor.metalGradient()` / `metalBorder()` 只在「当前是这两套主题 + 用户开着金属开关」时返回表面，否则返回 `undefined` / 0 宽边框；
+- 只用在主行动按钮、选中胶囊、主题色块等关键面；系统组件、正文、图标、Canvas 继续用实色；
+- 开关是 `ThemeColorStore.metalEnabled`（PersistenceV2，默认开），设置页只在当前主题有金属层时显示；
+- 金属不是 `systemMaterial`：静态渐变成本低，不占沉浸光感的算力，也不要在大面积上铺。
+
 页面里**不要再引用 `app.color.primary` / `primary_light` / `primary_soft` / `viewer_accent`**（这些 token 已删除）；品牌主色一律走 `ThemeColor.*`，其他颜色继续 `$r('app.color.*')`。`ThemeColor` 读的是 `ThemeColorStore` 的 `@Trace` 字段，在 build 中调用即可在换主题时自动重渲染。
 
 根节点 `Index` 用 `WithTheme({ theme: this.customTheme })` 包住 `Navigation`；`@Monitor('themeStore.themeKey')` 换主题，`WithTheme` 同时负责系统组件的默认配色。`themeStore.dark` 由 `Index` 在启动、设置深浅色与系统主题变化时写入，供代码选浅/深那一套品牌值；不要让页面各自去算。
@@ -1000,7 +1008,7 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 
 - 已删除的死 token：`primary`、`primary_light`、`primary_soft`、`viewer_accent`、`bg_elevated`、`tab_bar_bg`、`list_bg`、`action_bar_bg`、`detail_bg`、`sheet_bg`、`bg_surface_fade`、`remote_selection_fill`、`remote_selection_text`。
 - 裸色只允许这几种情况：
-  - `utils/ThemeColor.ets` 里的六套品牌 hex（运行时换肤，资源限定符表达不了；换色时同步该文件的取色口径注释）；
+  - `utils/ThemeColor.ets` 里的六套品牌 hex 与尼康/索尼金属渐变 hex（运行时换肤，资源限定符表达不了；换色时同步该文件的取色口径注释）；
   - `WindowUtils` 的系统栏颜色字符串（API 不接受 `Resource`）；
   - Canvas / 地图（`GpsTrackSketch`、`GpsTrackMap`、`GpsTrackViewerPage`）——品牌折线用 `ThemeColor.canvasHex()/canvasInt()`，状态色与描边仍手写，改 `status_*` 时必须同步；
   - 尼康云创的方案双色（`NikonCloudService` / `NikonCloudMock`）是内容数据，不是界面主题色；

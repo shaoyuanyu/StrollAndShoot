@@ -613,6 +613,9 @@ struct RemoteSheetButton {
       .fontColor(this.danger ? $r('app.color.text_on_primary') : ThemeColor.onFill())
       .backgroundColor(this.danger
         ? $r('app.color.button_danger') : ThemeColor.fill())
+      .linearGradient(this.danger ? undefined : ThemeColor.metalGradient())
+      .border(this.danger ? ThemeColor.noBorder() : ThemeColor.metalBorder())
+      .clip(true)
       .borderRadius(22)
       .enabled(this.active)
       .opacity(this.active ? 1 : 0.4)

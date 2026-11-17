@@ -865,6 +865,14 @@
       "value": "主题色"
     },
     {
+      "name": "settings_metal",
+      "value": "金属质感"
+    },
+    {
+      "name": "settings_metal_hint",
+      "value": "用于主按钮、选中胶囊与主题色块；仅尼康黄 / 索尼银有金属表面"
+    },
+    {
       "name": "theme_harmony_blue",
       "value": "鸿蒙蓝"
     },

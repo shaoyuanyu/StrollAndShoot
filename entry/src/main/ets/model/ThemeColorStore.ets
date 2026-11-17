@@ -18,8 +18,20 @@ export class ThemeColorStore {
   @Trace themeKey: string = ThemeColorStore.DEFAULT_KEY;
   /** 当前有效深浅色。切换时由 Index 同步，不要直接改成持久化事实。 */
   @Trace dark: boolean = false;
+  /** 尼康黄 / 索尼银的金属表面开关；其他主题没有金属层，这个值只保留偏好。 */
+  @Trace metalEnabled: boolean = true;
 
   private static instance_: ThemeColorStore;
+
+  /**
+   * 旧版本持久化的 ThemeColorStore 可能没有 metalEnabled 字段（PersistenceV2
+   * 恢复旧对象时不会补新字段），缺省按开处理。Index 启动时调用一次。
+   */
+  ensureDefaults(): void {
+    if (typeof this.metalEnabled !== 'boolean') {
+      this.metalEnabled = true;
+    }
+  }
 
   static getInstance(): ThemeColorStore {
     if (!ThemeColorStore.instance_) {
