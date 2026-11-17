@@ -25,6 +25,7 @@ import {
   NikonCamera,
   NikonCameraPageRaw,
   NikonCameraRaw,
+  NikonCameraSettingRaw,
   NikonCameraSlot,
   NikonCloudState,
   NikonCloudUser,
@@ -32,9 +33,14 @@ import {
   NikonHomeRaw,
   NikonRecipe,
   NikonRecipeBook,
+  NikonRecipeDetailRaw,
   NikonRecipeIndexRaw,
   NikonRecipeParamRaw,
   NikonRecipeRaw,
+  NikonRecipeSetting,
+  NikonReleaseDetailRaw,
+  NikonReleaseExifRaw,
+  NikonReleasePictureControlRaw,
   NikonShootingInfoRaw,
   NikonSyncRaw,
   NikonTokenRaw,
@@ -114,6 +120,20 @@ interface ReleaseRequest {
   sortType: number;
   lang_code: string;
   country: string;
+}
+
+/** 详情接口的筛选条件；留空表示按方案 ID 直接取详情。 */
+interface RecipeDetailFilter {
+  creator?: string;
+  picturecontrol?: string;
+  cameras?: string;
+}
+
+interface RecipeDetailRequest {
+  country: string;
+  recipeId: string;
+  filter: RecipeDetailFilter;
+  isPagenation: string;
 }
 
 interface ReleaseResponse {
@@ -214,6 +234,22 @@ function resolveImageUrl(url: string): string {
   return url;
 }
 
+/** 概要/详情/备注保留段落换行，只清理 HTML 与多余空白。 */
+function cleanMultiline(raw: string): string {
+  let s = raw.replace(/\r\n/g, '\n');
+  s = s.replace(/<br\s*\/?>/gi, '\n');
+  s = s.replace(/<\/*l>/gi, '');
+  s = s.replace(/<[^>]+>/g, '');
+  s = s.replace(/&amp;/g, '&');
+  s = s.replace(/&lt;/g, '<');
+  s = s.replace(/&gt;/g, '>');
+  s = s.replace(/&quot;/g, '"');
+  s = s.replace(/&#39;/g, '\'');
+  s = s.replace(/[ \t]+/g, ' ');
+  s = s.replace(/\n{3,}/g, '\n\n');
+  return s.trim();
+}
+
 function cleanText(raw: string): string {
   let s = raw;
   s = s.replace(/<br\s*\/?>/gi, ' ');
@@ -301,25 +337,517 @@ function paletteFor(seed: string, index: number): string[] {
   return palettes[hash % palettes.length];
 }
 
-function formatParamName(param: NikonRecipeParamRaw): string {
-  const name = (param.name ?? '').trim();
-  const value = param.param === undefined ? '' : `${param.param}`;
-  if (name === '' || name.startsWith('ID-')) return value;
-  return value === '' ? name : `${name}：${value}`;
+/** 优化校准参数 id → 中文名；详情接口通常只回 id。 */
+const PARAM_LABELS: Map<string, string> = new Map<string, string>([
+  ['sharpening', '锐化'],
+  ['midRangeSharpening', '中等锐化'],
+  ['clarity', '清晰度'],
+  ['contrast', '对比度'],
+  ['brightness', '亮度'],
+  ['saturation', '饱和度'],
+  ['hue', '色相'],
+  ['filter_effects', '滤镜效果'],
+  ['filterEffect', '滤镜效果'],
+  ['pcFilterEffect', '滤镜效果'],
+  ['toning', '调色'],
+  ['pcToning', '调色'],
+  ['toningSaturation', '调色密度'],
+  ['effectLevel', '效果级别'],
+  ['highlight', '亮部'],
+  ['shadow', '阴影'],
+  ['whiteLevel', '白电平'],
+  ['blackLevel', '黑电平']
+]);
+
+/** 详情接口有时直接回 i18n ID。 */
+const PARAM_WID_LABELS: Map<string, string> = new Map<string, string>([
+  ['ID-NC-VF0505_WID0564', '锐化'],
+  ['ID-NC-VF0505_WID0565', '中等锐化'],
+  ['ID-NC-VF0505_WID0566', '清晰度'],
+  ['ID-NC-VF0505_WID0567', '对比度'],
+  ['ID-NC-VF0505_WID0568', '亮度'],
+  ['ID-NC-VF0505_WID0569', '饱和度'],
+  ['ID-NC-VF0505_WID0570', '色相'],
+  ['ID-NC-VF0505_WID0571', '滤镜效果'],
+  ['ID-NC-VF0505_WID0572', '调色'],
+  ['ID-NC-VF0505_WID0573', '调色密度'],
+  ['ID-NC-VF0505_WID0574', '效果级别'],
+  ['ID-NC-VF0505_WID0576', '对比度'],
+  ['ID-NC-VF0505_WID0577', '亮部'],
+  ['ID-NC-VF0505_WID0578', '阴影'],
+  ['ID-NC-VF0505_WID0579', '白电平'],
+  ['ID-NC-VF0505_WID0580', '黑电平'],
+  ['ID-NC-VF0505_WID0581', '饱和度'],
+  ['ID-NC-VF0506_WID0651', '对比度'],
+  ['ID-NC-VF0506_WID0652', '亮部'],
+  ['ID-NC-VF0506_WID0653', '阴影'],
+  ['ID-NC-VF0506_WID0654', '白电平'],
+  ['ID-NC-VF0506_WID0655', '黑电平'],
+  ['ID-NC-VF0506_WID0656', '饱和度'],
+  ['ID-NC-VF0512_WID0850', '锐化'],
+  ['ID-NC-VF0512_WID0851', '中等锐化'],
+  ['ID-NC-VF0512_WID0852', '清晰度'],
+  ['ID-NC-VF0512_WID0853', '对比度'],
+  ['ID-NC-VF0512_WID0854', '亮度'],
+  ['ID-NC-VF0512_WID0855', '饱和度'],
+  ['ID-NC-VF0512_WID0856', '色相'],
+  ['ID-NC-VF0512_WID0857', '滤镜效果'],
+  ['ID-NC-VF0512_WID0858', '调色'],
+  ['ID-NC-VF0512_WID0859', '调色密度'],
+  ['ID-NC-VF0512_WID0860', '效果级别'],
+  ['ID-NC-VF0512_WID0861', '亮部'],
+  ['ID-NC-VF0512_WID0862', '阴影'],
+  ['ID-NC-VF0512_WID0863', '白电平'],
+  ['ID-NC-VF0512_WID0864', '黑电平'],
+  ['ID-NC-VF0512_WID0865', '饱和度']
+]);
+
+const FILTER_EFFECT_VALUES: Map<string, string> = new Map<string, string>([
+  ['0', '关闭'],
+  ['1', '黄'],
+  ['2', '橙'],
+  ['3', '红'],
+  ['4', '绿'],
+  ['-', '-']
+]);
+
+const TONING_VALUES: Map<string, string> = new Map<string, string>([
+  ['0', '黑白'],
+  ['1', '深褐'],
+  ['2', '蓝晒'],
+  ['3', '红'],
+  ['4', '黄'],
+  ['5', '绿'],
+  ['6', '蓝绿'],
+  ['7', '蓝'],
+  ['8', '紫蓝'],
+  ['9', '红紫'],
+  ['-', '-']
+]);
+
+const EXPOSURE_PROGRAM_VALUES: Map<string, string> = new Map<string, string>([
+  ['0', 'AUTO/SCENE'],
+  ['1', 'M'],
+  ['2', 'P'],
+  ['3', 'A'],
+  ['4', 'S']
+]);
+
+const WHITE_BALANCE_VALUES: Map<string, string> = new Map<string, string>([
+  ['AUTO', '自动'],
+  ['AUTO1', '自动1'],
+  ['AUTO2', '自动2'],
+  ['AUTO0', '自动0'],
+  ['NATURAL AUTO', '自然光自动适应'],
+  ['INCANDESCENT', '白炽灯'],
+  ['FLUORESCENT', '荧光灯'],
+  ['SUNNY', '晴天'],
+  ['FLASH', '闪光灯'],
+  ['SHADE', '背阴'],
+  ['CLOUDY', '阴天'],
+  ['SODIUM LAMP', '钠汽灯'],
+  ['WARM WHT FL', '暖白色荧光灯'],
+  ['WHITE FL', '白色荧光灯'],
+  ['COOL WHT FL', '冷白色荧光灯'],
+  ['DAY WHITE FL', '昼白色荧光灯'],
+  ['DAYLIGHT FL', '白昼荧光灯'],
+  ['MERCURY LAMP', '高色温汞汽灯'],
+  ['PRESET', '手动预设'],
+  ['PRESET0', '手动预设 d-0'],
+  ['PRESET1', '手动预设 d-1'],
+  ['PRESET2', '手动预设 d-2'],
+  ['PRESET3', '手动预设 d-3'],
+  ['PRESET4', '手动预设 d-4'],
+  ['PRESET5', '手动预设 d-5'],
+  ['PRESET6', '手动预设 d-6']
+]);
+
+const AF_MODE_VALUES: Map<string, string> = new Map<string, string>([
+  ['MANUAL', 'MF'],
+  ['AF-A', 'AF-A'],
+  ['AF-S', 'AF-S'],
+  ['AF-C', 'AF-C'],
+  ['AF-F', 'AF-F'],
+  ['FSHIFT', '全时伺服']
+]);
+
+const AF_PRIORITY_VALUES: Map<string, string> = new Map<string, string>([
+  ['1', '释放'],
+  ['2', '对焦'],
+  ['3', '释放+对焦'],
+  ['4', '对焦+释放']
+]);
+
+const SUBJECT_VALUES: Map<string, string> = new Map<string, string>([
+  ['1', '拍摄对象侦测关闭'],
+  ['2', '自动'],
+  ['3', '人物'],
+  ['4', '动物'],
+  ['5', '交通工具'],
+  ['6', '鸟类'],
+  ['7', '飞机']
+]);
+
+const METERING_VALUES: Map<string, string> = new Map<string, string>([
+  ['2', '中央重点测光'],
+  ['3', '点测光'],
+  ['5', '矩阵测光'],
+  ['255', '亮部重点测光']
+]);
+
+const ACTIVE_D_LIGHTING_VALUES: Map<string, string> = new Map<string, string>([
+  ['0', '关闭'],
+  ['1', '低'],
+  ['3', '标准'],
+  ['5', '高'],
+  ['7', '高+'],
+  ['8', '高1'],
+  ['9', '高2'],
+  ['65535', '自动'],
+  ['-1', '自动']
+]);
+
+const FLASH_VALUES: Map<string, string> = new Map<string, string>([
+  ['1', '内置闪光灯'],
+  ['2', '另购闪光灯']
+]);
+
+const SKIN_VALUES: Map<string, string> = new Map<string, string>([
+  ['0', '关闭'],
+  ['1', '低'],
+  ['2', '标准'],
+  ['3', '高']
+]);
+
+/** AF 区域模式是两位十六进制段码，直接展示不友好。 */
+const AF_AREA_VALUES: Map<string, string> = new Map<string, string>([
+  ['00_00', '单点AF'],
+  ['00_01', '动态区域AF(所有对焦点)'],
+  ['00_02', '动态区域AF(最近拍摄对象优先)'],
+  ['00_03', '群组动态AF'],
+  ['00_04', '动态区域AF(9对焦点)'],
+  ['00_05', '动态区域AF(21对焦点)'],
+  ['00_06', '动态区域AF(51对焦点)'],
+  ['00_07', '动态区域AF(51对焦点，3D)'],
+  ['00_08', '自动区域AF'],
+  ['00_09', '动态区域AF(3D)'],
+  ['00_0a', '单点AF(中央宽)'],
+  ['00_0b', '动态区域AF(中央宽)'],
+  ['00_0c', '动态区域AF(中央宽，3D)'],
+  ['00_0d', '群组区域AF'],
+  ['00_80', '单点AF'],
+  ['00_81', '自动区域AF'],
+  ['00_82', '对象跟踪AF'],
+  ['00_83', '脸部优先AF'],
+  ['00_c0', '微点AF'],
+  ['00_c1', '单点AF'],
+  ['00_c2', '动态区域AF'],
+  ['00_c3', '宽区域AF(S)'],
+  ['00_c4', '宽区域AF(L)'],
+  ['00_c5', '自动区域AF'],
+  ['00_c6', '自动区域AF'],
+  ['00_c7', '自动区域AF'],
+  ['00_c8', '标准区域AF'],
+  ['00_c9', '宽区域AF'],
+  ['00_ca', '脸部优先AF'],
+  ['00_cb', '对象跟踪AF'],
+  ['00_cc', '动态区域AF(S)'],
+  ['00_cd', '动态区域AF(M)'],
+  ['00_ce', '动态区域AF(L)'],
+  ['00_cf', '3D跟踪'],
+  ['00_d0', '宽区域AF(C)'],
+  ['01_00', '对比侦测自动对焦'],
+  ['01_01', '标准区域AF'],
+  ['01_02', '宽区域AF'],
+  ['01_03', '脸部优先AF'],
+  ['01_04', '对象跟踪AF'],
+  ['01_80', '单点AF'],
+  ['01_81', '自动区域AF'],
+  ['01_82', '对象跟踪AF'],
+  ['01_83', '脸部优先AF'],
+  ['01_c0', '微点AF'],
+  ['01_c1', '单点AF'],
+  ['01_c2', '动态区域AF'],
+  ['01_c3', '宽区域AF(S)'],
+  ['01_c4', '宽区域AF(L)'],
+  ['01_c5', '自动区域AF'],
+  ['01_c6', '自动区域AF'],
+  ['01_c7', '自动区域AF'],
+  ['01_c8', '标准区域AF'],
+  ['01_c9', '宽区域AF'],
+  ['01_ca', '脸部优先AF'],
+  ['01_cb', '对象跟踪AF'],
+  ['01_cc', '动态区域AF(S)'],
+  ['01_cd', '动态区域AF(M)'],
+  ['01_ce', '动态区域AF(L)'],
+  ['01_cf', '3D跟踪'],
+  ['01_d0', '宽区域AF(C)'],
+  ['02_c0', '微点AF'],
+  ['02_c1', '单点AF'],
+  ['02_c2', '动态区域AF'],
+  ['02_c3', '宽区域AF(S)'],
+  ['02_c4', '宽区域AF(L)'],
+  ['02_c5', '自动区域AF'],
+  ['02_c6', '自动区域AF'],
+  ['02_c7', '自动区域AF'],
+  ['02_c8', '标准区域AF'],
+  ['02_c9', '宽区域AF'],
+  ['02_ca', '脸部优先AF'],
+  ['02_cb', '对象跟踪AF'],
+  ['02_cc', '动态区域AF(S)'],
+  ['02_cd', '动态区域AF(M)'],
+  ['02_ce', '动态区域AF(L)'],
+  ['02_cf', '3D跟踪'],
+  ['02_d0', '宽区域AF(C)']
+]);
+
+/** 取字符串/数字字段的展示文本。 */
+function textOf(value: string | number | undefined): string {
+  if (value === undefined) return '';
+  return `${value}`.trim();
 }
 
-function mapShootingInfo(info: NikonShootingInfoRaw | undefined): string {
-  if (!info) return '';
-  const parts: string[] = [];
-  if (info.time) parts.push(`时间 ${formatCloudDate(info.time)}`);
-  if (info.lens) parts.push(`镜头 ${info.lens}`);
-  if (info.focal_length) parts.push(`焦距 ${info.focal_length}`);
-  if (info.shutter_speed) parts.push(`快门 ${info.shutter_speed}`);
-  if (info.aperture) parts.push(`光圈 ${info.aperture}`);
-  if (info.iso) parts.push(`ISO ${info.iso}`);
-  if (info.location) parts.push(`地点 ${info.location}`);
-  return parts.join(' · ');
+/** 查表；没命中时返回空串。 */
+function lookupLabel(map: Map<string, string>, key: string): string {
+  const value = map.get(key);
+  return value === undefined ? '' : value;
 }
+
+/** 查表；没命中时保留原值。 */
+function labelOrRaw(map: Map<string, string>, key: string): string {
+  const label = lookupLabel(map, key);
+  return label === '' ? key : label;
+}
+
+/** 参数名优先用服务端给的 name；只有 id 时按常见键或 i18n ID 翻译。 */
+function paramLabel(param: NikonRecipeParamRaw): string {
+  const name = (param.name ?? '').trim();
+  if (name !== '' && !name.startsWith('ID-')) return name;
+  const id = (param.id ?? '').trim();
+  if (id === '') return '';
+  const direct = lookupLabel(PARAM_LABELS, id);
+  if (direct !== '') return direct;
+  const wid = lookupLabel(PARAM_WID_LABELS, id);
+  if (wid !== '') return wid;
+  if (!id.startsWith('ID-')) return id;
+  return '';
+}
+
+/** 参数值：滤镜效果、调色这类代码值转成可读文本。 */
+function paramValue(param: NikonRecipeParamRaw): string {
+  const value = textOf(param.param);
+  if (value === '') return '';
+  const phys = param.phys ?? '';
+  if (phys === 'filter_effects' || phys === 'filterEffect' || phys === 'pcFilterEffect') {
+    return labelOrRaw(FILTER_EFFECT_VALUES, value);
+  }
+  if (phys === 'toning' || phys === 'pcToning') {
+    return labelOrRaw(TONING_VALUES, value);
+  }
+  return value;
+}
+
+function mapParamSettings(list: NikonRecipeParamRaw[] | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (list === undefined) return result;
+  for (const param of list) {
+    // 调色密度由 toningSaturation 单独处理，混在色值列表里会重复。
+    if (param.phys === 'toningSaturation') continue;
+    const value = paramValue(param);
+    if (value === '') continue;
+    result.push({ label: paramLabel(param), value: value });
+  }
+  return result;
+}
+
+const PICTURE_CONTROL_BASE_VALUES: Map<string, string> = new Map<string, string>([
+  ['STANDARD', '标准'],
+  ['NEUTRAL', '自然'],
+  ['VIVID', '鲜艳'],
+  ['MONOCHROME', '单色'],
+  ['LANDSCAPE', '风景'],
+  ['PORTRAIT', '人像'],
+  ['FLAT', '平面'],
+  ['AUTO', '自动'],
+  ['RICH TONE PORTRAIT', '丰富色调人像'],
+  ['FLAT MONOCHROME', '平面单色'],
+  ['DEEPTONE MONOCHROME', '深色调单色'],
+  ['DREAM', '梦幻'],
+  ['MORNING', '清晨'],
+  ['POP', '流行'],
+  ['SUNDAY', '星期天'],
+  ['SOMBER', '低沉'],
+  ['DRAMA', '戏剧'],
+  ['SILENCE', '静寂'],
+  ['BLEACH', '漂白'],
+  ['MELANCHOLIC', '忧郁'],
+  ['PURE', '纯净'],
+  ['DENIM', '牛仔布'],
+  ['TOY', '玩具'],
+  ['SEPIA', '棕褐色'],
+  ['BLUE', '蓝色'],
+  ['RED', '红色'],
+  ['PINK', '粉色'],
+  ['CHARCOAL', '木炭'],
+  ['GRAPHITE', '石墨'],
+  ['BINARY', '双色'],
+  ['CARBON', '黑碳'],
+  ['HLG', 'HLG'],
+  ['N-LOG', 'N-LOG'],
+  ['STANDARD(HLG)', '标准（HLG）'],
+  ['FLAT(HLG)', '平面（HLG）'],
+  ['MONOCHROME(HLG)', '单色（HLG）'],
+  ['FLEXIBLE COLOR', '灵活颜色']
+]);
+
+/** gamma 是灵活颜色里的「跟随原始曲线」。 */
+function releaseValue(raw: string | undefined): string {
+  const value = (raw ?? '').trim();
+  if (value === 'gamma' || value === 'GAMMA') return '自定义曲线';
+  return value;
+}
+
+function mapReleasePictureControl(raw: NikonReleasePictureControlRaw | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (raw === undefined) return result;
+  const baseName = (raw.baseName ?? '').trim().toUpperCase();
+  pushField(result, '原始优化校准', labelOrRaw(PICTURE_CONTROL_BASE_VALUES, baseName));
+  pushField(result, '快速锐化', releaseValue(raw.quickSharp));
+  pushField(result, '锐化', releaseValue(raw.sharpening));
+  pushField(result, '中等锐化', releaseValue(raw.middleRangeSharp));
+  pushField(result, '清晰度', releaseValue(raw.clarity));
+  if (baseName !== 'FLEXIBLE COLOR') {
+    pushField(result, '效果级别', releaseValue(raw.effectLevel));
+  }
+  return result;
+}
+
+function mapReleaseColorSettings(raw: NikonReleasePictureControlRaw | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (raw === undefined) return result;
+  const flexible = (raw.baseName ?? '').trim().toUpperCase() === 'FLEXIBLE COLOR';
+  if (flexible) {
+    pushField(result, '对比度', releaseValue(raw.contrast));
+    pushField(result, '亮部', releaseValue(raw.highlight));
+    pushField(result, '阴影', releaseValue(raw.shadow));
+    pushField(result, '白电平', releaseValue(raw.whiteLevel));
+    pushField(result, '黑电平', releaseValue(raw.blackLevel));
+    pushField(result, '饱和度', releaseValue(raw.saturation));
+  } else {
+    pushField(result, '对比度', releaseValue(raw.contrast));
+    pushField(result, '亮度', releaseValue(raw.brightness));
+    pushField(result, '饱和度', releaseValue(raw.saturation));
+    pushField(result, '色相', releaseValue(raw.hue));
+    pushField(result, '滤镜效果', labelOrRaw(FILTER_EFFECT_VALUES, releaseValue(raw.filterEffect)));
+    pushField(result, '调色', labelOrRaw(TONING_VALUES, releaseValue(raw.toning)));
+  }
+  return result;
+}
+
+function mapReleaseExifSettings(exif: NikonReleaseExifRaw | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (exif === undefined) return result;
+  pushField(result, '曝光模式',
+    labelOrRaw(EXPOSURE_PROGRAM_VALUES, (exif.exposureProgram ?? '').trim()));
+  pushField(result, '快门速度', (exif.exposureTime ?? exif.shutterSpeed ?? '').trim());
+  pushField(result, '光圈', (exif.fNumber ?? exif.aperture ?? '').trim());
+  pushField(result, 'ISO 感光度', (exif.iso ?? '').trim());
+  pushField(result, '曝光补偿', (exif.exposureBiasValue ?? '').trim());
+  pushField(result, '对焦模式', labelOrRaw(AF_MODE_VALUES, (exif.focusMode ?? '').trim()));
+  pushField(result, 'AF 区域模式',
+    labelOrRaw(AF_AREA_VALUES, (exif.afAreaMode ?? '').trim().toLowerCase()));
+  pushField(result, '拍摄对象识别',
+    labelOrRaw(SUBJECT_VALUES, (exif.afSubjectDetection ?? '').trim()));
+  pushField(result, 'AF 优先',
+    labelOrRaw(AF_PRIORITY_VALUES, (exif.afPrioritySelection ?? '').trim()));
+  pushField(result, '测光', labelOrRaw(METERING_VALUES, (exif.meteringMode ?? '').trim()));
+  pushField(result, '白平衡', labelOrRaw(WHITE_BALANCE_VALUES, (exif.whiteBalance ?? '').trim()));
+  pushField(result, '动态 D-Lighting',
+    labelOrRaw(ACTIVE_D_LIGHTING_VALUES, (exif.activeDLighting ?? '').trim()));
+  pushField(result, '皮肤柔和', labelOrRaw(SKIN_VALUES, (exif.skinSoftening ?? '').trim()));
+  pushField(result, '调整人像形象', portraitValue((exif.portraitImpressionBalance ?? '').trim()));
+  return result;
+}
+
+/** 公开方案详情里的设定是 { i18nID: value } 对象。 */
+function mapReleaseSettingObject(raw: Record<string, string> | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (raw === undefined) return result;
+  for (const key of Object.keys(raw)) {
+    let value = `${raw[key]}`.trim();
+    if (value === '' || value === '-') continue;
+    let label = lookupLabel(PARAM_WID_LABELS, key);
+    if (label === '') label = lookupLabel(PARAM_LABELS, key);
+    if (label === '') label = key.startsWith('ID-') ? '参数' : key;
+    if (label === '滤镜效果') value = labelOrRaw(FILTER_EFFECT_VALUES, value);
+    if (label === '调色') value = labelOrRaw(TONING_VALUES, value);
+    result.push({ label: label, value: value });
+  }
+  return result;
+}
+
+/** 只把有值的字段推进列表；空值与占位符「-」不占一行。 */
+function pushField(list: NikonRecipeSetting[], label: string, value: string): void {
+  const text = value.trim();
+  if (text === '' || text === '-') return;
+  list.push({ label: label, value: text });
+}
+
+function mapShootingFields(info: NikonShootingInfoRaw | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (info === undefined) return result;
+  pushField(result, '机身', (info.camera ?? '').trim());
+  pushField(result, '镜头', (info.lens ?? '').trim());
+  pushField(result, '焦距', (info.focal_length ?? '').trim());
+  pushField(result, '时间', formatCloudDate(info.time ?? ''));
+  pushField(result, '地点', (info.place ?? info.location ?? '').trim());
+  pushField(result, '快门', (info.shutter_speed ?? '').trim());
+  pushField(result, '光圈', (info.aperture ?? '').trim());
+  pushField(result, 'ISO', (info.iso ?? '').trim());
+  return result;
+}
+
+/** 「调整人像形象」是 "模式,色相,亮度" 三段值。 */
+function portraitValue(raw: string): string {
+  if (raw === '' || raw === '0') return '';
+  const parts = raw.split(',');
+  if (parts.length < 3) return raw;
+  return `模式 ${parts[0].trim()}，色相 ${parts[1].trim()}，亮度 ${parts[2].trim()}`;
+}
+
+function mapCameraSettings(raw: NikonCameraSettingRaw | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (raw === undefined) return result;
+  const exposure = textOf(raw.exposure_program);
+  pushField(result, '曝光模式', exposure === '' ? '' : labelOrRaw(EXPOSURE_PROGRAM_VALUES, exposure));
+  pushField(result, 'ISO 感光度', textOf(raw.iso_sensitivity));
+  pushField(result, '快门速度', textOf(raw.shutter_speed));
+  pushField(result, '光圈', textOf(raw.aperture));
+  const compensation = textOf(raw.exposure_compensation);
+  pushField(result, '曝光补偿', compensation === '' ? '' : `${compensation} EV`);
+
+  const af = raw.af_setting;
+  if (af !== undefined) {
+    pushField(result, '对焦模式', labelOrRaw(AF_MODE_VALUES, af.af_mode ?? ''));
+    pushField(result, 'AF 优先', labelOrRaw(AF_PRIORITY_VALUES, textOf(af.af_priority)));
+    const area = (af.af_area_mode ?? '').toLowerCase();
+    pushField(result, 'AF 区域模式', area === '' ? '' : labelOrRaw(AF_AREA_VALUES, area));
+    pushField(result, '拍摄对象识别',
+      labelOrRaw(SUBJECT_VALUES, textOf(af.object_recognition_preference)));
+  }
+
+  pushField(result, '动态 D-Lighting',
+    labelOrRaw(ACTIVE_D_LIGHTING_VALUES, textOf(raw.active_d_lighting)));
+  pushField(result, '测光', labelOrRaw(METERING_VALUES, textOf(raw.metering)));
+  pushField(result, '白平衡', labelOrRaw(WHITE_BALANCE_VALUES, raw.wb_setting ?? ''));
+  pushField(result, '皮肤柔和',
+    labelOrRaw(SKIN_VALUES, textOf(raw.beautiful_skin_effect)));
+  pushField(result, '调整人像形象',
+    portraitValue(textOf(raw.character_impression_adjustment)));
+  pushField(result, '闪光灯', labelOrRaw(FLASH_VALUES, textOf(raw.flash)));
+  return result;
+}
+
 
 @ObservedV2
 export class NikonCloudService {
@@ -334,6 +862,8 @@ export class NikonCloudService {
   /** 保存、删除、导入相机等写操作的互斥状态。 */
   @Trace actionBusy: boolean = false;
   @Trace actionError: string = '';
+  /** 方案详情（概要/详情/拍摄设置）的加载错误。 */
+  @Trace detailError: string = '';
   @Trace lastUpdated: string = '';
 
   @Trace recipes: NikonRecipe[] = [];
@@ -358,6 +888,10 @@ export class NikonCloudService {
   private smsFlow: SmsFlow | null = null;
   /** 相机页返回的 recipe 池，用于把 recipeIds 还原成方案。 */
   private cameraRecipePool: NikonRecipe[] = [];
+  /** 详情接口结果按方案 ID 缓存；列表里的字段不完整，详情只补一次。 */
+  private detailCache: Map<string, NikonRecipe> = new Map();
+  /** IR 侧用户 ID；公开方案详情路径要用它，取不到时退回 guid。 */
+  private nikonUserId: string = '';
   private cameraSyncPool: NikonSyncRaw[] = [];
 
   static getInstance(): NikonCloudService {
@@ -662,6 +1196,223 @@ export class NikonCloudService {
     }
   }
 
+  /**
+   * 拉取单个方案的详情。
+   *
+   * 列表接口（/bff/authed/recipe/release、/bff/recipe）只给封面和名称；
+   * 官网详情页的「概要 / 详情 / 备注」、完整优化校准参数与拍摄设置都来自
+   * POST /bff/recipe/detail。这里按 ID 缓存，失败时保留列表数据并让页面提示。
+   */
+  async loadRecipeDetail(fallback: NikonRecipe, releaseSource: boolean): Promise<NikonRecipe | null> {
+    this.detailError = '';
+    if (this.mockMode) return NikonCloudMock.detail(fallback);
+    const cached = this.detailCache.get(fallback.id);
+    if (cached !== undefined) return this.mergeRecipeStatus(cached, fallback);
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.detailError = ERR_SESSION;
+      this.onSessionExpired();
+      return null;
+    }
+    try {
+      let res: HttpResult;
+      if (releaseSource) {
+        res = await this.fetchReleaseDetail(fallback.id, token);
+      } else {
+        const filter: RecipeDetailFilter = {};
+        const req: RecipeDetailRequest = {
+          country: this.country(),
+          recipeId: fallback.id,
+          filter: filter,
+          isPagenation: 'false'
+        };
+        res = await this.postCwp('/bff/recipe/detail', JSON.stringify(req), token);
+      }
+      if (res.code === 401) {
+        this.detailError = ERR_SESSION;
+        this.onSessionExpired();
+        return null;
+      }
+      if (res.code !== 200) {
+        this.detailError = `加载方案详情失败（HTTP ${res.code}）`;
+        return null;
+      }
+      if (releaseSource) {
+        const release = JSON.parse(res.body) as NikonReleaseDetailRaw;
+        if (release.error_code !== undefined && release.error_code !== '') {
+          this.detailError = this.mapServerError(release.error_code);
+          return null;
+        }
+        if (release.id === undefined && release.name === undefined) {
+          this.detailError = '方案详情为空';
+          return null;
+        }
+        const releaseMapped = this.mapReleaseDetail(release, fallback);
+        this.detailCache.set(fallback.id, releaseMapped);
+        return this.mergeRecipeStatus(releaseMapped, fallback);
+      }
+      const raw = JSON.parse(res.body) as NikonRecipeDetailRaw;
+      if (raw.error_code !== undefined && raw.error_code !== '') {
+        this.detailError = this.mapServerError(raw.error_code);
+        return null;
+      }
+      if (raw.recipe === undefined) {
+        this.detailError = '方案详情为空';
+        return null;
+      }
+      const mapped = this.mapRecipeDetail(raw.recipe, fallback);
+      this.detailCache.set(fallback.id, mapped);
+      return this.mergeRecipeStatus(mapped, fallback);
+    } catch (e) {
+      this.detailError = this.mapNetworkError(e);
+      return null;
+    }
+  }
+
+  /** IR /info/userinfo 里的 nikonUserId；公开方案详情路径要用它。 */
+  private async ensureNikonUserId(token: string): Promise<string> {
+    if (this.nikonUserId !== '') return this.nikonUserId;
+    try {
+      const res = await this.send(`${IR_BASE}/info/userinfo`, http.RequestMethod.GET, {
+        'Accept': 'application/json',
+        'Accept-Language': this.lang(),
+        'Authorization': `Bearer ${token}`
+      }, '', 10);
+      if (res.code === 200) {
+        const raw = JSON.parse(res.body) as NikonUserInfoRaw;
+        if (raw.nikonUserId !== undefined && raw.nikonUserId !== '') {
+          this.nikonUserId = raw.nikonUserId;
+        }
+      }
+    } catch (_e) {
+      // 取不到时退回 Keycloak guid，不影响本地方案详情。
+    }
+    if (this.nikonUserId !== '') return this.nikonUserId;
+    return this.user === null ? '' : this.user.guid;
+  }
+
+  /** 灵感库公开方案走 IR 的 publicrecipe，不是 CWP 的 /bff/recipe/detail。 */
+  private async fetchReleaseDetail(recipeId: string, token: string): Promise<HttpResult> {
+    const userId = await this.ensureNikonUserId(token);
+    const url = `${IR_BASE}/publicrecipe/${encodeURIComponent(userId)}/` +
+      `${encodeURIComponent(recipeId)}?sortType=0&isPagenation=false`;
+    const headers: Record<string, string> = {
+      'Accept': 'application/json',
+      'Accept-Language': this.lang(),
+      'Authorization': `Bearer ${token}`
+    };
+    return this.send(url, http.RequestMethod.GET, headers, '', 10);
+  }
+
+  /**
+   * 公开方案的详情响应是扁平结构（thumbnail / recipeOutline / pictureControlSetting），
+   * 与本地方案的 {recipe:{...}} 完全不同，单独映射。
+   */
+  private mapReleaseDetail(raw: NikonReleaseDetailRaw, fallback: NikonRecipe): NikonRecipe {
+    const outline = cleanMultiline(raw.recipeOutline ?? '');
+    const detail = cleanMultiline(raw.recipeDetail ?? '');
+    const settings = mapReleasePictureControl(raw.pictureControl);
+    const extraSettings = mapReleaseSettingObject(raw.pictureControlSetting);
+    for (const item of extraSettings) settings.push(item);
+    const colorSettings = mapReleaseColorSettings(raw.pictureControl);
+    const extraColors = mapReleaseSettingObject(raw.pictureControlColorSetting);
+    for (const item of extraColors) colorSettings.push(item);
+    const shootingFields: NikonRecipeSetting[] = [];
+    pushField(shootingFields, '机身', raw.camera ?? '');
+    pushField(shootingFields, '镜头', raw.lens ?? '');
+    if (raw.exif !== undefined) {
+      pushField(shootingFields, '焦距', raw.exif.focalLength ?? '');
+    }
+    pushField(shootingFields, '时间', formatCloudDate(raw.shootingDate ?? ''));
+    pushField(shootingFields, '地点', raw.shootingLocation ?? '');
+    const imageUrl = resolveImageUrl(raw.thumbnail ?? '');
+    const creatorName = cleanText(raw.creatorName ?? '');
+    return {
+      id: raw.id === undefined || raw.id === '' ? fallback.id : raw.id,
+      name: raw.name === undefined || raw.name === '' ? fallback.name : cleanText(raw.name),
+      creator: creatorName === '' ? fallback.creator : creatorName,
+      creatorKind: creatorName === '' ? fallback.creatorKind
+        : (creatorName === 'Nikon' ? 'nikon' : 'other'),
+      imageUrl: imageUrl === '' ? fallback.imageUrl : imageUrl,
+      description: outline === '' ? fallback.description : outline,
+      outline: outline,
+      detail: detail,
+      memo: cleanMultiline(raw.recipeMemo ?? ''),
+      dateText: raw.publicDate === undefined || raw.publicDate === ''
+        ? fallback.dateText : formatCloudDate(raw.publicDate),
+      dataStatus: fallback.dataStatus,
+      resourceId: fallback.resourceId,
+      createdBy: fallback.createdBy,
+      pictureControlName: raw.pictureControlName === undefined || raw.pictureControlName === ''
+        ? fallback.pictureControlName : raw.pictureControlName,
+      colors: fallback.colors,
+      settings: settings,
+      colorSettings: colorSettings,
+      cameraSettings: mapReleaseExifSettings(raw.exif),
+      shootingFields: shootingFields
+    };
+  }
+
+  /**
+   * 详情对象按当前列表状态覆盖 dataStatus / resourceId / createdBy。
+   * 缓存里的详情可能是在保存/导入之前拉取的，状态要以列表为准。
+   */
+  private mergeRecipeStatus(detail: NikonRecipe, fallback: NikonRecipe): NikonRecipe {
+    return {
+      id: detail.id,
+      name: detail.name,
+      creator: detail.creator,
+      creatorKind: detail.creatorKind,
+      imageUrl: detail.imageUrl,
+      description: detail.description,
+      outline: detail.outline,
+      detail: detail.detail,
+      memo: detail.memo,
+      dateText: detail.dateText,
+      dataStatus: fallback.dataStatus,
+      resourceId: fallback.resourceId,
+      createdBy: fallback.createdBy,
+      pictureControlName: detail.pictureControlName,
+      colors: detail.colors,
+      settings: detail.settings,
+      colorSettings: detail.colorSettings,
+      cameraSettings: detail.cameraSettings,
+      shootingFields: detail.shootingFields
+    };
+  }
+
+  private mapRecipeDetail(raw: NikonRecipeRaw, fallback: NikonRecipe): NikonRecipe {
+    const base = this.mapRecipe(raw, 0);
+    const hasStatus = raw.data_status !== undefined || raw.dataStatus !== undefined;
+    const rawCreatedBy = raw.createdBy ?? raw.created_by;
+    const creator = base.creator === '其他创作者' ? fallback.creator : base.creator;
+    const creatorKind = creator === fallback.creator ? fallback.creatorKind : base.creatorKind;
+    return {
+      id: raw.id === undefined || raw.id === '' ? fallback.id : base.id,
+      name: raw.name === undefined || raw.name.trim() === '' ? fallback.name : base.name,
+      creator: creator,
+      creatorKind: creatorKind,
+      imageUrl: base.imageUrl === '' ? fallback.imageUrl : base.imageUrl,
+      description: base.description === '' ? fallback.description : base.description,
+      outline: base.outline,
+      detail: base.detail,
+      memo: base.memo,
+      dateText: base.dateText === '' ? fallback.dateText : base.dateText,
+      dataStatus: hasStatus ? base.dataStatus : fallback.dataStatus,
+      resourceId: base.resourceId === undefined || base.resourceId === ''
+        ? fallback.resourceId : base.resourceId,
+      createdBy: rawCreatedBy === undefined ? fallback.createdBy : rawCreatedBy,
+      pictureControlName: base.pictureControlName === ''
+        ? fallback.pictureControlName : base.pictureControlName,
+      colors: fallback.colors,
+      settings: base.settings,
+      colorSettings: base.colorSettings,
+      cameraSettings: base.cameraSettings,
+      shootingFields: base.shootingFields
+    };
+  }
+
   /** 本账号已保存的方案：/bff/recipe 的 localRecipes。 */
   async loadSaved(): Promise<void> {
     if (this.mockMode) return;
@@ -878,14 +1629,19 @@ export class NikonCloudService {
         creatorKind: 'mine',
         imageUrl: recipe.imageUrl,
         description: recipe.description,
+        outline: recipe.outline,
+        detail: recipe.detail,
+        memo: recipe.memo,
         dateText: recipe.dateText,
         dataStatus: 4,
         resourceId: recipe.id,
         createdBy: CREATED_BY_RELEASE,
         pictureControlName: recipe.pictureControlName,
         colors: recipe.colors,
-        params: recipe.params,
-        shootingInfo: recipe.shootingInfo
+        settings: recipe.settings,
+        colorSettings: recipe.colorSettings,
+        cameraSettings: recipe.cameraSettings,
+        shootingFields: recipe.shootingFields
       };
       this.savedRecipes = [copy, ...this.savedRecipes];
       return true;
@@ -1355,21 +2111,6 @@ export class NikonCloudService {
     const resourceId = raw.resourceId ?? raw.resource_id ?? '';
     const createdBy = raw.createdBy === undefined
       ? (raw.created_by === undefined ? 0 : raw.created_by) : raw.createdBy;
-    const params: string[] = [];
-    const settings = raw.picture_controll_setting;
-    if (settings !== undefined) {
-      for (const setting of settings) {
-        const text = formatParamName(setting);
-        if (text !== '' && params.length < 8) params.push(text);
-      }
-    }
-    const colors = raw.picture_controll_color_setting;
-    if (colors !== undefined) {
-      for (const setting of colors) {
-        const text = formatParamName(setting);
-        if (text !== '' && params.length < 8) params.push(text);
-      }
-    }
     return {
       id: id,
       name: name,
@@ -1377,14 +2118,19 @@ export class NikonCloudService {
       creatorKind: creatorKind,
       imageUrl: imageUrl,
       description: description,
+      outline: cleanMultiline(raw.outline ?? ''),
+      detail: cleanMultiline(raw.detail ?? ''),
+      memo: cleanMultiline(raw.memo ?? ''),
       dateText: formatCloudDate(dateRaw),
       dataStatus: dataStatus,
       resourceId: resourceId,
       createdBy: createdBy,
       pictureControlName: pcName,
       colors: paletteFor(`${id}${name}`, index),
-      params: params,
-      shootingInfo: mapShootingInfo(raw.shooting_information)
+      settings: mapParamSettings(raw.picture_controll_setting),
+      colorSettings: mapParamSettings(raw.picture_controll_color_setting),
+      cameraSettings: mapCameraSettings(raw.camera_setting),
+      shootingFields: mapShootingFields(raw.shooting_information)
     };
   }
 
@@ -1752,6 +2498,9 @@ export class NikonCloudService {
     this.slots = [];
     this.cameraRecipePool = [];
     this.cameraSyncPool = [];
+    this.detailCache.clear();
+    this.nikonUserId = '';
+    this.detailError = '';
     this.recipesError = '';
     this.savedError = '';
     this.camerasError = '';

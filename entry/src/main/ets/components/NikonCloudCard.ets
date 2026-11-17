@@ -5,12 +5,13 @@
  * 图片优先用服务端 URL，没有 URL 或加载失败时用方案自带双色渐变占位。
  */
 import { FontSize, IconSize, LineHeight, Radius, pillRadius } from '../utils/UiTokens';
-import { NikonCamera, NikonCameraSlot, NikonRecipe } from '../model/NikonCloudModels';
+import { NikonCamera, NikonCameraSlot, NikonRecipe, NikonRecipeSetting } from '../model/NikonCloudModels';
 
 /** 组件默认值：ArkTS 的 @Param 不支持 undefined，用完整对象兜底。 */
 const EMPTY_RECIPE: NikonRecipe = {
   id: '', name: '', creator: '', creatorKind: 'nikon', imageUrl: '', description: '',
-  dateText: '', dataStatus: 0, pictureControlName: '', colors: [], params: [], shootingInfo: ''
+  outline: '', detail: '', memo: '', dateText: '', dataStatus: 0, pictureControlName: '',
+  colors: [], settings: [], colorSettings: [], cameraSettings: [], shootingFields: []
 };
 
 const EMPTY_CAMERA: NikonCamera = {
@@ -563,5 +564,47 @@ export struct NikonChip {
         : $r('app.color.bg_surface'))
       .borderRadius(pillRadius(34))
       .onClick(() => { this.onTap(); })
+  }
+}
+
+/** 详情里的「名称 / 值」列表：优化校准、色彩调整、拍摄设置共用。 */
+@ComponentV2
+export struct NikonRecipeSettingList {
+  @Param items: NikonRecipeSetting[] = [];
+
+  build() {
+    Column() {
+      Repeat<NikonRecipeSetting>(this.items)
+        .each((ri: RepeatItem<NikonRecipeSetting>) => {
+          Row({ space: 12 }) {
+            Text(ri.item.label)
+              .fontSize(FontSize.Caption)
+              .lineHeight(LineHeight.Caption)
+              .fontColor($r('app.color.text_tertiary'))
+              .constraintSize({ maxWidth: '48%' })
+            Text(ri.item.value)
+              .fontSize(FontSize.Caption)
+              .lineHeight(LineHeight.Caption)
+              .fontColor($r('app.color.text_primary'))
+              .layoutWeight(1)
+              .textAlign(TextAlign.End)
+              .lineBreakStrategy(LineBreakStrategy.HIGH_QUALITY)
+          }
+          .width('100%')
+          .padding({ top: 8, bottom: 8 })
+          .alignItems(VerticalAlign.Top)
+
+          if (ri.index < this.items.length - 1) {
+            Divider()
+              .color($r('app.color.divider'))
+              .strokeWidth(0.5)
+          }
+        })
+        .key((item: NikonRecipeSetting, index: number) => `${index}-${item.label}-${item.value}`)
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 2, bottom: 2 })
+    .backgroundColor($r('app.color.bg_page'))
+    .borderRadius(Radius.Inner)
   }
 }

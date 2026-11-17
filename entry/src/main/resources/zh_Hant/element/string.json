@@ -2683,6 +2683,42 @@
     {
       "name": "nikon_cloud_firmware_update_available",
       "value": "可更新至 %1$s"
+    },
+    {
+      "name": "nikon_cloud_section_outline",
+      "value": "概要"
+    },
+    {
+      "name": "nikon_cloud_section_detail",
+      "value": "詳情"
+    },
+    {
+      "name": "nikon_cloud_section_memo",
+      "value": "創作者備註"
+    },
+    {
+      "name": "nikon_cloud_section_picture_control_settings",
+      "value": "優化校準設定"
+    },
+    {
+      "name": "nikon_cloud_section_color_settings",
+      "value": "色彩調整"
+    },
+    {
+      "name": "nikon_cloud_section_camera_settings",
+      "value": "拍攝設定"
+    },
+    {
+      "name": "nikon_cloud_section_shooting",
+      "value": "拍攝資訊"
+    },
+    {
+      "name": "nikon_cloud_detail_loading",
+      "value": "正在載入方案詳情…"
+    },
+    {
+      "name": "nikon_cloud_detail_failed",
+      "value": "詳情載入失敗"
     }
   ]
 }

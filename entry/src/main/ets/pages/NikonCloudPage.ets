@@ -27,6 +27,7 @@ import {
   NikonRecipeCard,
   NikonRecipeHero,
   NikonRecipeImage,
+  NikonRecipeSettingList,
   NikonSectionHeader
 } from '../components/NikonCloudCard';
 import { NikonCloudService } from '../services/NikonCloudService';
@@ -50,6 +51,13 @@ const CAMERA_SLOT_COUNT: number = 9;
 /** 灵感库一次渲染 30 条，避免一次加载 144 张图。 */
 const LIBRARY_PAGE_SIZE: number = 30;
 
+/** 详情未打开时的占位；详情 sheet 只在 detailOpen 时显示。 */
+const EMPTY_DETAIL_RECIPE: NikonRecipe = {
+  id: '', name: '', creator: '', creatorKind: 'nikon', imageUrl: '', description: '',
+  outline: '', detail: '', memo: '', dateText: '', dataStatus: 0, pictureControlName: '',
+  colors: [], settings: [], colorSettings: [], cameraSettings: [], shootingFields: []
+};
+
 @Builder
 export function NikonCloudPageBuilder() {
   NikonCloudPage();
@@ -63,7 +71,11 @@ export struct NikonCloudPage {
   /** 0 账号密码、1 短信验证码、2 离线演示；登录态时无意义。 */
   @Local loginMode: number = 0;
   @Local detailOpen: boolean = false;
-  @Local detailRecipe: NikonRecipe | null = null;
+  @Local detailRecipe: NikonRecipe = EMPTY_DETAIL_RECIPE;
+  /** 详情接口（概要/详情/拍摄设置）的加载态与错误。 */
+  @Local detailLoading: boolean = false;
+  @Local detailError: string = '';
+  @Local detailSeq: number = 0;
   /** 'library' | 'saved' | 'camera'，决定详情底部能做什么。 */
   @Local detailSource: string = 'library';
   @Local libraryLimit: number = LIBRARY_PAGE_SIZE;
@@ -216,6 +228,30 @@ export struct NikonCloudPage {
     this.detailRecipe = recipe;
     this.detailSource = source;
     this.detailOpen = true;
+    this.detailLoading = true;
+    this.detailError = '';
+    this.detailSeq++;
+    this.loadDetail(recipe, this.detailSeq);
+  }
+
+  /** 列表数据先显示，详情接口回来后再补全；失败时保留列表内容。 */
+  private async loadDetail(recipe: NikonRecipe, seq: number): Promise<void> {
+    const detail = await this.svc.loadRecipeDetail(recipe, this.detailSource === 'library');
+    if (seq !== this.detailSeq) return;
+    this.detailLoading = false;
+    if (detail !== null) {
+      this.detailRecipe = detail;
+      this.detailError = '';
+    } else {
+      this.detailError = this.svc.detailError;
+    }
+  }
+
+  private retryDetail(): void {
+    this.detailLoading = true;
+    this.detailError = '';
+    this.detailSeq++;
+    this.loadDetail(this.detailRecipe, this.detailSeq);
   }
 
   /** 公开方案保存成本地方案；保存后「已保存」页会刷新。 */
@@ -954,40 +990,41 @@ export struct NikonCloudPage {
   }
 
   @Builder
-  DetailParamChips(params: string[]) {
-    Flex({ wrap: FlexWrap.Wrap }) {
-      Repeat<string>(params)
-        .each((ri: RepeatItem<string>) => {
-          Text(ri.item)
-            .fontSize(FontSize.Caption)
-            .lineHeight(LineHeight.Caption)
-            .fontColor($r('app.color.text_secondary'))
-            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-            .backgroundColor($r('app.color.bg_page'))
-            .borderRadius(Radius.Chip)
-            .margin({ right: 8, bottom: 8 })
-        })
-        .key((value: string, index: number) => `${index}-${value}`)
-    }
-    .width('100%')
+  DetailSectionTitle(title: ResourceStr) {
+    Text(title)
+      .fontSize(FontSize.Section)
+      .fontWeight(FontWeight.Medium)
+      .lineHeight(LineHeight.Section)
+      .fontColor($r('app.color.text_secondary'))
+      .width('100%')
   }
 
   @Builder
-  DetailContent(recipe: NikonRecipe) {
+  DetailParagraph(text: string) {
+    Text(text)
+      .fontSize(FontSize.Body)
+      .fontColor($r('app.color.text_secondary'))
+      .lineHeight(LineHeight.Reading)
+      .width('100%')
+      .lineBreakStrategy(LineBreakStrategy.HIGH_QUALITY)
+  }
+
+  @Builder
+  DetailContent() {
     Scroll() {
       Column({ space: 14 }) {
         Stack() {
           NikonRecipeImage({
-            url: recipe.imageUrl,
-            colors: recipe.colors,
-            name: recipe.name,
+            url: this.detailRecipe.imageUrl,
+            colors: this.detailRecipe.colors,
+            name: this.detailRecipe.name,
             showName: false
           })
         }
         .width('100%')
         .height(220)
 
-        Text(recipe.name)
+        Text(this.detailRecipe.name)
           .fontSize(FontSize.Title)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
@@ -995,9 +1032,9 @@ export struct NikonCloudPage {
           .lineBreakStrategy(LineBreakStrategy.HIGH_QUALITY)
           .width('100%')
 
-        if (this.hasCreator(recipe) || this.recipeDate(recipe) !== '') {
+        if (this.hasCreator(this.detailRecipe) || this.recipeDate(this.detailRecipe) !== '') {
           Row({ space: 8 }) {
-            if (recipe.creatorKind === 'nikon') {
+            if (this.detailRecipe.creatorKind === 'nikon') {
               Text($r('app.string.nikon_cloud_badge_nikon'))
                 .fontSize(FontSize.Caption)
                 .lineHeight(LineHeight.Caption)
@@ -1005,8 +1042,8 @@ export struct NikonCloudPage {
                 .padding({ left: 8, right: 8, top: 3, bottom: 3 })
                 .backgroundColor($r('app.color.primary_soft'))
                 .borderRadius(Radius.Chip)
-            } else if (this.hasCreator(recipe)) {
-              Text(recipe.creator)
+            } else if (this.hasCreator(this.detailRecipe)) {
+              Text(this.detailRecipe.creator)
                 .fontSize(FontSize.Caption)
                 .fontColor($r('app.color.primary'))
                 .maxLines(1)
@@ -1016,8 +1053,8 @@ export struct NikonCloudPage {
                 .backgroundColor($r('app.color.primary_soft'))
                 .borderRadius(Radius.Chip)
             }
-            if (this.recipeDate(recipe) !== '') {
-              Text(this.recipeDate(recipe))
+            if (this.recipeDate(this.detailRecipe) !== '') {
+              Text(this.recipeDate(this.detailRecipe))
                 .fontSize(FontSize.Caption)
                 .fontColor($r('app.color.text_tertiary'))
                 .maxLines(1)
@@ -1027,22 +1064,51 @@ export struct NikonCloudPage {
           .alignItems(VerticalAlign.Center)
         }
 
-        if (recipe.description !== '') {
-          Text(recipe.description)
-            .fontSize(FontSize.Body)
-            .fontColor($r('app.color.text_secondary'))
-            .lineHeight(LineHeight.Reading)
-            .width('100%')
+        if (this.detailLoading) {
+          Row({ space: 8 }) {
+            LoadingProgress()
+              .width(16)
+              .height(16)
+              .color($r('app.color.primary'))
+            Text($r('app.string.nikon_cloud_detail_loading'))
+              .fontSize(FontSize.Caption)
+              .fontColor($r('app.color.text_tertiary'))
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+        } else if (this.detailError !== '') {
+          Row({ space: 10 }) {
+            Text(this.detailError)
+              .fontSize(FontSize.Caption)
+              .fontColor($r('app.color.text_tertiary'))
+              .layoutWeight(1)
+            Text($r('app.string.nikon_cloud_retry'))
+              .fontSize(FontSize.Caption)
+              .fontColor($r('app.color.primary'))
+              .onClick(() => { this.retryDetail(); })
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
         }
 
-        if (recipe.pictureControlName !== '') {
+        if (this.detailRecipe.outline !== '') {
+          this.DetailSectionTitle($r('app.string.nikon_cloud_section_outline'))
+          this.DetailParagraph(this.detailRecipe.outline)
+        }
+
+        if (this.detailRecipe.detail !== '') {
+          this.DetailSectionTitle($r('app.string.nikon_cloud_section_detail'))
+          this.DetailParagraph(this.detailRecipe.detail)
+        }
+
+        if (this.detailRecipe.pictureControlName !== '') {
           Row({ space: 8 }) {
             Text($r('app.string.nikon_cloud_picture_control'))
               .fontSize(FontSize.Section)
               .lineHeight(LineHeight.Section)
               .fontColor($r('app.color.text_tertiary'))
               .flexShrink(0)
-            Text(recipe.pictureControlName)
+            Text(this.detailRecipe.pictureControlName)
               .fontSize(FontSize.Body)
               .lineHeight(LineHeight.Body)
               .fontColor($r('app.color.text_primary'))
@@ -1052,28 +1118,29 @@ export struct NikonCloudPage {
           .alignItems(VerticalAlign.Center)
         }
 
-        if (recipe.params.length > 0) {
-          Text($r('app.string.nikon_cloud_parameters'))
-            .fontSize(FontSize.Section)
-            .fontWeight(FontWeight.Medium)
-            .lineHeight(LineHeight.Section)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
-          this.DetailParamChips(recipe.params)
+        if (this.detailRecipe.settings.length > 0) {
+          this.DetailSectionTitle($r('app.string.nikon_cloud_section_picture_control_settings'))
+          NikonRecipeSettingList({ items: this.detailRecipe.settings })
         }
 
-        if (recipe.shootingInfo !== '') {
-          Text($r('app.string.nikon_cloud_shooting_info'))
-            .fontSize(FontSize.Section)
-            .fontWeight(FontWeight.Medium)
-            .lineHeight(LineHeight.Section)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
-          Text(recipe.shootingInfo)
-            .fontSize(FontSize.Section)
-            .fontColor($r('app.color.text_secondary'))
-            .lineHeight(LineHeight.Section)
-            .width('100%')
+        if (this.detailRecipe.colorSettings.length > 0) {
+          this.DetailSectionTitle($r('app.string.nikon_cloud_section_color_settings'))
+          NikonRecipeSettingList({ items: this.detailRecipe.colorSettings })
+        }
+
+        if (this.detailRecipe.cameraSettings.length > 0) {
+          this.DetailSectionTitle($r('app.string.nikon_cloud_section_camera_settings'))
+          NikonRecipeSettingList({ items: this.detailRecipe.cameraSettings })
+        }
+
+        if (this.detailRecipe.shootingFields.length > 0) {
+          this.DetailSectionTitle($r('app.string.nikon_cloud_section_shooting'))
+          NikonRecipeSettingList({ items: this.detailRecipe.shootingFields })
+        }
+
+        if (this.detailRecipe.memo !== '') {
+          this.DetailSectionTitle($r('app.string.nikon_cloud_section_memo'))
+          this.DetailParagraph(this.detailRecipe.memo)
         }
       }
       .width('100%')
@@ -1096,7 +1163,7 @@ export struct NikonCloudPage {
    * - 相机：上移 / 下移 / 导入到另一台相机
    */
   @Builder
-  DetailActions(recipe: NikonRecipe) {
+  DetailActions() {
     Row({ space: 8 }) {
       if (this.detailSource === 'camera') {
         Button($r('app.string.nikon_cloud_move_up'))
@@ -1105,8 +1172,8 @@ export struct NikonCloudPage {
           .fontColor($r('app.color.text_primary'))
           .backgroundColor($r('app.color.bg_page'))
           .borderRadius(pillRadius(40))
-          .enabled(!this.svc.actionBusy && this.slotIndexOf(recipe) > 0)
-          .onClick(() => { this.onMoveSlot(recipe, -1); })
+          .enabled(!this.svc.actionBusy && this.slotIndexOf(this.detailRecipe) > 0)
+          .onClick(() => { this.onMoveSlot(this.detailRecipe, -1); })
 
         Button($r('app.string.nikon_cloud_move_down'))
           .height(40)
@@ -1115,9 +1182,9 @@ export struct NikonCloudPage {
           .backgroundColor($r('app.color.bg_page'))
           .borderRadius(pillRadius(40))
           .enabled(!this.svc.actionBusy &&
-            this.slotIndexOf(recipe) >= 0 &&
-            this.slotIndexOf(recipe) < this.selectedCameraFilledCount() - 1)
-          .onClick(() => { this.onMoveSlot(recipe, 1); })
+            this.slotIndexOf(this.detailRecipe) >= 0 &&
+            this.slotIndexOf(this.detailRecipe) < this.selectedCameraFilledCount() - 1)
+          .onClick(() => { this.onMoveSlot(this.detailRecipe, 1); })
       } else if (this.detailSource === 'saved') {
         Button($r('app.string.nikon_cloud_delete_saved'))
           .height(40)
@@ -1127,21 +1194,21 @@ export struct NikonCloudPage {
           .borderRadius(pillRadius(40))
           .layoutWeight(1)
           .enabled(!this.svc.actionBusy)
-          .onClick(() => { this.confirmDeleteSaved(recipe); })
+          .onClick(() => { this.confirmDeleteSaved(this.detailRecipe); })
       } else {
-        Button(this.isSaved(recipe)
+        Button(this.isSaved(this.detailRecipe)
           ? $r('app.string.nikon_cloud_saved_recipe')
           : $r('app.string.nikon_cloud_save_recipe'))
           .height(40)
           .fontSize(FontSize.Caption)
-          .fontColor(this.isSaved(recipe)
+          .fontColor(this.isSaved(this.detailRecipe)
             ? $r('app.color.text_tertiary') : $r('app.color.primary'))
-          .backgroundColor(this.isSaved(recipe)
+          .backgroundColor(this.isSaved(this.detailRecipe)
             ? $r('app.color.bg_page') : $r('app.color.primary_soft'))
           .borderRadius(pillRadius(40))
           .layoutWeight(1)
-          .enabled(!this.svc.actionBusy && !this.isSaved(recipe))
-          .onClick(() => { this.onSaveRecipe(recipe); })
+          .enabled(!this.svc.actionBusy && !this.isSaved(this.detailRecipe))
+          .onClick(() => { this.onSaveRecipe(this.detailRecipe); })
       }
 
       Button($r('app.string.nikon_cloud_import_to_camera'))
@@ -1151,8 +1218,8 @@ export struct NikonCloudPage {
         .backgroundColor($r('app.color.primary'))
         .borderRadius(pillRadius(40))
         .layoutWeight(1)
-        .enabled(!this.svc.actionBusy && this.hasImportableCamera(recipe))
-        .bindMenu(this.cameraMenu(recipe))
+        .enabled(!this.svc.actionBusy && this.hasImportableCamera(this.detailRecipe))
+        .bindMenu(this.cameraMenu(this.detailRecipe))
     }
     .width('100%')
     .padding({ left: 20, right: 20, top: 12, bottom: 16 })
@@ -1164,14 +1231,12 @@ export struct NikonCloudPage {
 
   @Builder
   DetailSheet() {
-    if (this.detailRecipe !== null) {
-      Column() {
-        this.DetailContent(this.detailRecipe)
-        this.DetailActions(this.detailRecipe)
-      }
-      .width('100%')
-      .height('100%')
+    Column() {
+      this.DetailContent()
+      this.DetailActions()
     }
+    .width('100%')
+    .height('100%')
   }
 
   build() {

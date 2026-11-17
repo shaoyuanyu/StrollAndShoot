@@ -304,7 +304,7 @@ interface PhotoEntry {
   4. `POST /token`，`grant_type=authorization_code` + `code_verifier` 换 token。
   同一个 `HttpRequest` 实例 `enableAutoCookie(true)`（API 26），cookie 自动在 GET/POST 之间共享；页面销毁/登录结束后 `destroy()`。
 - token 存在 `preferences` 的 `nikon_cloud` 里（access/refresh/expires/guid/name/email/phone/country/language，明文，仅调试包可用）。到期前 60 秒自动 refresh；401 统一清会话回登录页。**这里的明文只指 token；「保存密码」不写 Preferences，走下面的 `NikonCredentialStore`。**
-- 登录成功后 `GET https://auth.accounts.cld.nikon.com.cn/auth/realms/user/protocol/openid-connect/userinfo`（`Authorization: Bearer`）取 `guid`、`countryCode`、`languageCode`，后续请求带 `country` 与 `lang_code`。**不要用 IR 的 `/info/userinfo`**：它只返回 `authority`/`nikonUserId`，没有 guid。
+- 登录成功后 `GET https://auth.accounts.cld.nikon.com.cn/auth/realms/user/protocol/openid-connect/userinfo`（`Authorization: Bearer`）取 `guid`、`countryCode`、`languageCode`，后续请求带 `country` 与 `lang_code`。**登录身份不要用 IR 的 `/info/userinfo`**：它只返回 `authority`/`nikonUserId`，没有 guid；但公开方案详情路径需要 `nikonUserId`，服务在第一次打开灵感库详情时单独取一次并缓存。
 
 ### NikonCredentialStore（`services/NikonCredentialStore.ets`）
 
@@ -328,10 +328,14 @@ interface PhotoEntry {
 | 本地方案导入相机 | `POST .../ir.../camera/{guid}/{deviceId}`，body `{recipeIds:[本地方案ID]}` | `Authorization: Bearer` | 2xx 成功；413 = 无空槽 |
 | 调整相机槽位顺序 | `PATCH .../ir.../camera/{guid}/{deviceId}`，body `{recipes:[{slotNo,recipeId},...]}` | `Authorization: Bearer` | 2xx 成功；只传非空槽 |
 | 移除相机槽位 | `DELETE .../ir.../camera/{guid}/{deviceId}/{recipeId}`；公开方案直导失败时回退 `DELETE .../release/camera/...` | `Authorization: Bearer` | 2xx 成功 |
-| 账号信息 | `GET https://api.user.ir.imagingcloud.nikon.com.cn/info/userinfo` | `Authorization: Bearer` | `guid`、`countryCode`、`languageCode` |
+| 账号信息 | `GET https://api.user.ir.imagingcloud.nikon.com.cn/info/userinfo` | `Authorization: Bearer` | `nikonUserId`、`authority`（没有 guid） |
+| 灵感库方案详情 | `GET .../ir.../publicrecipe/{nikonUserId}/{recipeId}?sortType=0&isPagenation=false` | `Authorization: Bearer` | `thumbnail`、`recipeOutline`、`recipeDetail`、`recipeMemo`、`pictureControl`、`exif`、`shootingDate`、`camera`、`lens` |
+| 已保存/相机方案详情 | `POST .../cwp.../bff/recipe/detail`，body `{country,recipeId,filter:{},isPagenation:"false"}` | `access_token` 头 | `recipe.outline/detail/memo`、`picture_controll_setting`、`picture_controll_color_setting`、`camera_setting`、`shooting_information` |
 
 - CWP 的鉴权头名是 **`access_token`**（不是 `Authorization`）；IR 用标准 Bearer。两套不要混。
 - **色彩方案的四类写操作**（2026-11-17 从网页 JS 逆出并落地）：保存公开方案是 `POST /localrecipe/{guid}`（创建本地副本，不是收藏一条公开 ID）；删除已保存是 `PUT /localrecipe/{guid}`；导入相机是 `POST /release/camera`（公开）或 `POST /camera`（本地）；排序是 `PATCH /camera`。这些**全部只改尼康服务器状态**，相机联网后自己拉取，App 不直推相机。
+- **方案详情只有一张封面图（2026-11-17 真实账号确认）**：灵感库 `/publicrecipe` 只返回一个 `thumbnail` URL，`recipeDetail` 是纯文字，没有多图/图集字段；官网详情页本身也只渲染一张封面 + 概要/详情 + 参数。不要再按“每个方案多张图”的预期改 UI；多图只出现在尼康官网的营销文章（多位创作者各一张）。
+- **两个详情接口不能混用**：灵感库公开方案必须走 IR `GET /publicrecipe/{nikonUserId}/{recipeId}`；用 CWP `POST /bff/recipe/detail` 会返回 `{"error_code":"E01_FR01"}`。已保存副本和相机槽位里的本地方案才走 `/bff/recipe/detail`。公开方案详情是扁平结构（`thumbnail/recipeOutline/pictureControl/exif`），本地方案是 `{recipe:{...}}`，映射分别走 `mapReleaseDetail()` 与 `mapRecipeDetail()`。
 - **已保存副本不会返回 `resource_id` / `created_by`**（真实账号 2026-11-17 确认，返回只有 `id/name/creator/img/picture_controll_name/registration_date/data_status`）；公开方案保存后无法靠 ID 关联，`findSavedCopy()` 用同名兜底，否则刷新后「保存」按钮会重新变成可点，造成重复副本。
 - `/bff/home` 的 `camera[].firmware.version_latest` 与 `version` 不同时，相机行显示「可更新至 x.y」；App 只展示提示，固件由相机联网后自行下载安装。
 - 相机页响应里的 `recipe` 是槽位方案的池子，`camera[].recipeIds` 按顺序指向它；服务在内存里拼成 9 个 `NikonCameraSlot`，缺项回退到灵感库同 id 方案。
@@ -343,7 +347,7 @@ interface PhotoEntry {
 **离线演示与测试**
 
 - `debug/NikonCloudMock.ets` 提供 15 条方案（12 条 Nikon + 3 条「我」）、3 个方案册、2 台相机（Z6III/Zf）与 9 槽位。`mockMode` 默认开、持久化；登录页标题栏第三段「离线演示」控制，关掉才走真实网络。
-- 已用真实账号（手机号 + 密码，2026-11-12 人工登录）验证：灵感库 144 条真实方案与缩略图、已保存 11 条、可用相机 1 台 Z50II、相机 9 个真实槽位与缩略图、详情 sheet、移除确认。密码登录曾用无效账号验证 401 错误提示。
+- 已用真实账号（手机号 + 密码，2026-11-12 人工登录）验证：灵感库 144 条真实方案与缩略图、已保存 11 条、可用相机 1 台 Z50II、相机 9 个真实槽位与缩略图、详情 sheet、移除确认。2026-11-17 又验证了真实方案详情：`Mate Film by Choi matae` 的 `recipeDetail` 长文、`pictureControl`（灵活颜色/锐化/中等锐化/清晰度/对比度/饱和度为自定义曲线/-7）、`exif`（Z f、50mm、1/1600、f/1.4、ISO 100、AF-C、`02_c5`）都能在详情面板显示。密码登录曾用无效账号验证 401 错误提示。
 - 相机列表的选中态/槽位使用 `/bff/recipe/camera` 的 deviceId；`/bff/home` 只用于补固件与连接状态，按序列号或名称匹配，两边 deviceId 不要混用。
 - **手机短信验证码登录尚未端到端验证**：需要真实手机号接收验证码；短信表单依赖 Keycloak 主题 HTML，主题改版会失效。
 - 模拟器在数据加载期间，标题栏 `LoadingProgress` / 材质可能画出蓝色斜线或三角形；加载完成后消失，属于模拟器 GPU 现象，关掉磨砂玻璃也仍可能出现，真机需复核。本功能没有推送过真机。
