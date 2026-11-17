@@ -258,6 +258,13 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
   scale 的量纲，`fitTextSize` 的可用宽度也按同一量纲传。
 - 另：`'600 26px sans-serif'` 这种「字重在前」的写法别用，按官方文档写 `'26px bold sans-serif'`
   或 `'normal normal 26px sans-serif'`。
+- **`ctx.roundRect()` 在 API 26 模拟器上不往当前路径里加东西**（2026-11-17 实测）：
+  `beginPath()` → `roundRect()` → `clip()` 完全不起作用，`fill()` 也画不出圆角底。
+  现象是「圆角滑杆怎么拖都没变化」，顺带连拍立得 / 模糊的投影一起消失。
+  现在用 `BorderRenderer.addRoundRectPath()`（moveTo / lineTo / arcTo）手写圆角路径，
+  预览与导出共用；改绘制代码时不要退回 `roundRect`。
+- 白底 + 白边的照片如果本身带白框（模拟相机的合成 JPEG 就是白框），圆角裁掉的是白框，
+  与白画布同色，肉眼看不出效果 —— 这是素材问题，不是圆角失效；换深色底或真实照片即可确认。
 
 **品牌与 Logo（2026-11-17）**：
 
