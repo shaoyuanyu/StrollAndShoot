@@ -24,19 +24,16 @@ const MAX_CACHE = 8;
 
 const CACHE: Map<string, image.PixelMap> = new Map();
 
-/** 一个可选中的 Logo 素材。 */
+/** 一个可选中的 Logo 素材。选择器直接渲染素材本身，不再配文字标签。 */
 export class BrandLogoVariant {
   /** 稳定标识：参与缓存键。 */
   key: string;
-  /** 选择器上的短标签，如「字标」「图标」。 */
-  label: ResourceStr;
   resource: Resource;
   /** true：单色遮罩，按说明文字颜色着色；false：原色素材。 */
   tinted: boolean;
 
-  constructor(key: string, label: ResourceStr, resource: Resource, tinted: boolean) {
+  constructor(key: string, resource: Resource, tinted: boolean) {
     this.key = key;
-    this.label = label;
     this.resource = resource;
     this.tinted = tinted;
   }
@@ -85,15 +82,12 @@ export class BrandLogoStore {
     if (wordmark === null) {
       return [];
     }
-    const base = new BrandLogoVariant('wordmark', $r('app.string.border_logo_wordmark'),
-      wordmark, true);
+    const base = new BrandLogoVariant('wordmark', wordmark, true);
     if (brand === CameraBrand.Nikon) {
-      return [base, new BrandLogoVariant('badge', $r('app.string.border_logo_badge_yellow'),
-        $r('app.media.brand_nikon_badge'), false)];
+      return [base, new BrandLogoVariant('badge', $r('app.media.brand_nikon_badge'), false)];
     }
     if (brand === CameraBrand.Leica) {
-      return [base, new BrandLogoVariant('red', $r('app.string.border_logo_badge_red'),
-        $r('app.media.brand_leica_red'), false)];
+      return [base, new BrandLogoVariant('red', $r('app.media.brand_leica_red'), false)];
     }
     return [base];
   }

@@ -2717,18 +2717,6 @@
       "value": "Brand logo"
     },
     {
-      "name": "border_logo_wordmark",
-      "value": "Wordmark"
-    },
-    {
-      "name": "border_logo_badge_yellow",
-      "value": "Yellow"
-    },
-    {
-      "name": "border_logo_badge_red",
-      "value": "Red"
-    },
-    {
       "name": "border_align_left",
       "value": "Left"
     },

@@ -33,7 +33,7 @@ import {
   borderUsesBlur
 } from '../model/BorderSpec';
 import { CameraBrand, detectCameraBrand, formatCameraTitle } from '../utils/CameraBrand';
-import { BrandLogoStore, BrandLogoVariant } from '../services/BrandLogoStore';
+import { BrandLogoStore } from '../services/BrandLogoStore';
 import { PageHeader } from '../components/PageHeader';
 import { ControlHeight, FontSize, Radius } from '../utils/UiTokens';
 
@@ -109,6 +109,7 @@ export struct BorderEditorPage {
   private logoBrand: CameraBrand = CameraBrand.Unknown;
   private logoVariantKey: string = '';
   private logoColor: string = '';
+  private thumbsSeq: number = 0;
   private handle: number = -1;
   private filename: string = '';
   private captureDate: string = '';
@@ -126,6 +127,8 @@ export struct BorderEditorPage {
   @Local adjustOpen: boolean = false;
   /** 拖动抓手下拉时面板的位移（vp），松手回弹或收起。 */
   @Local adjustDragY: number = 0;
+  /** 变体选择器直接渲染素材：每个变体一张当前配色的 PixelMap。 */
+  @Local logoThumbs: image.PixelMap[] = [];
   @Local photoW: number = 0;
   @Local photoH: number = 0;
   @Local areaW: number = 0;
@@ -262,6 +265,9 @@ export struct BorderEditorPage {
       this.logoBrand = CameraBrand.Unknown;
       this.logoVariantKey = '';
       this.logoColor = '';
+      if (this.logoThumbs.length > 0) {
+        this.logoThumbs = [];
+      }
       if (had) {
         this.rebuildLayout();
         this.scheduleDraw(16);
@@ -306,6 +312,53 @@ export struct BorderEditorPage {
     this.logoAspect = aspect;
     this.rebuildLayout();
     this.scheduleDraw(0);
+    await this.refreshLogoThumbs();
+  }
+
+  /**
+   * 变体选择器用素材本身当选项（不写「字标 / 黄标」这类文字）：
+   * 按当前说明文字颜色给每个变体取一张图，铺在对应底色的小块里。
+   */
+  private async refreshLogoThumbs(): Promise<void> {
+    const variants = BrandLogoStore.variantsOf(this.meta.brand);
+    const wanted = this.options.showBrandLogo && this.meta.logoAvailable && variants.length > 1;
+    if (!wanted) {
+      if (this.logoThumbs.length > 0) {
+        this.logoThumbs = [];
+      }
+      return;
+    }
+    const seq = ++this.thumbsSeq;
+    const color = borderTextColor(this.options);
+    let ctx: common.UIAbilityContext | null = null;
+    try {
+      ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    } catch (_e) {
+      ctx = null;
+    }
+    if (!ctx) {
+      return;
+    }
+    const out: image.PixelMap[] = [];
+    for (let i = 0; i < variants.length; i++) {
+      const pm = await BrandLogoStore.get(ctx, this.meta.brand, i, color);
+      if (this.destroyed || seq !== this.thumbsSeq) {
+        return;
+      }
+      if (pm === null) {
+        return;
+      }
+      out.push(pm);
+    }
+    if (this.destroyed || seq !== this.thumbsSeq) {
+      return;
+    }
+    this.logoThumbs = out;
+  }
+
+  /** 变体缩略图的底色：跟随说明文字颜色（模糊底是白字，用深灰块代表）。 */
+  private logoThumbBackground(): ResourceColor {
+    return borderUsesBlur(this.options) ? '#3A3A3C' : this.options.backgroundColor;
   }
 
   private ensureLogo(): void {
@@ -846,24 +899,29 @@ export struct BorderEditorPage {
           // 品牌 Logo：认不出品牌或没有素材时整行不出现，避免开了也是一片空白
           if (this.meta.logoAvailable) {
             this.ToggleRow($r('app.string.border_info_logo'), BorderToggle.Logo)
-            // 同一品牌有多个 Logo（尼康字标 / 黄标、徕卡单色 / 红标）时才出选择器
-            if (this.options.showBrandLogo &&
-              BrandLogoStore.variantsOf(this.meta.brand).length > 1) {
-              Row({ space: 8 }) {
-                Repeat(BrandLogoStore.variantsOf(this.meta.brand))
-                  .each((item: RepeatItem<BrandLogoVariant>) => {
-                    Text(item.item.label)
-                      .fontSize(FontSize.Caption)
-                      .fontColor(this.logoVariantIndex() === item.index
-                        ? $r('app.color.primary')
-                        : $r('app.color.text_secondary'))
-                      .padding({ left: 12, right: 12, top: 7, bottom: 7 })
-                      .borderRadius(Radius.Chip)
-                      .backgroundColor(this.logoVariantIndex() === item.index
-                        ? $r('app.color.primary_soft')
-                        : $r('app.color.bg_page'))
-                      .onClick(() => { this.setLogoVariant(item.index); })
-                  })
+            // 同一品牌有多个 Logo（尼康字标 / 黄标、徕卡单色 / 红标）时，
+            // 直接把素材本身铺成选项：用户看的是图，不是「字标 / 黄标」这种字。
+            if (this.options.showBrandLogo && this.logoThumbs.length > 1) {
+              Row({ space: 10 }) {
+                Repeat(this.logoThumbs).each((item: RepeatItem<image.PixelMap>) => {
+                  Stack() {
+                    Image(item.item)
+                      .width('100%')
+                      .height('100%')
+                      .objectFit(ImageFit.Contain)
+                  }
+                  .width(64)
+                  .height(48)
+                  .padding(6)
+                  .borderRadius(10)
+                  .backgroundColor(this.logoThumbBackground())
+                  .borderWidth(this.logoVariantIndex() === item.index ? 2 : 1)
+                  .borderColor(this.logoVariantIndex() === item.index
+                    ? $r('app.color.primary')
+                    : $r('app.color.divider'))
+                  .clip(true)
+                  .onClick(() => { this.setLogoVariant(item.index); })
+                })
               }
               .width('100%')
               .padding({ top: 2, bottom: 6 })

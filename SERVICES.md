@@ -263,7 +263,9 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 - 品牌素材：12 个单色遮罩 `resources/base/media/brand_<brand>.png`（Nikon / Canon / Sony /
   Fujifilm / Panasonic / Olympus / Pentax / Ricoh / Hasselblad / Leica / DJI / Apple），
   由参考项目 semi-utils 的彩色 Logo 转成「白色 RGB + Alpha」；`OM System` 暂时没有素材。
-- 变体：`BrandLogoStore.variantsOf(brand)` 返回该品牌可选的 Logo，第一个是默认项。
+- 变体：`BrandLogoStore.variantsOf(brand)` 返回该品牌可选的 Logo，第一个是默认项；
+  面板里的选择器**直接渲染每个变体的着色结果**（按当前说明文字颜色取图、铺在对应底色
+  的小方块里），不再配文字标签。
   尼康多一个「黄标」`brand_nikon_badge.png`、徕卡多一个「红标」`brand_leica_red.png`，这两个是
   **原色素材**（`tinted = false`，直接解码贴图，不按文字颜色着色）；其余都是可着色的单色遮罩。
 - **不在资源里预存两套颜色**：`BrandLogoStore.get()` 解码成 RGBA_8888 → `readPixelsToBuffer` →
