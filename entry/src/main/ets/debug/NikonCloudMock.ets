@@ -57,7 +57,8 @@ function recipe(id: string, name: string, creator: string, creatorKind: string,
       { label: '焦距', value: '50mm' },
       { label: '时间', value: '2026-10-18 17:20' },
       { label: '地点', value: '上海' }
-    ]
+    ],
+    shortUrl: `https://imagingcloud.nikon.com.cn/recipe/release/detail?id=${id}&recipe_lang=zh-cn`
   };
 }
 

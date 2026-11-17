@@ -11,7 +11,8 @@ import { NikonCamera, NikonCameraSlot, NikonRecipe, NikonRecipeSetting } from '.
 const EMPTY_RECIPE: NikonRecipe = {
   id: '', name: '', creator: '', creatorKind: 'nikon', imageUrl: '', description: '',
   outline: '', detail: '', memo: '', dateText: '', dataStatus: 0, pictureControlName: '',
-  colors: [], settings: [], colorSettings: [], cameraSettings: [], shootingFields: []
+  colors: [], settings: [], colorSettings: [], cameraSettings: [], shootingFields: [],
+  shortUrl: ''
 };
 
 const EMPTY_CAMERA: NikonCamera = {
@@ -317,6 +318,33 @@ export struct NikonCameraRow {
             .fontSize(FontSize.Caption)
             .lineHeight(LineHeight.Caption)
             .fontColor($r('app.color.primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+        }
+
+        // 方案写进服务器后要等相机联网自己拉；把同步状态摊出来，
+        // 用户才知道「导入了但相机上还没有」是正常的中间态。
+        if (this.camera.syncStatus === 1) {
+          Row({ space: 4 }) {
+            SymbolGlyph($r('sys.symbol.clock'))
+              .fontSize(IconSize.Small)
+              .fontColor([$r('app.color.status_disconnected')])
+            Text($r('app.string.nikon_cloud_sync_pending'))
+              .fontSize(FontSize.Caption)
+              .lineHeight(LineHeight.Caption)
+              .fontColor($r('app.color.status_disconnected'))
+              .maxLines(1)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+        } else if (this.camera.syncStatus === 2) {
+          Text(this.camera.syncDate === ''
+            ? $r('app.string.nikon_cloud_sync_done')
+            : $r('app.string.nikon_cloud_sync_done_at', this.camera.syncDate))
+            .fontSize(FontSize.Caption)
+            .lineHeight(LineHeight.Caption)
+            .fontColor($r('app.color.text_tertiary'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')

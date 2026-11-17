@@ -2486,7 +2486,7 @@
     },
     {
       "name": "nikon_cloud_empty_cameras_hint",
-      "value": "Register a camera on Nikon Imaging Cloud first."
+      "value": "Enter the access code on your camera to pair it."
     },
     {
       "name": "nikon_cloud_camera_slots",
@@ -2654,7 +2654,7 @@
     },
     {
       "name": "nikon_cloud_import_pending",
-      "value": "Marked. It will sync when the camera connects to Wi-Fi."
+      "value": "Added to a slot. Waiting for camera sync."
     },
     {
       "name": "nikon_cloud_import_no_camera",
@@ -2719,6 +2719,294 @@
     {
       "name": "nikon_cloud_detail_failed",
       "value": "Failed to load details"
+    },
+    {
+      "name": "nikon_cloud_search_hint",
+      "value": "Search recipes or creators"
+    },
+    {
+      "name": "nikon_cloud_filter",
+      "value": "Filter"
+    },
+    {
+      "name": "nikon_cloud_filter_title",
+      "value": "Filter and sort"
+    },
+    {
+      "name": "nikon_cloud_sort_title",
+      "value": "Sort"
+    },
+    {
+      "name": "nikon_cloud_sort_default",
+      "value": "Default"
+    },
+    {
+      "name": "nikon_cloud_sort_name",
+      "value": "Name"
+    },
+    {
+      "name": "nikon_cloud_sort_date",
+      "value": "Release date"
+    },
+    {
+      "name": "nikon_cloud_creator_title",
+      "value": "Creator"
+    },
+    {
+      "name": "nikon_cloud_creator_nikon",
+      "value": "Nikon"
+    },
+    {
+      "name": "nikon_cloud_creator_other",
+      "value": "Other creators"
+    },
+    {
+      "name": "nikon_cloud_creator_mine",
+      "value": "My recipes"
+    },
+    {
+      "name": "nikon_cloud_picture_control_title",
+      "value": "Picture Control"
+    },
+    {
+      "name": "nikon_cloud_filter_all",
+      "value": "All"
+    },
+    {
+      "name": "nikon_cloud_filter_reset",
+      "value": "Reset"
+    },
+    {
+      "name": "nikon_cloud_filter_done",
+      "value": "Done"
+    },
+    {
+      "name": "nikon_cloud_filter_empty",
+      "value": "No matching recipes"
+    },
+    {
+      "name": "nikon_cloud_filter_empty_hint",
+      "value": "Try another keyword, or clear the filters."
+    },
+    {
+      "name": "nikon_cloud_filter_result",
+      "value": "%1$d results"
+    },
+    {
+      "name": "nikon_cloud_filter_clear",
+      "value": "Clear filters"
+    },
+    {
+      "name": "nikon_cloud_new_book",
+      "value": "New book"
+    },
+    {
+      "name": "nikon_cloud_book_name_hint",
+      "value": "Book name"
+    },
+    {
+      "name": "nikon_cloud_book_create_title",
+      "value": "New recipe book"
+    },
+    {
+      "name": "nikon_cloud_book_rename_title",
+      "value": "Rename recipe book"
+    },
+    {
+      "name": "nikon_cloud_book_created",
+      "value": "Book created"
+    },
+    {
+      "name": "nikon_cloud_book_renamed",
+      "value": "Book renamed"
+    },
+    {
+      "name": "nikon_cloud_book_deleted",
+      "value": "Book deleted"
+    },
+    {
+      "name": "nikon_cloud_book_delete_title",
+      "value": "Delete recipe book"
+    },
+    {
+      "name": "nikon_cloud_book_delete_message",
+      "value": "Delete \"%1$s\"? The recipes stay in All recipes."
+    },
+    {
+      "name": "nikon_cloud_rename_book",
+      "value": "Rename"
+    },
+    {
+      "name": "nikon_cloud_delete_book",
+      "value": "Delete book"
+    },
+    {
+      "name": "nikon_cloud_move_to_book",
+      "value": "Move to book"
+    },
+    {
+      "name": "nikon_cloud_move_to_book_done",
+      "value": "Moved to book"
+    },
+    {
+      "name": "nikon_cloud_book_menu_item",
+      "value": "Move to \"%1$s\""
+    },
+    {
+      "name": "nikon_cloud_no_book_hint",
+      "value": "No books yet. Create one on the Saved tab."
+    },
+    {
+      "name": "nikon_cloud_save",
+      "value": "Save"
+    },
+    {
+      "name": "nikon_cloud_rename_recipe",
+      "value": "Rename"
+    },
+    {
+      "name": "nikon_cloud_recipe_name_hint",
+      "value": "Recipe name"
+    },
+    {
+      "name": "nikon_cloud_renamed",
+      "value": "Renamed"
+    },
+    {
+      "name": "nikon_cloud_share",
+      "value": "Copy link"
+    },
+    {
+      "name": "nikon_cloud_share_copied",
+      "value": "Link copied"
+    },
+    {
+      "name": "nikon_cloud_share_failed",
+      "value": "Copy failed. Try again."
+    },
+    {
+      "name": "nikon_cloud_add_camera",
+      "value": "Add camera"
+    },
+    {
+      "name": "nikon_cloud_add_camera_desc",
+      "value": "Pairing happens on the camera: enter the access code in the camera menu and it will show up here."
+    },
+    {
+      "name": "nikon_cloud_access_code_title",
+      "value": "Add a camera"
+    },
+    {
+      "name": "nikon_cloud_access_code_label",
+      "value": "Access code"
+    },
+    {
+      "name": "nikon_cloud_access_code_loading",
+      "value": "Getting access code…"
+    },
+    {
+      "name": "nikon_cloud_access_code_steps",
+      "value": "On the camera, open Connect to smart device → Nikon Imaging Cloud, enter the code, authorize, then refresh this list."
+    },
+    {
+      "name": "nikon_cloud_copy_code",
+      "value": "Copy code"
+    },
+    {
+      "name": "nikon_cloud_code_copied",
+      "value": "Access code copied"
+    },
+    {
+      "name": "nikon_cloud_get_access_code",
+      "value": "Get access code"
+    },
+    {
+      "name": "nikon_cloud_access_code_hint",
+      "value": "The code is one-time. Get a new one if it expires."
+    },
+    {
+      "name": "nikon_cloud_sync_pending",
+      "value": "Waiting for camera sync"
+    },
+    {
+      "name": "nikon_cloud_sync_done",
+      "value": "Synced"
+    },
+    {
+      "name": "nikon_cloud_sync_done_at",
+      "value": "Synced · %1$s"
+    },
+    {
+      "name": "nikon_cloud_replace_slot",
+      "value": "Replace slot · %1$s"
+    },
+    {
+      "name": "nikon_cloud_replace_title",
+      "value": "Replace a camera slot"
+    },
+    {
+      "name": "nikon_cloud_replace_message",
+      "value": "All 9 slots are full. Pick a slot to replace; the original recipe will be removed from the camera."
+    },
+    {
+      "name": "nikon_cloud_replace_confirm_title",
+      "value": "Replace slot"
+    },
+    {
+      "name": "nikon_cloud_replace_confirm_message",
+      "value": "Replace \"%2$s\" in slot %1$d with \"%3$s\"?"
+    },
+    {
+      "name": "nikon_cloud_slot_replaced",
+      "value": "Slot replaced. Waiting for camera sync."
+    },
+    {
+      "name": "nikon_cloud_slot_label",
+      "value": "Slot %1$d"
+    },
+    {
+      "name": "nikon_cloud_firmware_title",
+      "value": "Firmware update"
+    },
+    {
+      "name": "nikon_cloud_firmware_explain",
+      "value": "Firmware can only be installed on the camera; the app cannot push or install it."
+    },
+    {
+      "name": "nikon_cloud_firmware_step1",
+      "value": "1. Download the firmware on a computer and copy it to the card root as instructed."
+    },
+    {
+      "name": "nikon_cloud_firmware_step2",
+      "value": "2. Insert the card, make sure the battery is charged, and do not turn the camera off."
+    },
+    {
+      "name": "nikon_cloud_firmware_step3",
+      "value": "3. Camera menu → Setup → Firmware version → Update, then restart when prompted."
+    },
+    {
+      "name": "nikon_cloud_firmware_check",
+      "value": "How to update"
+    },
+    {
+      "name": "nikon_cloud_firmware_current",
+      "value": "Current %1$s"
+    },
+    {
+      "name": "nikon_cloud_firmware_latest",
+      "value": "Latest %1$s"
+    },
+    {
+      "name": "nikon_cloud_replace_action",
+      "value": "Replace"
+    },
+    {
+      "name": "nikon_cloud_empty_book",
+      "value": "This book is empty"
+    },
+    {
+      "name": "nikon_cloud_empty_book_hint",
+      "value": "Use Move to book from a recipe, or save a new one from the library."
     }
   ]
 }

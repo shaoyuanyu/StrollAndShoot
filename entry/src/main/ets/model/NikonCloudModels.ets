@@ -60,6 +60,8 @@ export interface NikonRecipe {
   cameraSettings: NikonRecipeSetting[];
   /** 拍摄信息（机身、镜头、焦距、时间、地点）。 */
   shootingFields: NikonRecipeSetting[];
+  /** 服务端给的分享短链；本地详情才有，公开方案为空时由客户端拼官网地址。 */
+  shortUrl: string;
 }
 
 /** 「已保存」里的方案册。 */
@@ -291,6 +293,14 @@ export interface NikonHomeRaw {
   camera?: NikonCameraRaw[];
   accessCode?: string;
   userRegistrationDate?: string;
+}
+
+/** GET /access_code 的响应：给相机输入的一次性访问码。 */
+export interface NikonAccessCodeRaw {
+  error_code?: string;
+  access_code?: string;
+  /** /bff/home 用的是驼峰。 */
+  accessCode?: string;
 }
 
 /** POST /bff/recipe/detail 的响应。 */
