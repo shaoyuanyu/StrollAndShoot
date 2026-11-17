@@ -4,7 +4,8 @@ import {
   BorderPhotoMeta,
   BorderPreset,
   BorderRatio,
-  borderOptionsFor
+  borderOptionsFor,
+  borderUsesSplitCaption
 } from '../main/ets/model/BorderSpec';
 import {
   BorderLayout,
@@ -26,12 +27,12 @@ function meta(): BorderPhotoMeta {
 
 /** 横向 3:2 照片（3000×2000），短边 2000。 */
 function landscape(): BorderLayout {
-  return computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.White), meta());
+  return computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Album), meta());
 }
 
 export default function borderLayoutTest() {
   describe('BorderLayout', () => {
-    it('白边画册：照片满幅，底部信息带', 0, () => {
+    it('画册：照片满幅，底部信息带', 0, () => {
       const l = landscape();
       // 边距默认 0：画布与照片同宽，只在底部多加信息带
       expect(l.canvasW).assertEqual(3000);
@@ -44,7 +45,7 @@ export default function borderLayoutTest() {
       expect(l.captionTop >= 2000).assertTrue();
     });
 
-    it('白边画册：机型在左栏，参数与日期在右栏', 0, () => {
+    it('画册：机型在左栏，参数与日期在右栏', 0, () => {
       const l = landscape();
       expect(l.split).assertTrue();
       expect(l.leftRows.length).assertEqual(1);
@@ -58,7 +59,7 @@ export default function borderLayoutTest() {
 
     it('品牌名与机型分开开关', 0, () => {
       const m = meta();
-      const opt = borderOptionsFor(BorderPreset.White);
+      const opt = borderOptionsFor(BorderPreset.Album);
       let l = computeBorderLayout(3000, 2000, opt, m);
       expect(l.leftRows.length).assertEqual(1);
       expect(l.leftRows[0].text).assertEqual('Z 72');
@@ -77,7 +78,7 @@ export default function borderLayoutTest() {
     });
 
     it('关掉某几行说明文字时对应行消失', 0, () => {
-      const opt = borderOptionsFor(BorderPreset.White);
+      const opt = borderOptionsFor(BorderPreset.Album);
       opt.showParams = false;
       const l = computeBorderLayout(3000, 2000, opt, meta());
       expect(l.rightRows.length).assertEqual(1);
@@ -85,7 +86,7 @@ export default function borderLayoutTest() {
     });
 
     it('说明文字全关时不再留信息带', 0, () => {
-      const opt = borderOptionsFor(BorderPreset.White);
+      const opt = borderOptionsFor(BorderPreset.Album);
       opt.showModel = false;
       opt.showParams = false;
       opt.showDate = false;
@@ -95,13 +96,30 @@ export default function borderLayoutTest() {
       expect(l.canvasH).assertEqual(2000);
     });
 
-    it('黑边画册用浅色字，白边用深色字', 0, () => {
-      const white = borderOptionsFor(BorderPreset.White);
-      const black = borderOptionsFor(BorderPreset.Black);
-      expect(borderTextColor(white)).assertEqual('#1B1C1E');
-      expect(borderTextColor(black)).assertEqual('#F4F5F7');
+    it('浅底用深色字，深底用浅色字（底色由底色行决定，不跟样式走）', 0, () => {
+      const light = borderOptionsFor(BorderPreset.Album);
+      expect(light.backgroundColor).assertEqual('#FFFFFF');
+      expect(borderTextColor(light)).assertEqual('#1B1C1E');
+
+      const dark = borderOptionsFor(BorderPreset.Album);
+      dark.backgroundColor = '#111111';
+      expect(borderTextColor(dark)).assertEqual('#F4F5F7');
+
       // 模糊样式不看底色，恒为白字
       expect(borderTextColor(borderOptionsFor(BorderPreset.Blur))).assertEqual('#FFFFFF');
+    });
+
+    it('预设不区分底色：画册 / 拍立得 / 模糊都从同一个默认底色出发', 0, () => {
+      expect(borderOptionsFor(BorderPreset.Album).backgroundColor).assertEqual('#FFFFFF');
+      expect(borderOptionsFor(BorderPreset.Polaroid).backgroundColor).assertEqual('#FFFFFF');
+      expect(borderOptionsFor(BorderPreset.Blur).backgroundColor).assertEqual('#FFFFFF');
+    });
+
+    it('只有画册样式是左右双栏，拍立得 / 模糊单栏', 0, () => {
+      expect(borderUsesSplitCaption(borderOptionsFor(BorderPreset.Album))).assertTrue();
+      expect(borderUsesSplitCaption(borderOptionsFor(BorderPreset.Polaroid))).assertFalse();
+      expect(borderUsesSplitCaption(borderOptionsFor(BorderPreset.Blur))).assertFalse();
+      expect(borderUsesSplitCaption(borderOptionsFor(BorderPreset.Original))).assertFalse();
     });
 
     it('背景模糊：照片四周留边、带圆角与投影', 0, () => {
@@ -129,23 +147,23 @@ export default function borderLayoutTest() {
     });
 
     it('固定比例：1:1 补高，16:9 补宽', 0, () => {
-      const square = borderOptionsFor(BorderPreset.White);
+      const square = borderOptionsFor(BorderPreset.Album);
       square.ratio = BorderRatio.Square;
       const l1 = computeBorderLayout(3000, 2000, square, meta());
       expect(Math.abs(l1.canvasW - l1.canvasH) <= 1).assertTrue();
       // 照片在更宽的画布里水平居中
       expect(Math.abs(l1.photoX - (l1.canvasW - 3000) / 2) <= 1).assertTrue();
 
-      const wide = borderOptionsFor(BorderPreset.White);
+      const wide = borderOptionsFor(BorderPreset.Album);
       wide.ratio = BorderRatio.Wide169;
       const l2 = computeBorderLayout(3000, 2000, wide, meta());
       expect(Math.abs(l2.canvasW / l2.canvasH - 16 / 9) < 0.01).assertTrue();
     });
 
     it('字号随倍数缩放', 0, () => {
-      const base = borderOptionsFor(BorderPreset.White);
+      const base = borderOptionsFor(BorderPreset.Album);
       const a = computeBorderLayout(3000, 2000, base, meta());
-      const bigger = borderOptionsFor(BorderPreset.White);
+      const bigger = borderOptionsFor(BorderPreset.Album);
       bigger.textScale = 2;
       const b = computeBorderLayout(3000, 2000, bigger, meta());
       expect(Math.abs(b.titleSize - a.titleSize * 2) < 0.001).assertTrue();
@@ -163,7 +181,7 @@ export default function borderLayoutTest() {
     it('双栏样式：Logo 在机型左侧，机型整体右移', 0, () => {
       const withLogo = meta();
       withLogo.logoAvailable = true;
-      const l = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.White),
+      const l = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Album),
         withLogo, 3.62);
       expect(l.logo).assertTrue();
       expect(l.logoW > 0).assertTrue();
@@ -193,14 +211,14 @@ export default function borderLayoutTest() {
     it('没有 Logo 素材或关掉开关时不占位', 0, () => {
       const noAsset = meta();
       noAsset.logoAvailable = false;
-      const a = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.White),
+      const a = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Album),
         noAsset, 3.62);
       expect(a.logo).assertFalse();
       expect(a.canvasH).assertEqual(landscape().canvasH);
 
       const off = meta();
       off.logoAvailable = true;
-      const opt = borderOptionsFor(BorderPreset.White);
+      const opt = borderOptionsFor(BorderPreset.Album);
       opt.showBrandLogo = false;
       const b = computeBorderLayout(3000, 2000, opt, off, 3.62);
       expect(b.logo).assertFalse();

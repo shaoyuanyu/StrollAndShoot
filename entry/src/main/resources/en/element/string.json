@@ -2641,12 +2641,8 @@
       "value": "Original"
     },
     {
-      "name": "border_preset_white",
-      "value": "White"
-    },
-    {
-      "name": "border_preset_black",
-      "value": "Black"
+      "name": "border_preset_album",
+      "value": "Album"
     },
     {
       "name": "border_preset_polaroid",

@@ -6,22 +6,32 @@
  * 所有尺寸都用「照片短边」的比例
  * 表达，才能在同一套绘制代码里同时服务屏幕预览（vp）与全尺寸导出（px）。
  *
- * 预设只负责给出默认值；用户改过的任何一项都会覆盖预设，所以选项是「扁平对象」
- * 而不是「预设 + 覆盖表」，页面直接整体替换对象即可触发重绘。
+ * 预设只负责给出**版式**默认值（边距 / 圆角 / 阴影 / 对齐 / 分栏）；用户改过的任何一项
+ * 都会覆盖预设，所以选项是「扁平对象」而不是「预设 + 覆盖表」，页面直接整体替换对象
+ * 即可触发重绘。
+ *
+ * **底色不属于预设**：预设不再自带颜色（2026-11-17 取消了「白边 / 黑边」两个样式），
+ * 画布颜色只由编辑页的「底色」一行决定。否则「黑边」样式 + 白色底色会自相矛盾：
+ * 样式名说的颜色和色块选的颜色不是一个来源。换样式时页面会把当前底色带过去，
+ * 只有「恢复该样式默认值」才回到白色。
  *
  * 默认值参考了常见相机水印工具的构图：画册样式照片满幅、底边留信息带；
  * 背景模糊样式照片占宽约 3/4、圆角 + 投影。
  */
 import { CameraBrand } from '../utils/CameraBrand';
 
-/** 边框预设。 */
+/**
+ * 边框预设：只描述版式，**不描述颜色**。
+ *
+ * 以前有 `White` / `Black` 两个默认值只差底色的样式，和面板里的「底色」一行重复，
+ * 选了「黑边」再把底色改成白，两边就打架。现在画册只剩一个 `Album`，
+ * 颜色一律由「底色」控制。
+ */
 export enum BorderPreset {
   /** 不加边框：用于对照原图。 */
   Original = 'original',
-  /** 白边画册：照片满幅，底部信息带，左右双栏。 */
-  White = 'white',
-  /** 黑边画册：同白边，深色底浅色字。 */
-  Black = 'black',
+  /** 画册：照片满幅，底部信息带，左右双栏。 */
+  Album = 'album',
   /** 拍立得：四周留白、底部更宽、居中署名、轻投影。 */
   Polaroid = 'polaroid',
   /** 背景模糊：照片自身模糊铺满画布，原图居中带圆角。 */
@@ -64,10 +74,10 @@ export class BorderPhotoMeta {
   @Trace baseName: string = '';
 }
 
-/** 边框选项。默认值 = 白边画册。 */
+/** 边框选项。默认值 = 画册样式 + 纯白底。 */
 @ObservedV2
 export class BorderOptions {
-  @Trace preset: BorderPreset = BorderPreset.White;
+  @Trace preset: BorderPreset = BorderPreset.Album;
   /** 边距占照片短边的比例（0 ~ 0.30）。 */
   @Trace marginRatio: number = 0;
   /** 照片圆角的视觉半径占照片短边的比例（0 ~ 0.08），实际过渡延伸到 1.528 倍。 */
@@ -94,7 +104,7 @@ export class BorderOptions {
   @Trace ratio: BorderRatio = BorderRatio.Auto;
 }
 
-/** 预设的默认选项。 */
+/** 预设的默认选项。底色一律回到 `BorderOptions` 的默认白（预设不管颜色）。 */
 export function borderOptionsFor(preset: BorderPreset): BorderOptions {
   const opt = new BorderOptions();
   opt.preset = preset;
@@ -107,15 +117,9 @@ export function borderOptionsFor(preset: BorderPreset): BorderOptions {
     opt.showBrandLogo = false;
     return opt;
   }
-  if (preset === BorderPreset.Black) {
-    opt.backgroundColor = '#111111';
-    opt.align = BorderAlign.Left;
-    return opt;
-  }
   if (preset === BorderPreset.Polaroid) {
     opt.marginRatio = 0.06;
     opt.radiusRatio = 0.008;
-    opt.backgroundColor = '#FBFAF6';
     opt.align = BorderAlign.Center;
     opt.shadow = true;
     return opt;
@@ -128,8 +132,7 @@ export function borderOptionsFor(preset: BorderPreset): BorderOptions {
     opt.shadow = true;
     return opt;
   }
-  // White：照片满幅 + 底部信息带
-  opt.backgroundColor = '#FFFFFF';
+  // Album：照片满幅 + 底部信息带，说明文字左右双栏
   opt.align = BorderAlign.Left;
   return opt;
 }
@@ -146,5 +149,5 @@ export function borderUsesBlur(opt: BorderOptions): boolean {
 
 /** 画册样式用左右双栏（机型在左，参数 / 日期在右）。 */
 export function borderUsesSplitCaption(opt: BorderOptions): boolean {
-  return opt.preset === BorderPreset.White || opt.preset === BorderPreset.Black;
+  return opt.preset === BorderPreset.Album;
 }

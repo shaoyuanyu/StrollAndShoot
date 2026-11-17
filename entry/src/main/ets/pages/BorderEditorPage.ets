@@ -31,7 +31,8 @@ import {
   BorderPreset,
   BorderRatio,
   borderOptionsFor,
-  borderUsesBlur
+  borderUsesBlur,
+  borderUsesSplitCaption
 } from '../model/BorderSpec';
 import { CameraBrand, detectCameraBrand, parseCameraTitle } from '../utils/CameraBrand';
 import { BrandLogoStore } from '../services/BrandLogoStore';
@@ -39,11 +40,10 @@ import { PageHeader } from '../components/PageHeader';
 import { ControlHeight, FontSize, Radius } from '../utils/UiTokens';
 
 const TAG = 'BorderEditor';
-/** 预设列表的顺序 = 底部条的顺序。 */
+/** 预设列表的顺序 = 底部条的顺序。预设只区分版式，底色由「底色」一行单独控制。 */
 const PRESETS: BorderPreset[] = [
   BorderPreset.Original,
-  BorderPreset.White,
-  BorderPreset.Black,
+  BorderPreset.Album,
   BorderPreset.Polaroid,
   BorderPreset.Blur
 ];
@@ -143,7 +143,7 @@ export struct BorderEditorPage {
   private blurSeq: number = 0;
   private destroyed: boolean = false;
 
-  @Local options: BorderOptions = borderOptionsFor(BorderPreset.White);
+  @Local options: BorderOptions = borderOptionsFor(BorderPreset.Album);
   @Local meta: BorderPhotoMeta = new BorderPhotoMeta();
   @Local layout: BorderLayout = new BorderLayout();
   @Local loading: boolean = true;
@@ -499,7 +499,11 @@ export struct BorderEditorPage {
     if (this.options.preset === preset) {
       return;
     }
-    this.options = borderOptionsFor(preset);
+    // 底色只由「底色」一行决定：换样式不把用户选的颜色冲掉，
+    // 否则样式（如以前的「黑边」）就会和色块打架。恢复默认才回到白色。
+    const next = borderOptionsFor(preset);
+    next.backgroundColor = this.options.backgroundColor;
+    this.options = next;
     this.rebuildLayout();
     this.scheduleBlur(0);
     this.ensureLogo();
@@ -644,16 +648,13 @@ export struct BorderEditorPage {
     if (p === BorderPreset.Original) {
       return $r('app.string.border_preset_original');
     }
-    if (p === BorderPreset.Black) {
-      return $r('app.string.border_preset_black');
-    }
     if (p === BorderPreset.Polaroid) {
       return $r('app.string.border_preset_polaroid');
     }
     if (p === BorderPreset.Blur) {
       return $r('app.string.border_preset_blur');
     }
-    return $r('app.string.border_preset_white');
+    return $r('app.string.border_preset_album');
   }
 
   // ========== 滑块 ==========
@@ -814,15 +815,21 @@ export struct BorderEditorPage {
 
   // ========== 预设缩略图 ==========
 
+  /**
+   * 预设缩略图：只画版式，**留白部分用当前底色**。
+   *
+   * 底色已经是独立一行，缩略图再写死白 / 黑就会变成第二处「颜色来源」——
+   * 以前同时有「白边」「黑边」两张缩略图，和底色色块重复，选完还会互相打架。
+   */
   @Builder
   PresetSwatch(p: BorderPreset) {
     Stack() {
-      if (p === BorderPreset.White || p === BorderPreset.Black) {
+      if (p === BorderPreset.Album) {
         Column() {
           Row().width('100%').height(30)
             .backgroundColor('#94A3B2')
           Row().width('100%').height(14)
-            .backgroundColor(p === BorderPreset.White ? '#FFFFFF' : '#111111')
+            .backgroundColor(this.options.backgroundColor)
         }
         .width(44)
         .height(44)
@@ -837,7 +844,7 @@ export struct BorderEditorPage {
         .width(36)
         .height(30)
         .padding(4)
-        .backgroundColor('#FBFAF6')
+        .backgroundColor(this.options.backgroundColor)
         .justifyContent(FlexAlign.Start)
         .borderRadius(3)
       } else if (p === BorderPreset.Blur) {
@@ -1090,8 +1097,7 @@ export struct BorderEditorPage {
             // 字号 / 对齐 / 内容开关 / Logo 变体
             this.SliderRow($r('app.string.border_text_scale'), BorderSlider.TextScale)
             // 对齐只影响单栏样式，画册样式固定左右双栏
-            if (this.options.preset !== BorderPreset.White &&
-              this.options.preset !== BorderPreset.Black) {
+            if (!borderUsesSplitCaption(this.options)) {
               this.SegmentRow($r('app.string.border_align'), false)
             }
             // 品牌名与机型分开开关：品牌名默认关，品牌靠 Logo 表达

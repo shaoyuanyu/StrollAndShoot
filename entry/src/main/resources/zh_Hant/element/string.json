@@ -2641,12 +2641,8 @@
       "value": "原圖"
     },
     {
-      "name": "border_preset_white",
-      "value": "白邊"
-    },
-    {
-      "name": "border_preset_black",
-      "value": "黑邊"
+      "name": "border_preset_album",
+      "value": "畫冊"
     },
     {
       "name": "border_preset_polaroid",
