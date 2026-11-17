@@ -498,6 +498,15 @@ export struct NikonCloudPage {
     }
     if (ok) {
       this.auxOpen = false;
+      if (creating) {
+        // 新建后直接切到该方案册，否则用户只看到末尾多了一个胶囊。
+        for (const book of this.svc.books) {
+          if (book.name === name) {
+            await this.svc.selectBook(book.id);
+            break;
+          }
+        }
+      }
       this.toast(creating
         ? $r('app.string.nikon_cloud_book_created')
         : $r('app.string.nikon_cloud_book_renamed'));
