@@ -258,11 +258,12 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
   scale 的量纲，`fitTextSize` 的可用宽度也按同一量纲传。
 - 另：`'600 26px sans-serif'` 这种「字重在前」的写法别用，按官方文档写 `'26px bold sans-serif'`
   或 `'normal normal 26px sans-serif'`。
-- **`ctx.roundRect()` 在 API 26 模拟器上不往当前路径里加东西**（2026-11-17 实测）：
-  `beginPath()` → `roundRect()` → `clip()` 完全不起作用，`fill()` 也画不出圆角底。
-  现象是「圆角滑杆怎么拖都没变化」，顺带连拍立得 / 模糊的投影一起消失。
-  现在用 `BorderRenderer.addRoundRectPath()`（moveTo / lineTo / arcTo）手写圆角路径，
-  预览与导出共用；改绘制代码时不要退回 `roundRect`。
+- **改绘制代码后预览没变化，先怀疑构建 / 安装没换包**（2026-11-17 排查记录）：
+  圆角上限从 4% 放宽到 10% 后，预览里的角变成 45° 直切、拍立得投影也消失，看起来像
+  Canvas 的圆角路径不生效。实际是构建产物 / `hdc install -r` 没真正替换（见 AGENTS
+  「`hdc install -r` 报成功，但包可能根本没换」）。`hvigorw clean` 重建 + 重装后，
+  `ctx.roundRect()` 的裁剪与投影都正常，绘制代码也回退成了最直白的 `roundRect`。
+  以后遇到「渲染代码改了、画面还是旧的」，先 clean + 重装，不要急着改绘制实现。
 - 白底 + 白边的照片如果本身带白框（模拟相机的合成 JPEG 就是 1.2% 短边的白框），小圆角
   切掉的仍全是白框：半径 `r` 的圆角在对角线上只吃进约 `0.29r`，`r ≤ 4%` 时连白框都没切穿，
   看起来就是「圆角没生效」。圆角上限现在放宽到 10%，拉到 6% 以上就能看到切进画面内容；

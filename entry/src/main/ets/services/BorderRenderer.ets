@@ -75,33 +75,6 @@ function drawRows(ctx: BorderCanvas, rows: BorderTextRow[], x: number, width: nu
 }
 
 /**
- * 把圆角矩形加入当前路径。
- *
- * 不用 `ctx.roundRect()`：在模拟器（API 26）上它对当前路径不生效 —— 阴影画不出来、
- * 照片的圆角裁剪也完全没效果（2026-11-17 实测，`r` 已经算对但角仍是直角）。
- * 用 moveTo / lineTo / arcTo 手写路径，预览与导出一致。
- */
-function addRoundRectPath(ctx: BorderCanvas, x: number, y: number, w: number, h: number,
-  r: number): void {
-  const radius = Math.min(r, Math.min(w, h) / 2);
-  ctx.beginPath();
-  if (radius <= 0) {
-    ctx.rect(x, y, w, h);
-    return;
-  }
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + w - radius, y);
-  ctx.arcTo(x + w, y, x + w, y + radius, radius);
-  ctx.lineTo(x + w, y + h - radius);
-  ctx.arcTo(x + w, y + h, x + w - radius, y + h, radius);
-  ctx.lineTo(x + radius, y + h);
-  ctx.arcTo(x, y + h, x, y + h - radius, radius);
-  ctx.lineTo(x, y + radius);
-  ctx.arcTo(x, y, x + radius, y, radius);
-  ctx.closePath();
-}
-
-/**
  * 把边框画到画布上。
  *
  * @param scale 「照片像素」→ 当前画布单位的比例（预览 = 屏上 vp 比例，导出 = 1）
@@ -136,14 +109,16 @@ export function drawBorderFrame(ctx: BorderCanvas, layout: BorderLayout,
     ctx.shadowBlur = layout.margin * 0.55 * scale;
     ctx.shadowOffsetY = layout.margin * 0.22 * scale;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
-    addRoundRectPath(ctx, px, py, pw, ph, r);
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, r);
     ctx.fill();
     ctx.restore();
   }
 
   ctx.save();
   if (r > 0) {
-    addRoundRectPath(ctx, px, py, pw, ph, r);
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, r);
     ctx.clip();
   }
   ctx.drawImage(photo, px, py, pw, ph);
