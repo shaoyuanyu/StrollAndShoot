@@ -121,6 +121,8 @@ export struct BorderEditorPage {
   @Local loadFailed: boolean = false;
   @Local saving: boolean = false;
   @Local adjustOpen: boolean = false;
+  /** 拖动抓手下拉时面板的位移（vp），松手回弹或收起。 */
+  @Local adjustDragY: number = 0;
   @Local photoW: number = 0;
   @Local photoH: number = 0;
   @Local areaW: number = 0;
@@ -640,6 +642,11 @@ export struct BorderEditorPage {
     .height(44)
   }
 
+  private closeAdjust(): void {
+    this.adjustDragY = 0;
+    this.adjustOpen = false;
+  }
+
   private toggleValue(kind: BorderToggle): boolean {
     if (kind === BorderToggle.Params) {
       return this.options.showParams;
@@ -677,25 +684,34 @@ export struct BorderEditorPage {
   @Builder
   AdjustPanel() {
     Column() {
-      Row() {
-        Text($r('app.string.border_adjust_title'))
-          .fontSize(FontSize.PageTitle)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.text_primary'))
-          .layoutWeight(1)
-        // 与 PageHeader 右侧操作同一套样式：主色文字、透明底、44vp 高的点击区。
-        // 不要做成带灰底的胶囊：在标题旁边像一颗多余的小按钮，也和平板/系统面板不搭。
-        Button($r('app.string.border_adjust_collapse'))
-          .fontSize(FontSize.Body)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.primary'))
-          .height(ControlHeight.Pill)
-          .padding({ left: 12 })
-          .backgroundColor(Color.Transparent)
-          .onClick(() => { this.adjustOpen = false; })
+      // 抓手：跟系统半模态的拖动条同一视觉语言，点一下或向下拖都能收起。
+      // 面板不放标题：页面顶部已经有「边框 / 保存」，再来一行「调整边框 / 收起」
+      // 会和它抢注意力，也把有限的高度浪费在重复的标题上。
+      Column() {
+        Row()
+          .width(36)
+          .height(4)
+          .borderRadius(2)
+          .backgroundColor($r('app.color.divider'))
       }
       .width('100%')
-      .height(ControlHeight.Pill)
+      .height(24)
+      .justifyContent(FlexAlign.Center)
+      .onClick(() => { this.closeAdjust(); })
+      .gesture(
+        PanGesture({ distance: 4 })
+          .onActionUpdate((e: GestureEvent) => {
+            this.adjustDragY = Math.max(0, e.offsetY);
+          })
+          .onActionEnd((e: GestureEvent) => {
+            const close = e.offsetY > 48;
+            this.adjustDragY = 0;
+            if (close) {
+              this.adjustOpen = false;
+            }
+          })
+          .onActionCancel(() => { this.adjustDragY = 0; })
+      )
 
       Scroll() {
         Column() {
@@ -865,9 +881,10 @@ export struct BorderEditorPage {
     }
     .width('100%')
     .height(ADJUST_PANEL_HEIGHT)
-    .padding({ left: 20, right: 20, top: 8, bottom: 20 })
+    .padding({ left: 20, right: 20, top: 4, bottom: 20 })
     .backgroundColor($r('app.color.bg_surface'))
     .borderRadius({ topLeft: Radius.Card, topRight: Radius.Card })
+    .translate({ y: this.adjustDragY })
   }
 
   // ========== 主布局 ==========

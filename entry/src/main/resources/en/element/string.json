@@ -2661,14 +2661,6 @@
       "value": "Adjust"
     },
     {
-      "name": "border_adjust_title",
-      "value": "Adjust frame"
-    },
-    {
-      "name": "border_adjust_collapse",
-      "value": "Collapse"
-    },
-    {
       "name": "border_margin",
       "value": "Margin"
     },

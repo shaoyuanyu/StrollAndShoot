@@ -2661,14 +2661,6 @@
       "value": "調整"
     },
     {
-      "name": "border_adjust_title",
-      "value": "調整邊框"
-    },
-    {
-      "name": "border_adjust_collapse",
-      "value": "收合"
-    },
-    {
       "name": "border_margin",
       "value": "邊距"
     },
