@@ -152,6 +152,8 @@ const CHROME_OUT_MS = 140;
 const CHROME_FADE_MS = 180;
 /** 底部操作栏高度（vp）。与 Tabs 悬浮页签的默认高度一致。 */
 const ACTION_BAR_HEIGHT = ControlHeight.Bar;
+/** 操作栏单项宽度：与底部三页签的单页签宽度一致，四项并排也不显挤。 */
+const ACTION_BAR_ITEM_WIDTH = 56;
 /** 操作栏浮层总高：多留 8vp 给悬浮胶囊的阴影，避免被 Tabs 边界裁掉。 */
 const ACTION_BAR_OVERLAY_HEIGHT = ACTION_BAR_HEIGHT + 8;
 /** 上滑打开详情面板的最小竖直位移（vp）。 */
@@ -2217,7 +2219,10 @@ export struct PhotoViewerScreen {
    */
   private actionBarWidth(): number {
     const screenW = WindowUtils.windowWidthPx > 0 ? px2vp(WindowUtils.windowWidthPx) : 360;
-    return Math.max(280, Math.min(420, screenW - 32));
+    // 每项 56vp（与底部三页签的单页签宽度一致），加左右各 12vp 内边距。
+    // 比按屏宽铺满克制：四项各有 56vp 的落点，胶囊仍是居中一小条。
+    const wanted = ACTION_BAR_ITEM_WIDTH * 4 + 24;
+    return Math.min(wanted, screenW - 24);
   }
 
   private actionItemWidth(): number {

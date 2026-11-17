@@ -1829,8 +1829,10 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 > **操作栏宽度是显式给的**：悬浮胶囊（`barOverlap` + `barFloatingStyle`）默认宽约 168vp，
 > 且不随页签内容变化——四项塞进去会把后两项裁掉，`barSideMargin` 在本平台实测也不生效。
 > 现在用 API 26 的 `barFloatingStyle.barWidth`（`smallBarWidth` / `mediumBarWidth` /
-> `largeBarWidth` 三档同值）按窗口宽度指定胶囊宽度（窗口宽 − 32，夹在 280~420vp），
-> 每项宽度取 `(barWidth − 24) / 4`。改操作栏项数时这两个数值要一起改。
+> `largeBarWidth` 三档同值）显式指定胶囊宽度：**每项 56vp（与底部三页签的单项同宽）
+> × 项数 + 24vp 内边距**，即四项 248vp（约 68% 屏宽），窄屏再夹到「屏宽 − 24」。
+> 不要按屏宽铺满：实测满宽会变成一条通栏，四角留白过大，反而难看；168vp 的默认宽
+> 又会把四项挤成一团。改项数时这两个数值要一起改。
 > 图标用 `sys.symbol.text_below_photo_rectangle_portrait`（照片下方带说明文字的符号）。
 
 ### BorderEditorPage（`pages/BorderEditorPage.ets`）
