@@ -2207,7 +2207,24 @@ export struct PhotoViewerScreen {
     .visibility(this.chromeVisible ? Visibility.Visible : Visibility.Hidden)
   }
 
-  // ========== 底部操作栏（下载 / 收藏 / 分享） ==========
+  /**
+   * 操作栏每一项的宽度。
+   *
+   * 悬浮胶囊（barOverlap + barFloatingStyle）的宽度是**按页签内容撑开的**：
+   * 写 `width('25%')` 时百分比在内容测量阶段不可靠，胶囊会缩到只包住图标，
+   * 四项挤成一团；`barSideMargin` 在 API 26 上实测也不生效。这里直接按窗口
+   * 宽度给每一项一个固定宽度，胶囊随内容铺开，且左右各留出边距。
+   */
+  private actionBarWidth(): number {
+    const screenW = WindowUtils.windowWidthPx > 0 ? px2vp(WindowUtils.windowWidthPx) : 360;
+    return Math.max(280, Math.min(420, screenW - 32));
+  }
+
+  private actionItemWidth(): number {
+    return (this.actionBarWidth() - 24) / 4;
+  }
+
+  // ========== 底部操作栏（下载 / 边框 / 收藏 / 分享） ==========
 
   /**
    * 底部操作栏。
@@ -2246,7 +2263,7 @@ export struct PhotoViewerScreen {
           .fontColor($r('app.color.viewer_chrome_text_secondary'))
           .maxLines(1)
       }
-      .width('25%')
+      .width(this.actionItemWidth())
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .onClick(() => { this.saveCurrentPhoto(); })
@@ -2262,7 +2279,7 @@ export struct PhotoViewerScreen {
           .fontColor($r('app.color.viewer_chrome_text_secondary'))
           .maxLines(1)
       }
-      .width('25%')
+      .width(this.actionItemWidth())
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .onClick(() => { this.openBorderEditor(); })
@@ -2285,7 +2302,7 @@ export struct PhotoViewerScreen {
           .fontColor($r('app.color.viewer_chrome_text_secondary'))
           .maxLines(1)
       }
-      .width('25%')
+      .width(this.actionItemWidth())
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .onClick(() => { this.toggleFavorite(); })
@@ -2311,7 +2328,7 @@ export struct PhotoViewerScreen {
           .fontColor($r('app.color.viewer_chrome_text_secondary'))
           .maxLines(1)
       }
-      .width('25%')
+      .width(this.actionItemWidth())
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .onClick(() => { this.shareCurrentPhoto(); })
@@ -3126,6 +3143,13 @@ export struct PhotoViewerScreen {
           .barOverlap(true)
           .barFloatingStyle({
             barBottomMargin: 0,
+            // 悬浮胶囊默认宽度约 168vp（不随内容变化），四项放不下会把后两项裁掉。
+            // API 26 的 FloatingTabBarStyle 支持按断点显式指定宽度，这里三档同值。
+            barWidth: {
+              smallBarWidth: this.actionBarWidth(),
+              mediumBarWidth: this.actionBarWidth(),
+              largeBarWidth: this.actionBarWidth()
+            },
             maskColor: Color.Transparent,
             systemMaterial: GlassEffect.material(new uiMaterial.ImmersiveMaterial({
               style: uiMaterial.ImmersiveStyle.REGULAR,

@@ -1824,7 +1824,13 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 
 ## 照片后处理：边框编辑页
 
-> 照片后处理的第一项。入口在预览器底部操作栏：下载 / **边框** / 收藏 / 分享，四项各占 25%。
+> 照片后处理的第一项。入口在预览器底部操作栏：下载 / **边框** / 收藏 / 分享。
+>
+> **操作栏宽度是显式给的**：悬浮胶囊（`barOverlap` + `barFloatingStyle`）默认宽约 168vp，
+> 且不随页签内容变化——四项塞进去会把后两项裁掉，`barSideMargin` 在本平台实测也不生效。
+> 现在用 API 26 的 `barFloatingStyle.barWidth`（`smallBarWidth` / `mediumBarWidth` /
+> `largeBarWidth` 三档同值）按窗口宽度指定胶囊宽度（窗口宽 − 32，夹在 280~420vp），
+> 每项宽度取 `(barWidth − 24) / 4`。改操作栏项数时这两个数值要一起改。
 > 图标用 `sys.symbol.text_below_photo_rectangle_portrait`（照片下方带说明文字的符号）。
 
 ### BorderEditorPage（`pages/BorderEditorPage.ets`）
