@@ -2777,6 +2777,50 @@
       "value": "已取消保存"
     },
     {
+      "name": "settings_downloads",
+      "value": "已下载照片"
+    },
+    {
+      "name": "settings_downloads_subtitle",
+      "value": "加边框 / 修改已有边框"
+    },
+    {
+      "name": "downloads_title",
+      "value": "已下载照片"
+    },
+    {
+      "name": "downloads_subtitle",
+      "value": "共 %1$d 张"
+    },
+    {
+      "name": "downloads_hint",
+      "value": "点一张照片，添加边框或修改已有边框"
+    },
+    {
+      "name": "downloads_empty",
+      "value": "还没有下载照片"
+    },
+    {
+      "name": "downloads_empty_hint",
+      "value": "在相机照片的预览页下载后，会出现在这里；可以随时回来加边框或改边框"
+    },
+    {
+      "name": "downloads_bordered",
+      "value": "已加边框"
+    },
+    {
+      "name": "downloads_plain",
+      "value": "未加边框"
+    },
+    {
+      "name": "downloads_status",
+      "value": "%1$s · %2$s"
+    },
+    {
+      "name": "border_updated",
+      "value": "已更新相册中的边框"
+    },
+    {
       "name": "viewer_action_border",
       "value": "边框"
     }

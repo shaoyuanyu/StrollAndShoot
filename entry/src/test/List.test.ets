@@ -18,6 +18,7 @@ import nikonWifiCameraSettingsTest from './NikonWifiCameraSettings.test';
 import borderLayoutTest from './BorderLayout.test';
 import photoExifTextTest from './PhotoExifText.test';
 import cameraBrandTest from './CameraBrand.test';
+import borderRecordTest from './BorderRecord.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -40,4 +41,5 @@ export default function testsuite() {
   borderLayoutTest();
   photoExifTextTest();
   cameraBrandTest();
+  borderRecordTest();
 }

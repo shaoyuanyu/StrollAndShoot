@@ -2777,6 +2777,50 @@
       "value": "Save cancelled"
     },
     {
+      "name": "settings_downloads",
+      "value": "Downloaded Photos"
+    },
+    {
+      "name": "settings_downloads_subtitle",
+      "value": "Add a frame or edit an existing one"
+    },
+    {
+      "name": "downloads_title",
+      "value": "Downloaded Photos"
+    },
+    {
+      "name": "downloads_subtitle",
+      "value": "%1$d photos"
+    },
+    {
+      "name": "downloads_hint",
+      "value": "Tap a photo to add a frame or edit an existing one"
+    },
+    {
+      "name": "downloads_empty",
+      "value": "No downloaded photos yet"
+    },
+    {
+      "name": "downloads_empty_hint",
+      "value": "Photos you download from the camera preview appear here, ready for a frame or a border tweak"
+    },
+    {
+      "name": "downloads_bordered",
+      "value": "Framed"
+    },
+    {
+      "name": "downloads_plain",
+      "value": "Not framed"
+    },
+    {
+      "name": "downloads_status",
+      "value": "%1$s · %2$s"
+    },
+    {
+      "name": "border_updated",
+      "value": "Frame updated in Photos"
+    },
+    {
       "name": "viewer_action_border",
       "value": "Frame"
     }

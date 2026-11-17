@@ -126,6 +126,7 @@ export struct SettingsPage {
   @Event onOpenCacheManagement: () => void = () => {};
   @Event onOpenPairedCameras: () => void = () => {};
   @Event onOpenNikonCloud: () => void = () => {};
+  @Event onOpenDownloads: () => void = () => {};
   settings: SettingsStore = SettingsStore.getInstance();
   /** 应用语言偏好；单独 PersistenceV2 key，默认跟随系统。 */
   @Local languageStore: LanguageStore = LanguageStore.getInstance();
@@ -693,6 +694,32 @@ export struct SettingsPage {
         .borderRadius(Radius.Card)
         .shadow(CardShadow)
         .onClick(() => { this.openPhotographerSheet(); })
+
+        // 已下载照片：下载记录 + 边框快照的管理入口。放在「照片」分组里，
+        // 和拍摄人一样是照片层面的设置，不去挤画廊标题栏那两颗胶囊。
+        Row({ space: 8 }) {
+          Column({ space: 2 }) {
+            Text($r('app.string.settings_downloads'))
+              .fontSize(FontSize.CardTitle)
+              .fontColor($r('app.color.text_primary'))
+              .alignSelf(ItemAlign.Start)
+            Text($r('app.string.settings_downloads_subtitle'))
+              .fontSize(FontSize.Caption)
+              .fontColor($r('app.color.text_tertiary'))
+              .alignSelf(ItemAlign.Start)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+
+          SymbolGlyph($r('sys.symbol.chevron_right'))
+            .fontSize(IconSize.Body)
+            .fontColor([$r('app.color.text_tertiary')])
+        }
+        .width('100%').height(RowHeight.Double).padding({ left: 16, right: 16 })
+        .backgroundColor($r('app.color.bg_surface'))
+        .borderRadius(Radius.Card)
+        .shadow(CardShadow)
+        .onClick(() => { this.onOpenDownloads(); })
 
         // ---- 画廊 ----
         this.GroupTitle($r('app.string.settings_section_gallery'))

@@ -1994,6 +1994,7 @@ export struct PhotoViewerScreen {
     const param: Record<string, Object> = {};
     param['handle'] = photo.handle;
     param['filename'] = photo.filename;
+    param['size'] = photo.size;
     param['captureDate'] = photo.captureDate !== undefined ? photo.captureDate : '';
     this.pageInfos.pushPath({ name: 'BorderEditorPage', param: param });
   }

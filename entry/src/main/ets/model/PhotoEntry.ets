@@ -51,6 +51,26 @@ export interface DownloadRecord {
    * 只影响绿点显示，不删除记录；恢复后下一次校验会自动清掉。
    */
   missingSince?: number;
+
+  // ---- 以下字段用于「下载后再编辑边框」 ----
+  // 旧记录没有这些字段，读取时按「没有 EXIF 兜底信息、没有边框」兼容。
+
+  /** 下载时相机上报的厂商；相册照片读不到 EXIF 时兜底品牌识别。 */
+  cameraMake?: string;
+  /** 下载时相机上报的型号；相册照片读不到 EXIF 时兜底机型标题。 */
+  cameraModel?: string;
+  /** PTP 上报的拍摄时间（YYYYMMDDThhmmss），EXIF 日期缺失时兜底。 */
+  captureDate?: string;
+  /**
+   * 边框快照（JSON，见 model/BorderRecord.ets）：选项 + 元数据 + 成片标题。
+   * 没有该字段表示这张下载照片还没在边框页保存过。
+   */
+  border?: string;
+  /**
+   * 最近一次导出的边框成片在系统图库里的 URI。
+   * 再次保存时直接覆盖这个资产（相册里只留一张成片）；旧记录没有该字段。
+   */
+  borderUri?: string;
 }
 
 /**

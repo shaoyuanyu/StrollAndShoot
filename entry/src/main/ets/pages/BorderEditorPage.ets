@@ -18,7 +18,7 @@
 import { image } from '@kit.ImageKit';
 import { common } from '@kit.AbilityKit';
 import { ColorMetrics, LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
-import { CameraService } from '../services/CameraService';
+import { CameraService, GallerySaveResult } from '../services/CameraService';
 import { PhotographerStore } from '../model/PhotographerStore';
 import { PhotoShootingInfo } from '../services/PhotoShootingInfo';
 import { ShootingInfo } from '../utils/PhotoExifText';
@@ -34,6 +34,13 @@ import {
   borderUsesBlur,
   borderUsesSplitCaption
 } from '../model/BorderSpec';
+import {
+  borderMetaFromData,
+  borderOptionsFromData,
+  borderRecordToJson,
+  parseBorderRecord
+} from '../model/BorderRecord';
+import type { DownloadRecord } from '../model/PhotoEntry';
 import { CameraBrand, detectCameraBrand, parseCameraTitle } from '../utils/CameraBrand';
 import { BrandLogoStore } from '../services/BrandLogoStore';
 import { PageHeader } from '../components/PageHeader';
@@ -71,6 +78,8 @@ const ADJUST_PANEL_HEIGHT = 336;
 const ADJUST_CHIP_HEIGHT = 36;
 /** 滑块行取值列的宽度（vp）；滑杆吃满标签与取值之间的剩余宽度。 */
 const SLIDER_VALUE_WIDTH = 44;
+/** 相册照片解码的最长边，与 `CameraService.loadFullPhoto` 的全尺寸上限一致。 */
+const LOCAL_DECODE_MAX_EDGE = 3072;
 
 /** 纯色底候选。文字颜色按底色亮度自动切换（见 BorderRenderer.borderTextColor）。 */
 const BG_COLORS: string[] = ['#FFFFFF', '#F6F1E7', '#111111', '#2E3238'];
@@ -127,6 +136,11 @@ export struct BorderEditorPage {
   private logoColor: string = '';
   private thumbsSeq: number = 0;
   private handle: number = -1;
+  private photoSize: number = 0;
+  /** 非空表示这张照片来自「已下载照片」，用相册 URI 作为数据源。 */
+  private downloadKey: string = '';
+  /** 已有边框成片在图库里的 URI；保存时覆盖它，而不是再建一张。 */
+  private borderUri: string = '';
   private filename: string = '';
   private captureDate: string = '';
   private drawTimer: number = -1;
@@ -180,23 +194,15 @@ export struct BorderEditorPage {
     this.loading = true;
     this.loadFailed = false;
     try {
-      const res = await this.svc.loadFullPhoto(this.handle);
-      if (this.destroyed) {
-        if (res !== null) {
-          res.pixelMap.release();
+      if (this.downloadKey !== '') {
+        await this.loadFromDownload();
+      } else {
+        await this.loadFromCamera();
+      }
+      if (this.destroyed || this.loadFailed) {
+        if (!this.destroyed) {
+          this.loading = false;
         }
-        return;
-      }
-      if (res === null) {
-        this.loading = false;
-        this.loadFailed = true;
-        return;
-      }
-      this.photo = res.pixelMap;
-      this.photoW = res.displayW;
-      this.photoH = res.displayH;
-      await this.loadMeta();
-      if (this.destroyed) {
         return;
       }
       // 先取 Logo 再算布局：布局需要 Logo 的宽高比才能留出正确的矩形
@@ -216,23 +222,103 @@ export struct BorderEditorPage {
     }
   }
 
-  /** 品牌机型 / 参数 / 日期：EXIF 优先，PTP 元数据兜底。 */
-  private async loadMeta(): Promise<void> {
+  /**
+   * 从「已下载照片」进入：数据源是系统图库里应用自己保存的原图。
+   *
+   * 应用对自己保存的资产默认有读权限，不需要 `READ_IMAGEVIDEO`；解码走与
+   * PTP 原图相同的 EXIF 方向校正 + TaskPool 管线。
+   */
+  private async loadFromDownload(): Promise<void> {
+    const record = this.svc.getDownloadRecord(this.downloadKey);
+    if (record === null) {
+      this.loadFailed = true;
+      return;
+    }
+    this.filename = record.filename;
+    this.captureDate = record.captureDate !== undefined ? record.captureDate : '';
+    const bytes = await this.svc.readImageBytes(record.localPath);
+    if (bytes === null) {
+      this.loadFailed = true;
+      return;
+    }
+    const decoded = await this.svc.decodeImageBytes(bytes, LOCAL_DECODE_MAX_EDGE);
+    if (decoded === null) {
+      this.loadFailed = true;
+      return;
+    }
+    if (this.destroyed) {
+      decoded.pixelMap.release();
+      return;
+    }
+    this.photo = decoded.pixelMap;
+    this.photoW = decoded.displayW;
+    this.photoH = decoded.displayH;
+    await this.loadMeta(bytes, record.cameraMake !== undefined ? record.cameraMake : '',
+      record.cameraModel !== undefined ? record.cameraModel : '');
+    if (this.destroyed) {
+      return;
+    }
+    this.applySavedBorder(record);
+  }
+
+  /** 从预览器进入：仍然走 PTP 原图；如果这张已下载过，顺带恢复记录里的边框。 */
+  private async loadFromCamera(): Promise<void> {
+    const res = await this.svc.loadFullPhoto(this.handle);
+    if (this.destroyed) {
+      if (res !== null) {
+        res.pixelMap.release();
+      }
+      return;
+    }
+    if (res === null) {
+      this.loadFailed = true;
+      return;
+    }
+    this.photo = res.pixelMap;
+    this.photoW = res.displayW;
+    this.photoH = res.displayH;
+    let bytes: Uint8Array | null = null;
+    try {
+      bytes = await this.svc.getOriginalBytes(this.handle);
+    } catch (_e) {
+      bytes = null;
+    }
+    await this.loadMeta(bytes, this.svc.deviceManufacturer, this.svc.cameraName);
+    if (this.destroyed) {
+      return;
+    }
+    // 已下载的照片：记录里有边框就恢复，保存时也写回同一条记录 / 同一张成片。
+    if (this.photoSize > 0) {
+      const record = this.svc.findDownloadRecordByPhoto(this.filename, this.photoSize);
+      if (record !== null) {
+        this.downloadKey = record.key;
+        this.applySavedBorder(record);
+      }
+    }
+  }
+
+  /**
+   * 品牌机型 / 参数 / 日期：EXIF 优先，相机（或下载记录）上报的信息兜底。
+   *
+   * 相册照片读不到 EXIF 时（模拟相机没有 EXIF），`makeFallback` / `modelFallback`
+   * 来自下载时记录下来的厂商型号，保证仍能画出「Nikon Z8」这样的标题。
+   */
+  private async loadMeta(bytes: Uint8Array | null,
+    makeFallback: string, modelFallback: string): Promise<void> {
     const meta = new BorderPhotoMeta();
     meta.baseName = baseNameOf(this.filename);
     meta.date = formatPtpDate(this.captureDate);
     let info: ShootingInfo | null = null;
-    try {
-      const bytes = await this.svc.getOriginalBytes(this.handle);
-      if (bytes !== null) {
+    if (bytes !== null) {
+      try {
         info = await PhotoShootingInfo.read(bytes);
+      } catch (_e) {
+        info = null;
       }
-    } catch (_e) {
-      info = null;
     }
     // 厂商与型号分别兜底：部分相机只写 Make 不写 Model，反之也有。
-    const make = info !== null && info.make !== '' ? info.make : this.svc.deviceManufacturer;
-    const rawModel = info !== null && info.model !== '' ? info.model : this.svc.cameraName;
+    const make = info !== null && info.make !== '' ? info.make : makeFallback;
+    const rawModel = info !== null && info.model !== '' ? info.model : modelFallback;
     const brand = detectCameraBrand(make, rawModel);
     const parts = parseCameraTitle(make, rawModel);
     meta.brand = brand;
@@ -252,6 +338,42 @@ export struct BorderEditorPage {
       return;
     }
     this.meta = meta;
+  }
+
+  /**
+   * 恢复上次保存的边框：选项整体替换，元数据只补空字段。
+   *
+   * - 相机连接时从预览器进入，EXIF 已经在，快照的元数据只是兜底；
+   * - 相机断开、从「已下载照片」进入，快照里的品牌机型 / 参数就是唯一来源。
+   */
+  private applySavedBorder(record: DownloadRecord): void {
+    this.borderUri = record.borderUri !== undefined ? record.borderUri : '';
+    const text = record.border !== undefined ? record.border : '';
+    const saved = parseBorderRecord(text);
+    if (saved === null) {
+      return;
+    }
+    this.options = borderOptionsFromData(saved.options);
+    const savedMeta = borderMetaFromData(saved.meta);
+    const meta = this.meta;
+    if (meta.model === '') {
+      meta.model = savedMeta.model;
+      meta.brandName = savedMeta.brandName;
+      meta.modelName = savedMeta.modelName;
+    }
+    if (meta.brand === CameraBrand.Unknown) {
+      meta.brand = savedMeta.brand;
+    }
+    if (meta.params === '') {
+      meta.params = savedMeta.params;
+    }
+    if (meta.date === '') {
+      meta.date = savedMeta.date;
+    }
+    meta.logoAvailable = BrandLogoStore.hasLogo(meta.brand);
+    if (saved.outputUri !== '') {
+      this.borderUri = saved.outputUri;
+    }
   }
 
   /** 当前品牌下选中的 Logo 变体下标（越界时夹回合法范围）。 */
@@ -566,9 +688,16 @@ export struct BorderEditorPage {
 
   // ========== 导出 ==========
 
+  /**
+   * 成片标题：机型_原名_border。
+   *
+   * 用当前照片的机型（不是当前连接的相机）：从「已下载照片」编辑时相机可能已经
+   * 断开，或者换了一台。媒体库标题不允许 `[]{}\` 等字符，统一换成下划线。
+   */
   private saveTitle(): string {
     const base = this.meta.baseName !== '' ? this.meta.baseName : `photo_${this.handle}`;
-    const model = this.svc.cameraName.replace(/[\\/:*?"<>| ]/g, '_');
+    const raw = this.meta.model !== '' ? this.meta.model : '';
+    const model = raw.replace(/[\\/:*?"'`<>|{}\[\] ]/g, '_');
     return model !== '' ? `${model}_${base}_border` : `${base}_border`;
   }
 
@@ -597,11 +726,27 @@ export struct BorderEditorPage {
       composed = await BorderComposer.compose(this.photo, layout, this.options, this.blurred,
         this.logo);
       const bytes = await BorderComposer.encodeJpeg(composed);
-      const ok = await this.svc.saveImageToGallery(bytes, this.saveTitle(), ctx);
+      const title = this.saveTitle();
+      // 已有成片就覆盖同一个图库资产：相册里只留一张，不会每改一次多一张。
+      const result: GallerySaveResult = await this.svc.saveImageToGallery(
+        bytes, title, ctx, this.borderUri);
       if (this.destroyed) {
         return;
       }
-      this.toast(ok ? $r('app.string.border_saved') : $r('app.string.border_save_cancelled'));
+      if (!result.ok) {
+        this.toast($r('app.string.border_save_cancelled'));
+        return;
+      }
+      // 已下载照片：把这次的选项与成片 URI 写回下载记录，下次打开能继续改。
+      if (this.downloadKey !== '') {
+        const json = borderRecordToJson(this.options, this.meta, result.uri, title,
+          new Date().toISOString());
+        await this.svc.updateDownloadBorder(this.downloadKey, json, result.uri);
+        this.borderUri = result.uri;
+      }
+      this.toast(result.replaced
+        ? $r('app.string.border_updated')
+        : $r('app.string.border_saved'));
     } catch (err) {
       this.svc.getLog().add(`[${TAG}] 导出失败: ${JSON.stringify(err)}`);
       if (!this.destroyed) {
@@ -1131,7 +1276,7 @@ export struct BorderEditorPage {
       Column() {
         PageHeader({
           title: $r('app.string.border_title'),
-          subtitle: this.meta.model,
+          subtitle: this.meta.model !== '' ? this.meta.model : this.filename,
           actionText: this.saving
             ? $r('app.string.border_action_saving')
             : $r('app.string.border_action_save'),
@@ -1237,11 +1382,15 @@ export struct BorderEditorPage {
       const param = context.pathInfo?.param as Record<string, Object> | undefined;
       if (param !== undefined && param !== null) {
         const handle = param['handle'] as number;
+        const size = param['size'] as number;
         const filename = param['filename'] as string;
         const captureDate = param['captureDate'] as string;
+        const downloadKey = param['downloadKey'] as string;
         this.handle = handle !== undefined ? handle : -1;
+        this.photoSize = size !== undefined ? size : 0;
         this.filename = filename !== undefined ? filename : '';
         this.captureDate = captureDate !== undefined ? captureDate : '';
+        this.downloadKey = downloadKey !== undefined ? downloadKey : '';
       }
       this.load();
     })

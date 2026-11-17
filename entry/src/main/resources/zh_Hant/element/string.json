@@ -2777,6 +2777,50 @@
       "value": "已取消儲存"
     },
     {
+      "name": "settings_downloads",
+      "value": "已下載照片"
+    },
+    {
+      "name": "settings_downloads_subtitle",
+      "value": "加邊框 / 修改已有邊框"
+    },
+    {
+      "name": "downloads_title",
+      "value": "已下載照片"
+    },
+    {
+      "name": "downloads_subtitle",
+      "value": "共 %1$d 張"
+    },
+    {
+      "name": "downloads_hint",
+      "value": "點一張照片，新增邊框或修改已有邊框"
+    },
+    {
+      "name": "downloads_empty",
+      "value": "還沒有下載照片"
+    },
+    {
+      "name": "downloads_empty_hint",
+      "value": "在相機照片的預覽頁下載後，會出現在這裡；可以隨時回來加邊框或改邊框"
+    },
+    {
+      "name": "downloads_bordered",
+      "value": "已加邊框"
+    },
+    {
+      "name": "downloads_plain",
+      "value": "未加邊框"
+    },
+    {
+      "name": "downloads_status",
+      "value": "%1$s · %2$s"
+    },
+    {
+      "name": "border_updated",
+      "value": "已更新相簿中的邊框"
+    },
+    {
       "name": "viewer_action_border",
       "value": "邊框"
     }

@@ -54,6 +54,11 @@
       "name": "BorderEditorPage",
       "pageSourceFile": "src/main/ets/pages/BorderEditorPage.ets",
       "buildFunction": "BorderEditorPageBuilder"
+    },
+    {
+      "name": "DownloadsPage",
+      "pageSourceFile": "src/main/ets/pages/DownloadsPage.ets",
+      "buildFunction": "DownloadsPageBuilder"
     }
   ]
 }
