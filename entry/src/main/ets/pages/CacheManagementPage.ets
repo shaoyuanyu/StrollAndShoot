@@ -11,7 +11,6 @@ import { L10n } from '../utils/L10n';
 import { formatIsoDate } from '../utils/DateTimeText';
 import { CardShadow, FontSize, IconSize, Radius } from '../utils/UiTokens';
 import { ThemeColor } from '../utils/ThemeColor';
-import { MetalSwitch } from '../components/MetalSwitch';
 
 @Builder
 export function CacheManagementPageBuilder() {
@@ -164,12 +163,11 @@ export struct CacheManagementPage {
                     .layoutWeight(1)
 
                     // Toggle
-                    MetalSwitch({
-                      isOn: ri.item.cachingEnabled,
-                      onChange: (on: boolean) => {
+                    Toggle({ type: ToggleType.Switch, isOn: ri.item.cachingEnabled })
+                      .onChange((on: boolean) => {
                         this.toggleCaching(ri.item.cameraId, on);
-                      }
-                    }).margin({ right: 10 })
+                      })
+                      .margin({ right: 10 })
 
                     // Delete
                     Button({ type: ButtonType.Circle }) {

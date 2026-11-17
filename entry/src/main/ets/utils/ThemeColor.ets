@@ -291,24 +291,6 @@ export class ThemeColor {
     return ThemeColorStore.getInstance().metalEnabled !== false && option.metal !== null;
   }
 
-  /** 小圆旋钮用：中心偏左上的径向高光，比线性条纹更像抛光金属球。 */
-  static metalKnobGradient(size: number): RadialGradientOptions | undefined {
-    const surface = ThemeColor.metalGradient();
-    if (surface === undefined) {
-      return undefined;
-    }
-    const c = surface.colors;
-    if (c.length < 4) {
-      return undefined;
-    }
-    const options: RadialGradientOptions = {
-      center: [size * 0.32, size * 0.28],
-      radius: size * 0.74,
-      colors: [[c[1][0], 0.0], [c[2][0], 0.52], [c[3][0], 1.0]]
-    };
-    return options;
-  }
-
   /** 当前主题的金属渐变；不是尼康/索尼或开关关闭时返回 undefined。 */
   static metalGradient(): MetalSurface | undefined {
     if (!ThemeColor.metalActive()) {
