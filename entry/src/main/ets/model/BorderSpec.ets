@@ -79,6 +79,8 @@ export class BorderOptions {
   @Trace showDate: boolean = true;
   /** 品牌 Logo：识别出品牌且有素材时才会画。 */
   @Trace showBrandLogo: boolean = true;
+  /** 品牌 Logo 的变体下标（品牌的 `variantsOf()` 顺序），越界时由页面夹回范围。 */
+  @Trace logoVariant: number = 0;
   @Trace align: BorderAlign = BorderAlign.Left;
   /** 投影；拍立得与背景模糊默认打开。 */
   @Trace shadow: boolean = false;

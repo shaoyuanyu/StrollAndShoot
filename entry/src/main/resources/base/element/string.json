@@ -2717,6 +2717,18 @@
       "value": "品牌 Logo"
     },
     {
+      "name": "border_logo_wordmark",
+      "value": "字标"
+    },
+    {
+      "name": "border_logo_badge_yellow",
+      "value": "黄标"
+    },
+    {
+      "name": "border_logo_badge_red",
+      "value": "红标"
+    },
+    {
       "name": "border_align_left",
       "value": "左"
     },

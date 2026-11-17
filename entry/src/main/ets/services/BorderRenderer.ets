@@ -75,42 +75,6 @@ function drawRows(ctx: BorderCanvas, rows: BorderTextRow[], x: number, width: nu
 }
 
 /**
- * 画品牌 Logo：按素材比例塞进布局给出的盒子，按 `logoAlign` 对齐。
- *
- * Logo 的 PixelMap 已经按文字颜色着过色（见 `BrandLogoStore`），这里只负责缩放。
- */
-function drawLogo(ctx: BorderCanvas, layout: BorderLayout, logo: image.PixelMap,
-  scale: number): void {
-  let aspect = 1;
-  try {
-    const info = logo.getImageInfoSync();
-    if (info.size.height > 0) {
-      aspect = info.size.width / info.size.height;
-    }
-  } catch (_e) {
-    return;
-  }
-  const boxH = layout.logoBoxH * scale;
-  const boxW = layout.logoBoxW * scale;
-  if (boxH <= 0 || boxW <= 0) {
-    return;
-  }
-  let h = boxH;
-  let w = h * aspect;
-  if (w > boxW) {
-    w = boxW;
-    h = w / aspect;
-  }
-  let x = layout.logoAnchorX * scale;
-  if (layout.logoAlign === BorderAlign.Center) {
-    x -= w / 2;
-  } else if (layout.logoAlign === BorderAlign.Right) {
-    x -= w;
-  }
-  ctx.drawImage(logo, x, layout.logoTop * scale, w, h);
-}
-
-/**
  * 把边框画到画布上。
  *
  * @param scale 「照片像素」→ 当前画布单位的比例（预览 = 屏上 vp 比例，导出 = 1）
@@ -163,18 +127,20 @@ export function drawBorderFrame(ctx: BorderCanvas, layout: BorderLayout,
   // 3. 说明文字
   ctx.fillStyle = borderTextColor(opt);
   if (layout.split) {
-    drawRows(ctx, layout.leftRows, layout.leftX * scale, layout.leftWidth * scale,
-      'left', layout.captionTop * scale, scale, unit);
+    // 左栏的锚点会因 Logo 而在左（Logo 在机型左侧）
+    drawRows(ctx, layout.leftRows, layout.leftTextX * scale, layout.leftTextWidth * scale,
+      'left', layout.rowsTop * scale, scale, unit);
     drawRows(ctx, layout.rightRows, layout.rightX * scale, layout.rightWidth * scale,
-      'right', layout.captionTop * scale, scale, unit);
+      'right', layout.rowsTop * scale, scale, unit);
   } else {
     drawRows(ctx, layout.leftRows, layout.stackAnchorX * scale, layout.stackWidth * scale,
-      toCanvasAlign(layout.align), layout.captionTop * scale, scale, unit);
+      toCanvasAlign(layout.align), layout.rowsTop * scale, scale, unit);
   }
 
-  // 4. 品牌 Logo：文字下方独立一行
+  // 4. 品牌 Logo：双栏在机型左侧、单栏在说明文字上方，矩形由布局算好
   if (layout.logo && logo !== null) {
-    drawLogo(ctx, layout, logo, scale);
+    ctx.drawImage(logo, layout.logoX * scale, layout.logoTop * scale,
+      layout.logoW * scale, layout.logoH * scale);
   }
   ctx.restore();
 }

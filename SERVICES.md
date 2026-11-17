@@ -220,7 +220,7 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 | `services/BorderComposer.ets` | 离屏合成（`OffscreenCanvas` + `LengthMetricsUnit.PX`）、模糊铺底、JPEG 编码 |
 | `services/PhotoShootingInfo.ets` | 从原始 JPEG 读 EXIF（厂商 / 机型 / 光圈 / 快门 / ISO / 焦距 / 拍摄时间），单项失败不影响其它项 |
 | `utils/CameraBrand.ets` | 品牌识别与标题拼接纯逻辑：`NIKON CORPORATION` + `NIKON Z 8` → `Nikon Z8`，型号优先于厂商（宾得的厂商是理光） |
-| `services/BrandLogoStore.ets` | 品牌 Logo 素材查找 + 按说明文字颜色着色（`readPixelsToBuffer` 改 RGB、保留 Alpha），缓存按「品牌 + 颜色」 |
+| `services/BrandLogoStore.ets` | 品牌 Logo 素材与变体（尼康字标/黄标、徕卡字标/红标）+ 单色遮罩按文字颜色着色，缓存按「品牌 + 变体 + 颜色」 |
 | `utils/PhotoExifText.ets` | 参数格式化纯逻辑：`18/10 → f/1.8`、`0.005 → 1/200s`、`500/10 → 50mm`、EXIF 日期截到分钟 |
 | `CameraService.saveImageToGallery()` | 处理后的图片写系统相册：临时文件 → `showAssetsCreationDialog` → 复制 → 删临时文件 |
 
@@ -235,9 +235,13 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 - 文字内缩 `pad = max(margin, 0.03u)`：白边 / 黑边默认边距 0，靠它撑出文字留白。
 - 画册样式左右双栏：机型左栏、参数 + 日期右栏；拍立得 / 模糊单栏，按 `align` 对齐。
 - 说明区高度由**实际行数**决定（`captionGap + Σ行高 + bottomPad`），关掉所有文字后不再留白。
-- 品牌 Logo：独立一行，盒子高 `0.042u × textScale`、与文字间距 `0.018u × textScale`、宽度上限 `0.5u`；
-  素材按自身宽高比塞进盒子。画册样式右对齐到右栏，拍立得 / 模糊跟随 `align`。
-  只有「识别出品牌 + 该品牌有素材 + 开关打开」时才占这一行。
+- 品牌 Logo 贴着机型放：**画册样式（双栏）在机型左侧、同一行**，机型文字起点右移
+  `logoW + 0.02u`；**拍立得 / 模糊（单栏）在说明文字上方**，水平方向跟随 `align`。
+- Logo 高度：字标 `0.042u × textScale`；方形图标（aspect ≤ 1.3，如尼康黄标、徕卡红标）
+  `0.06u × textScale`，双栏时最多到机型行高的 1.6 倍——同高时图标会小得认不出来。
+  宽度按素材宽高比换算，单栏上限 `0.5u`、双栏上限左栏宽的 45%。
+- Logo 的宽高比来自当前变体的 PixelMap（`getImageInfoSync`），布局必须拿到它才占位：
+  编辑页先 `await applyLogo()` 再算布局，切换变体后重算一次。
 - 固定比例（1:1 / 4:5 / 16:9）只补画布，不裁照片：内容不够宽就补高，不够高就补宽。
 - 背景模糊把照片缩到短边 640 再 `effectKit.createEffect(pm).blur(r)`，`r = u × blurRadius / 1000 × 缩放比`；
   铺底会被拉满画布，不需要原图分辨率。
@@ -256,9 +260,12 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 
 **品牌与 Logo（2026-11-17）**：
 
-- 品牌素材是 12 个单色遮罩：`resources/base/media/brand_<brand>.png`（Nikon / Canon / Sony /
-  Fujifilm / Panasonic / Olympus / Pentax / Ricoh / Hasselblad / Leica / DJI / Apple）。
-  遮罩由参考项目 semi-utils 的彩色 Logo 转成「白色 RGB + Alpha」，`OM System` 暂时没有素材。
+- 品牌素材：12 个单色遮罩 `resources/base/media/brand_<brand>.png`（Nikon / Canon / Sony /
+  Fujifilm / Panasonic / Olympus / Pentax / Ricoh / Hasselblad / Leica / DJI / Apple），
+  由参考项目 semi-utils 的彩色 Logo 转成「白色 RGB + Alpha」；`OM System` 暂时没有素材。
+- 变体：`BrandLogoStore.variantsOf(brand)` 返回该品牌可选的 Logo，第一个是默认项。
+  尼康多一个「黄标」`brand_nikon_badge.png`、徕卡多一个「红标」`brand_leica_red.png`，这两个是
+  **原色素材**（`tinted = false`，直接解码贴图，不按文字颜色着色）；其余都是可着色的单色遮罩。
 - **不在资源里预存两套颜色**：`BrandLogoStore.get()` 解码成 RGBA_8888 → `readPixelsToBuffer` →
   把 RGB 整体改成说明文字颜色 → `image.createPixelMap(buffer, { alphaType: UNPREMUL })`。
   RGB 被替换后不能再按预乘解释，否则半透明边缘会偏亮。

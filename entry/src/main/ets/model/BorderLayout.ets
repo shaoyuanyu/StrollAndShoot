@@ -25,10 +25,13 @@ export const META_RATIO = 0.024;
 const TEXT_PAD_RATIO = 0.03;
 /** 画册样式：左右双栏的宽度分配。 */
 const SPLIT_LEFT_RATIO = 0.56;
-/** 品牌 Logo 的盒子高度 / 与说明文字的上间距（相对照片短边）。 */
+/** 品牌 Logo 高度 / 与说明文字的上间距 / 与机型的横向间距（相对照片短边）。 */
 const LOGO_RATIO = 0.042;
-const LOGO_GAP_RATIO = 0.018;
-/** Logo 盒子宽度上限：避免超宽字号把 Logo 拉到整行。 */
+/** 方形图标（尼康黄标、徕卡红标）按字标的 1.4 倍高：同高时会小得认不出来。 */
+const LOGO_ICON_RATIO = 0.06;
+const LOGO_GAP_RATIO = 0.026;
+const LOGO_INLINE_GAP_RATIO = 0.02;
+/** 单栏样式里 Logo 的最大宽度占比：再宽就缩等比例高度。 */
 const LOGO_MAX_WIDTH_RATIO = 0.5;
 
 /** 一行说明文字。 */
@@ -69,13 +72,20 @@ export class BorderLayout {
   stackAnchorX: number = 0;
   stackWidth: number = 0;
   align: BorderAlign = BorderAlign.Left;
-  /** 品牌 Logo：说明文字下方独立一行，盒子高度固定，宽度按素材比例收。 */
+  /**
+   * 品牌 Logo：双栏样式画在机型左侧（与机型同一行），单栏样式画在说明文字上方。
+   * 宽高已按素材宽高比算好，绘制层直接按这个矩形贴图。
+   */
   logo: boolean = false;
+  logoX: number = 0;
   logoTop: number = 0;
-  logoBoxH: number = 0;
-  logoBoxW: number = 0;
-  logoAnchorX: number = 0;
-  logoAlign: BorderAlign = BorderAlign.Left;
+  logoW: number = 0;
+  logoH: number = 0;
+  /** 说明文字的起始纵坐标：单栏时 Logo 占掉文字上方一行，文字要往下让。 */
+  rowsTop: number = 0;
+  /** 双栏左栏的锚点与可用宽度（Logo 在左时整体右移、变窄）。 */
+  leftTextX: number = 0;
+  leftTextWidth: number = 0;
   titleSize: number = 0;
   metaSize: number = 0;
 }
@@ -145,9 +155,11 @@ function rowsHeight(rows: BorderTextRow[]): number {
  *
  * @param photoW 已按 EXIF 方向摆正后的照片宽（像素）
  * @param photoH 已按 EXIF 方向摆正后的照片高（像素）
+ * @param logoAspect 品牌 Logo 的宽高比（宽 / 高）；0 表示还没取到素材，
+ *                   此时不占位，页面取到 Logo 后会带着比例重算一次
  */
 export function computeBorderLayout(photoW: number, photoH: number,
-  opt: BorderOptions, meta: BorderPhotoMeta): BorderLayout {
+  opt: BorderOptions, meta: BorderPhotoMeta, logoAspect: number = 0): BorderLayout {
   const layout = new BorderLayout();
   const safeW = Math.max(1, Math.round(photoW));
   const safeH = Math.max(1, Math.round(photoH));
@@ -195,14 +207,47 @@ export function computeBorderLayout(photoW: number, photoH: number,
 
   const leftH = rowsHeight(layout.leftRows);
   const rightH = rowsHeight(layout.rightRows);
-  const captionRowsH = Math.max(leftH, rightH);
 
-  // 品牌 Logo 有素材才占位；没有说明文字时 Logo 也可以单独出现。
-  const logoOn = opt.showBrandLogo && meta.logoAvailable;
-  const logoBoxH = u * LOGO_RATIO * opt.textScale;
+  // 品牌 Logo：有素材（拿得到宽高比）才占位；没有说明文字时 Logo 也可以单独出现。
+  const logoOn = opt.showBrandLogo && meta.logoAvailable && logoAspect > 0;
   const logoGap = u * LOGO_GAP_RATIO * opt.textScale;
-  const logoBlockH = logoOn ? logoBoxH + (captionRowsH > 0 ? logoGap : 0) : 0;
-  const contentH = captionRowsH + logoBlockH;
+  const logoInlineGap = u * LOGO_INLINE_GAP_RATIO * opt.textScale;
+  // 双栏时 Logo 与机型同一行：行高就是机型那一行的高度
+  const titleRowH = layout.leftRows.length > 0 && opt.showModel && meta.model !== ''
+    ? layout.leftRows[0].size * layout.leftRows[0].lineRatio : 0;
+  let logoH = (logoAspect > 0 && logoAspect <= 1.3 ? u * LOGO_ICON_RATIO : u * LOGO_RATIO)
+    * opt.textScale;
+  let logoW = 0;
+  if (logoOn) {
+    if (layout.split) {
+      if (titleRowH > 0) {
+        // 双栏：与机型同一行。字标与行高齐平；方形图标允许比字行高 1.6 倍，
+        // 否则同高时会小得认不出来（右侧通常还有参数/日期行，画布不会变高）。
+        logoH = logoAspect <= 1.3
+          ? Math.min(logoH, titleRowH * 1.6)
+          : Math.min(logoH, titleRowH);
+      }
+      const maxW = safeW * SPLIT_LEFT_RATIO * 0.45;
+      logoW = logoH * logoAspect;
+      if (logoW > maxW) {
+        logoW = maxW;
+        logoH = logoW / logoAspect;
+      }
+    } else {
+      const maxW = Math.min(safeW * LOGO_MAX_WIDTH_RATIO, safeW - pad * 2);
+      logoW = Math.min(logoH * logoAspect, maxW);
+      logoH = logoW / logoAspect;
+    }
+  }
+
+  let contentH = 0;
+  if (layout.split) {
+    // 双栏：Logo 在左栏里与机型并排，左栏高度取两者较高者
+    const leftColumnH = Math.max(leftH, logoOn ? logoH : 0);
+    contentH = Math.max(leftColumnH, rightH);
+  } else {
+    contentH = leftH + (logoOn ? logoH + (leftH > 0 ? logoGap : 0) : 0);
+  }
 
   let captionGap = 0;
   let bottomPad = margin;
@@ -256,11 +301,31 @@ export function computeBorderLayout(photoW: number, photoH: number,
   } else {
     layout.stackAnchorX = leftX;
   }
-  layout.logo = logoOn;
-  layout.logoBoxH = logoBoxH;
-  layout.logoBoxW = Math.max(1, Math.min(safeW * LOGO_MAX_WIDTH_RATIO, safeW - pad * 2));
-  layout.logoTop = layout.captionTop + captionRowsH + (captionRowsH > 0 ? logoGap : 0);
-  layout.logoAnchorX = layout.split ? rightX : layout.stackAnchorX;
-  layout.logoAlign = layout.split ? BorderAlign.Right : opt.align;
+  layout.rowsTop = layout.captionTop;
+  layout.leftTextX = leftX;
+  layout.leftTextWidth = layout.leftWidth;
+  if (logoOn) {
+    layout.logo = true;
+    layout.logoW = logoW;
+    layout.logoH = logoH;
+    if (layout.split) {
+      // 双栏：Logo 贴在左栏最左侧，机型整体右移，与 Logo 垂直居中对齐
+      layout.logoX = leftX;
+      layout.logoTop = layout.captionTop + (titleRowH > 0 ? (titleRowH - logoH) / 2 : 0);
+      layout.leftTextX = leftX + logoW + logoInlineGap;
+      layout.leftTextWidth = Math.max(1, layout.leftWidth - logoW - logoInlineGap);
+    } else {
+      // 单栏：Logo 在说明文字上方，水平对齐跟随对齐方式
+      layout.logoTop = layout.captionTop;
+      if (layout.align === BorderAlign.Center) {
+        layout.logoX = layout.photoX + safeW / 2 - logoW / 2;
+      } else if (layout.align === BorderAlign.Right) {
+        layout.logoX = rightX - logoW;
+      } else {
+        layout.logoX = leftX;
+      }
+      layout.rowsTop = layout.captionTop + logoH + (leftH > 0 ? logoGap : 0);
+    }
+  }
   return layout;
 }

@@ -33,7 +33,7 @@ import {
   borderUsesBlur
 } from '../model/BorderSpec';
 import { CameraBrand, detectCameraBrand, formatCameraTitle } from '../utils/CameraBrand';
-import { BrandLogoStore } from '../services/BrandLogoStore';
+import { BrandLogoStore, BrandLogoVariant } from '../services/BrandLogoStore';
 import { PageHeader } from '../components/PageHeader';
 import { ControlHeight, FontSize, Radius } from '../utils/UiTokens';
 
@@ -103,8 +103,11 @@ export struct BorderEditorPage {
   private blurred: image.PixelMap | null = null;
   /** 着色后的品牌 Logo（缓存由 BrandLogoStore 持有，这里只引用）。 */
   private logo: image.PixelMap | null = null;
+  /** Logo 的宽高比：布局要按它算贴图矩形，取不到就当没有 Logo。 */
+  private logoAspect: number = 0;
   private logoSeq: number = 0;
   private logoBrand: CameraBrand = CameraBrand.Unknown;
+  private logoVariantKey: string = '';
   private logoColor: string = '';
   private handle: number = -1;
   private filename: string = '';
@@ -177,8 +180,12 @@ export struct BorderEditorPage {
       if (this.destroyed) {
         return;
       }
+      // 先取 Logo 再算布局：布局需要 Logo 的宽高比才能留出正确的矩形
+      await this.applyLogo();
+      if (this.destroyed) {
+        return;
+      }
       this.rebuildLayout();
-      this.ensureLogo();
       this.loading = false;
       this.scheduleDraw(0);
       this.scheduleBlur(0);
@@ -223,26 +230,48 @@ export struct BorderEditorPage {
     this.meta = meta;
   }
 
-  /**
-   * 按当前品牌与说明文字颜色取品牌 Logo。
-   *
-   * 颜色变了才真正重新着色；同一个品牌 / 颜色直接命中 `BrandLogoStore` 缓存。
-   * Logo 只在预设 != 原图、开关打开、品牌有素材时才需要。
-   */
-  private ensureLogo(): void {
-    const color = borderTextColor(this.options);
-    const brand = this.meta.brand;
-    const wanted = this.options.showBrandLogo && this.meta.logoAvailable;
-    if (!wanted) {
-      if (this.logo !== null) {
-        this.logo = null;
-        this.scheduleDraw(16);
-      }
-      this.logoBrand = CameraBrand.Unknown;
-      this.logoColor = '';
+  /** 当前品牌下选中的 Logo 变体下标（越界时夹回合法范围）。 */
+  private logoVariantIndex(): number {
+    return BrandLogoStore.clampVariant(this.meta.brand, this.options.logoVariant);
+  }
+
+  private setLogoVariant(index: number): void {
+    if (this.logoVariantIndex() === index) {
       return;
     }
-    if (this.logo !== null && this.logoBrand === brand && this.logoColor === color) {
+    const o = this.options;
+    o.logoVariant = index;
+    this.touched(o, 400);
+  }
+
+  /**
+   * 按当前品牌、变体与说明文字颜色取品牌 Logo。
+   *
+   * 同一个「品牌 + 变体 + 颜色」直接命中 `BrandLogoStore` 缓存；只有真的换了才重新
+   * 解码/着色。取到后记下宽高比并重算布局（布局要用宽高比给 Logo 留矩形）。
+   */
+  private async applyLogo(): Promise<void> {
+    const color = borderTextColor(this.options);
+    const brand = this.meta.brand;
+    const variants = BrandLogoStore.variantsOf(brand);
+    const wanted = this.options.showBrandLogo && this.meta.logoAvailable && variants.length > 0;
+    if (!wanted) {
+      const had = this.logo !== null || this.logoAspect > 0;
+      this.logo = null;
+      this.logoAspect = 0;
+      this.logoBrand = CameraBrand.Unknown;
+      this.logoVariantKey = '';
+      this.logoColor = '';
+      if (had) {
+        this.rebuildLayout();
+        this.scheduleDraw(16);
+      }
+      return;
+    }
+    const index = BrandLogoStore.clampVariant(brand, this.options.logoVariant);
+    const variant = variants[index];
+    if (this.logo !== null && this.logoBrand === brand && this.logoVariantKey === variant.key
+      && this.logoColor === color) {
       return;
     }
     const seq = ++this.logoSeq;
@@ -255,15 +284,32 @@ export struct BorderEditorPage {
     if (!ctx) {
       return;
     }
-    BrandLogoStore.get(ctx, brand, color).then((pm: image.PixelMap | null) => {
-      if (this.destroyed || seq !== this.logoSeq) {
-        return;
+    const pm = await BrandLogoStore.get(ctx, brand, index, color);
+    if (this.destroyed || seq !== this.logoSeq) {
+      return;
+    }
+    this.logo = pm;
+    this.logoBrand = pm !== null ? brand : CameraBrand.Unknown;
+    this.logoVariantKey = pm !== null ? variant.key : '';
+    this.logoColor = pm !== null ? color : '';
+    let aspect = 0;
+    if (pm !== null) {
+      try {
+        const info = pm.getImageInfoSync();
+        if (info.size.height > 0) {
+          aspect = info.size.width / info.size.height;
+        }
+      } catch (_e) {
+        aspect = 0;
       }
-      this.logo = pm;
-      this.logoBrand = pm !== null ? brand : CameraBrand.Unknown;
-      this.logoColor = pm !== null ? color : '';
-      this.scheduleDraw(0);
-    }).catch(() => {
+    }
+    this.logoAspect = aspect;
+    this.rebuildLayout();
+    this.scheduleDraw(0);
+  }
+
+  private ensureLogo(): void {
+    this.applyLogo().catch(() => {
       // 取不到素材就只是不画 Logo
     });
   }
@@ -274,7 +320,8 @@ export struct BorderEditorPage {
     if (this.photoW <= 0 || this.photoH <= 0) {
       return;
     }
-    this.layout = computeBorderLayout(this.photoW, this.photoH, this.options, this.meta);
+    this.layout = computeBorderLayout(this.photoW, this.photoH, this.options, this.meta,
+      this.logoAspect);
     this.scheduleDraw(32);
   }
 
@@ -461,7 +508,8 @@ export struct BorderEditorPage {
     this.saving = true;
     let composed: image.PixelMap | null = null;
     try {
-      const layout = computeBorderLayout(this.photoW, this.photoH, this.options, this.meta);
+      const layout = computeBorderLayout(this.photoW, this.photoH, this.options, this.meta,
+        this.logoAspect);
       composed = await BorderComposer.compose(this.photo, layout, this.options, this.blurred,
         this.logo);
       const bytes = await BorderComposer.encodeJpeg(composed);
@@ -798,6 +846,28 @@ export struct BorderEditorPage {
           // 品牌 Logo：认不出品牌或没有素材时整行不出现，避免开了也是一片空白
           if (this.meta.logoAvailable) {
             this.ToggleRow($r('app.string.border_info_logo'), BorderToggle.Logo)
+            // 同一品牌有多个 Logo（尼康字标 / 黄标、徕卡单色 / 红标）时才出选择器
+            if (this.options.showBrandLogo &&
+              BrandLogoStore.variantsOf(this.meta.brand).length > 1) {
+              Row({ space: 8 }) {
+                Repeat(BrandLogoStore.variantsOf(this.meta.brand))
+                  .each((item: RepeatItem<BrandLogoVariant>) => {
+                    Text(item.item.label)
+                      .fontSize(FontSize.Caption)
+                      .fontColor(this.logoVariantIndex() === item.index
+                        ? $r('app.color.primary')
+                        : $r('app.color.text_secondary'))
+                      .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+                      .borderRadius(Radius.Chip)
+                      .backgroundColor(this.logoVariantIndex() === item.index
+                        ? $r('app.color.primary_soft')
+                        : $r('app.color.bg_page'))
+                      .onClick(() => { this.setLogoVariant(item.index); })
+                  })
+              }
+              .width('100%')
+              .padding({ top: 2, bottom: 6 })
+            }
           }
 
           // 对齐（画册样式固定左右双栏，这里只影响单栏样式）

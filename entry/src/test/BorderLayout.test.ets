@@ -137,25 +137,41 @@ export default function borderLayoutTest() {
       expect(l.leftRows.length).assertEqual(0);
     });
 
-    it('品牌 Logo 占一行：高度进信息带，右栏对齐', 0, () => {
+    it('双栏样式：Logo 在机型左侧，机型整体右移', 0, () => {
       const withLogo = meta();
       withLogo.logoAvailable = true;
-      const l = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.White), withLogo);
+      const l = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.White),
+        withLogo, 3.62);
       expect(l.logo).assertTrue();
-      expect(l.logoBoxH > 0).assertTrue();
-      expect(l.logoTop >= l.captionTop).assertTrue();
-      // 白边是双栏：Logo 落在右栏，右对齐
-      expect(l.logoAnchorX).assertEqual(l.rightX);
-      expect(l.logoAlign).assertEqual(BorderAlign.Right);
-      // 比不放 Logo 时更高
-      const plain = landscape();
-      expect(l.canvasH > plain.canvasH).assertTrue();
+      expect(l.logoW > 0).assertTrue();
+      expect(l.logoX).assertEqual(l.leftX);
+      // 文字起始点 = Logo 右缘 + 间距（LOGO_INLINE_GAP_RATIO = 0.02）
+      const gap = 2000 * 0.02;
+      expect(Math.abs(l.leftTextX - (l.logoX + l.logoW + gap)) < 1).assertTrue();
+      expect(l.leftTextWidth < l.leftWidth).assertTrue();
+      // 与机型那一行垂直居中对齐
+      const rowH = l.titleSize * 1.35;
+      expect(Math.abs((l.logoTop + l.logoH / 2) - (l.captionTop + rowH / 2)) < 1).assertTrue();
+      // 文字仍从说明带顶部开始
+      expect(l.rowsTop).assertEqual(l.captionTop);
+    });
+
+    it('拿不到 Logo 宽高比时不占位', 0, () => {
+      const withLogo = meta();
+      withLogo.logoAvailable = true;
+      const l = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Polaroid),
+        withLogo, 0);
+      expect(l.logo).assertFalse();
+      const plain = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Polaroid),
+        meta(), 0);
+      expect(l.canvasH).assertEqual(plain.canvasH);
     });
 
     it('没有 Logo 素材或关掉开关时不占位', 0, () => {
       const noAsset = meta();
       noAsset.logoAvailable = false;
-      const a = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.White), noAsset);
+      const a = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.White),
+        noAsset, 3.62);
       expect(a.logo).assertFalse();
       expect(a.canvasH).assertEqual(landscape().canvasH);
 
@@ -163,19 +179,25 @@ export default function borderLayoutTest() {
       off.logoAvailable = true;
       const opt = borderOptionsFor(BorderPreset.White);
       opt.showBrandLogo = false;
-      const b = computeBorderLayout(3000, 2000, opt, off);
+      const b = computeBorderLayout(3000, 2000, opt, off, 3.62);
       expect(b.logo).assertFalse();
       expect(b.canvasH).assertEqual(landscape().canvasH);
     });
 
-    it('单栏样式：Logo 跟随对齐方式', 0, () => {
+    it('单栏样式：Logo 在说明文字上方，水平跟随对齐', 0, () => {
       const withLogo = meta();
       withLogo.logoAvailable = true;
       const opt = borderOptionsFor(BorderPreset.Polaroid);
-      const l = computeBorderLayout(3000, 2000, opt, withLogo);
+      const l = computeBorderLayout(3000, 2000, opt, withLogo, 1);
       expect(l.logo).assertTrue();
-      expect(l.logoAlign).assertEqual(BorderAlign.Center);
-      expect(l.logoAnchorX).assertEqual(l.stackAnchorX);
+      expect(l.logoTop).assertEqual(l.captionTop);
+      expect(l.rowsTop >= l.logoTop + l.logoH).assertTrue();
+      // 居中：Logo 中心 = 照片中心
+      expect(Math.abs((l.logoX + l.logoW / 2) - (l.photoX + l.photoW / 2)) < 1).assertTrue();
+
+      opt.align = BorderAlign.Left;
+      const left = computeBorderLayout(3000, 2000, opt, withLogo, 1);
+      expect(left.logoX).assertEqual(left.stackAnchorX);
     });
 
     it('原图样式不画 Logo', 0, () => {
@@ -183,7 +205,7 @@ export default function borderLayoutTest() {
       withLogo.logoAvailable = true;
       const opt = borderOptionsFor(BorderPreset.Original);
       opt.showBrandLogo = true;
-      const l = computeBorderLayout(3000, 2000, opt, withLogo);
+      const l = computeBorderLayout(3000, 2000, opt, withLogo, 3.62);
       expect(l.logo).assertFalse();
       expect(l.canvasH).assertEqual(2000);
     });
