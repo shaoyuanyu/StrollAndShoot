@@ -500,6 +500,11 @@ struct ZoomableImage {
     if (this.zoom.scale > 1.0) {
       this.onZoomChange(false);
       this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => { this.reset(); });
+      // 复位后必须把「当前变换」同步给页面：返回转场拿 curZoomScale 当收回起点，
+      // 漏报的话会拿着上一次放大到 2.5x 的矩形开始收，画面先跳到放大态再缩
+      // （真机/模拟器日志里是 `pop: rect=-274.3,75.8 914.3x609.5` 这种 2.5x 起点）。
+      this.reportTransform();
+      this.onGestureEnd();
       return;
     }
     const iw = this.imgW;
