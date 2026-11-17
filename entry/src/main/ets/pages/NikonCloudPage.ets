@@ -51,6 +51,7 @@ import {
 import { L10n } from '../utils/L10n';
 import { FontSize, IconSize, LineHeight, Radius, pillRadius } from '../utils/UiTokens';
 import { GlassEffect } from '../utils/GlassEffect';
+import { ThemeColor } from '../utils/ThemeColor';
 
 /** 标题栏里页签行的高度；标题栏总高 = 状态栏 + 56 + 52。 */
 const HEADER_TABS_HEIGHT: number = 52;
@@ -233,6 +234,7 @@ export struct NikonCloudPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => {}
       },
       secondaryButton: {
@@ -303,6 +305,7 @@ export struct NikonCloudPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => {}
       },
       secondaryButton: {
@@ -413,6 +416,7 @@ export struct NikonCloudPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => {}
       },
       secondaryButton: {
@@ -522,6 +526,7 @@ export struct NikonCloudPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => {}
       },
       secondaryButton: {
@@ -731,11 +736,12 @@ export struct NikonCloudPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => {}
       },
       secondaryButton: {
         value: $r('app.string.nikon_cloud_replace_action'),
-        fontColor: $r('app.color.primary'),
+        fontColor: ThemeColor.text(),
         action: async () => { await this.performReplace(slotRecipeId); }
       }
     });
@@ -856,8 +862,8 @@ export struct NikonCloudPage {
       itemFontSize: LengthMetrics.fp(FontSize.Body),
       itemSelectedFontSize: LengthMetrics.fp(FontSize.Body),
       itemFontColor: ColorMetrics.resourceColor($r('app.color.text_secondary')),
-      itemSelectedFontColor: ColorMetrics.resourceColor($r('app.color.text_on_primary')),
-      itemSelectedBackgroundColor: ColorMetrics.resourceColor($r('app.color.primary')),
+      itemSelectedFontColor: ColorMetrics.resourceColor(ThemeColor.onFill()),
+      itemSelectedBackgroundColor: ColorMetrics.resourceColor(ThemeColor.fill()),
       itemFontWeight: FontWeight.Regular,
       itemSelectedFontWeight: FontWeight.Medium,
       itemMinHeight: LengthMetrics.vp(34),
@@ -881,8 +887,8 @@ export struct NikonCloudPage {
       itemFontSize: LengthMetrics.fp(FontSize.Body),
       itemSelectedFontSize: LengthMetrics.fp(FontSize.Body),
       itemFontColor: ColorMetrics.resourceColor($r('app.color.text_secondary')),
-      itemSelectedFontColor: ColorMetrics.resourceColor($r('app.color.text_on_primary')),
-      itemSelectedBackgroundColor: ColorMetrics.resourceColor($r('app.color.primary')),
+      itemSelectedFontColor: ColorMetrics.resourceColor(ThemeColor.onFill()),
+      itemSelectedBackgroundColor: ColorMetrics.resourceColor(ThemeColor.fill()),
       itemFontWeight: FontWeight.Regular,
       itemSelectedFontWeight: FontWeight.Medium,
       itemMinHeight: LengthMetrics.vp(34),
@@ -954,7 +960,7 @@ export struct NikonCloudPage {
               if (this.svc.dataBusy) {
                 LoadingProgress()
                   .width(18).height(18)
-                  .color($r('app.color.primary'))
+                  .color(ThemeColor.text())
               } else {
                 SymbolGlyph($r('sys.symbol.ellipsis_circle'))
                   .fontSize(IconSize.Nav)
@@ -1003,7 +1009,7 @@ export struct NikonCloudPage {
           Row() {
             LoadingProgress()
               .width(16).height(16)
-              .color($r('app.color.primary'))
+              .color(ThemeColor.text())
           }
           .width('100%')
           .height(HEADER_TABS_HEIGHT)
@@ -1052,12 +1058,12 @@ export struct NikonCloudPage {
           SymbolGlyph($r('sys.symbol.line_3_horizontal'))
             .fontSize(IconSize.Nav)
             .fontColor([hasActiveFilter(this.query)
-              ? $r('app.color.primary')
+              ? ThemeColor.text()
               : $r('app.color.text_primary')])
         }
         .width(40).height(40)
         .backgroundColor(hasActiveFilter(this.query)
-          ? $r('app.color.primary_soft')
+          ? ThemeColor.soft()
           : $r('app.color.bg_surface'))
         .borderRadius(pillRadius(40))
         .onClick(() => { this.openAux('filter'); })
@@ -1074,7 +1080,7 @@ export struct NikonCloudPage {
             .layoutWeight(1)
           Text($r('app.string.nikon_cloud_filter_clear'))
             .fontSize(FontSize.Section)
-            .fontColor($r('app.color.primary'))
+            .fontColor(ThemeColor.text())
             .onClick(() => { this.applyQuery('', '', '', 0); })
         }
         .width('100%')
@@ -1167,8 +1173,8 @@ export struct NikonCloudPage {
               .width('100%')
               .height(44)
               .fontSize(FontSize.Body)
-              .fontColor($r('app.color.primary'))
-              .backgroundColor($r('app.color.primary_soft'))
+              .fontColor(ThemeColor.text())
+              .backgroundColor(ThemeColor.soft())
               .borderRadius(pillRadius(44))
               .onClick(() => {
                 this.libraryLimit = Math.min(
@@ -1233,16 +1239,16 @@ export struct NikonCloudPage {
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.plus'))
               .fontSize(IconSize.Body)
-              .fontColor([$r('app.color.primary')])
+              .fontColor([ThemeColor.text()])
             Text($r('app.string.nikon_cloud_new_book'))
               .fontSize(FontSize.Section)
               .lineHeight(LineHeight.Section)
               .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.primary'))
+              .fontColor(ThemeColor.text())
           }
           .height(34)
           .padding({ left: 12, right: 14 })
-          .backgroundColor($r('app.color.primary_soft'))
+          .backgroundColor(ThemeColor.soft())
           .borderRadius(pillRadius(34))
           .onClick(() => { this.openBookEditor(null); })
         }
@@ -1255,7 +1261,7 @@ export struct NikonCloudPage {
         Row({ space: 18 }) {
           Text($r('app.string.nikon_cloud_rename_book'))
             .fontSize(FontSize.Section)
-            .fontColor($r('app.color.primary'))
+            .fontColor(ThemeColor.text())
             .onClick(() => {
               const book = this.currentBook();
               if (book !== null) this.openBookEditor(book);
@@ -1502,7 +1508,7 @@ export struct NikonCloudPage {
                     this.cameraLatestFirmware(ri.item)))
                     .fontSize(FontSize.Caption)
                     .lineHeight(LineHeight.Caption)
-                    .fontColor($r('app.color.primary'))
+                    .fontColor(ThemeColor.text())
                 }
                 .width('100%')
                 .alignItems(VerticalAlign.Center)
@@ -1513,10 +1519,10 @@ export struct NikonCloudPage {
               Row({ space: 2 }) {
                 Text($r('app.string.nikon_cloud_firmware_check'))
                   .fontSize(FontSize.Caption)
-                  .fontColor($r('app.color.primary'))
+                  .fontColor(ThemeColor.text())
                 SymbolGlyph($r('sys.symbol.chevron_right'))
                   .fontSize(IconSize.Small)
-                  .fontColor([$r('app.color.primary')])
+                  .fontColor([ThemeColor.text()])
               }
               .flexShrink(0)
               .alignItems(VerticalAlign.Center)
@@ -1549,11 +1555,11 @@ export struct NikonCloudPage {
         Stack() {
           SymbolGlyph($r('sys.symbol.camera'))
             .fontSize(IconSize.Large)
-            .fontColor([$r('app.color.primary')])
+            .fontColor([ThemeColor.text()])
         }
         .width(44).height(44)
         .borderRadius(Radius.Inner)
-        .backgroundColor($r('app.color.primary_soft'))
+        .backgroundColor(ThemeColor.soft())
 
         Column({ space: 3 }) {
           Text($r('app.string.nikon_cloud_add_camera_desc'))
@@ -1751,8 +1757,11 @@ export struct NikonCloudPage {
                 .layoutWeight(1)
                 .height(40)
                 .fontSize(FontSize.Caption)
-                .fontColor($r('app.color.text_on_primary'))
-                .backgroundColor($r('app.color.primary'))
+                .fontColor(ThemeColor.onFill())
+                .backgroundColor(ThemeColor.fill())
+                .linearGradient(ThemeColor.metalGradient())
+                .border(ThemeColor.metalBorder())
+                .clip(true)
                 .borderRadius(pillRadius(40))
                 .enabled(this.renameText.trim() !== '' && !this.svc.actionBusy)
                 .onClick(async () => { await this.saveRename(); })
@@ -1777,19 +1786,19 @@ export struct NikonCloudPage {
               Text($r('app.string.nikon_cloud_badge_nikon'))
                 .fontSize(FontSize.Caption)
                 .lineHeight(LineHeight.Caption)
-                .fontColor($r('app.color.primary'))
+                .fontColor(ThemeColor.text())
                 .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-                .backgroundColor($r('app.color.primary_soft'))
+                .backgroundColor(ThemeColor.soft())
                 .borderRadius(Radius.Chip)
             } else if (this.hasCreator(this.detailRecipe)) {
               Text(this.detailRecipe.creator)
                 .fontSize(FontSize.Caption)
-                .fontColor($r('app.color.primary'))
+                .fontColor(ThemeColor.text())
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .constraintSize({ maxWidth: 160 })
                 .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-                .backgroundColor($r('app.color.primary_soft'))
+                .backgroundColor(ThemeColor.soft())
                 .borderRadius(Radius.Chip)
             }
             if (this.recipeDate(this.detailRecipe) !== '') {
@@ -1808,7 +1817,7 @@ export struct NikonCloudPage {
             LoadingProgress()
               .width(16)
               .height(16)
-              .color($r('app.color.primary'))
+              .color(ThemeColor.text())
             Text($r('app.string.nikon_cloud_detail_loading'))
               .fontSize(FontSize.Caption)
               .fontColor($r('app.color.text_tertiary'))
@@ -1823,7 +1832,7 @@ export struct NikonCloudPage {
               .layoutWeight(1)
             Text($r('app.string.nikon_cloud_retry'))
               .fontSize(FontSize.Caption)
-              .fontColor($r('app.color.primary'))
+              .fontColor(ThemeColor.text())
               .onClick(() => { this.retryDetail(); })
           }
           .width('100%')
@@ -1954,9 +1963,9 @@ export struct NikonCloudPage {
           .height(40)
           .fontSize(FontSize.Caption)
           .fontColor(this.isSaved(this.detailRecipe)
-            ? $r('app.color.text_tertiary') : $r('app.color.primary'))
+            ? $r('app.color.text_tertiary') : ThemeColor.text())
           .backgroundColor(this.isSaved(this.detailRecipe)
-            ? $r('app.color.bg_page') : $r('app.color.primary_soft'))
+            ? $r('app.color.bg_page') : ThemeColor.soft())
           .borderRadius(pillRadius(40))
           .layoutWeight(1)
           .enabled(!this.svc.actionBusy && !this.isSaved(this.detailRecipe))
@@ -1966,8 +1975,11 @@ export struct NikonCloudPage {
       Button($r('app.string.nikon_cloud_import_to_camera'))
         .height(40)
         .fontSize(FontSize.Caption)
-        .fontColor($r('app.color.text_on_primary'))
-        .backgroundColor($r('app.color.primary'))
+        .fontColor(ThemeColor.onFill())
+        .backgroundColor(ThemeColor.fill())
+        .linearGradient(ThemeColor.metalGradient())
+        .border(ThemeColor.metalBorder())
+        .clip(true)
         .borderRadius(pillRadius(40))
         .layoutWeight(1)
         .enabled(!this.svc.actionBusy && this.hasCameraAction(this.detailRecipe))
@@ -2009,7 +2021,7 @@ export struct NikonCloudPage {
               .layoutWeight(1)
             Text($r('app.string.nikon_cloud_filter_reset'))
               .fontSize(FontSize.Section)
-              .fontColor($r('app.color.primary'))
+              .fontColor(ThemeColor.text())
               .onClick(() => { this.applyQuery('', '', '', 0); })
           }
           .width('100%')
@@ -2184,8 +2196,11 @@ export struct NikonCloudPage {
           .width('100%')
           .height(44)
           .fontSize(FontSize.Body)
-          .fontColor($r('app.color.text_on_primary'))
-          .backgroundColor($r('app.color.primary'))
+          .fontColor(ThemeColor.onFill())
+          .backgroundColor(ThemeColor.fill())
+          .linearGradient(ThemeColor.metalGradient())
+          .border(ThemeColor.metalBorder())
+          .clip(true)
           .borderRadius(pillRadius(44))
           .onClick(() => { this.auxOpen = false; })
       }
@@ -2236,8 +2251,11 @@ export struct NikonCloudPage {
           .layoutWeight(1)
           .height(44)
           .fontSize(FontSize.Body)
-          .fontColor($r('app.color.text_on_primary'))
-          .backgroundColor($r('app.color.primary'))
+          .fontColor(ThemeColor.onFill())
+          .backgroundColor(ThemeColor.fill())
+          .linearGradient(ThemeColor.metalGradient())
+          .border(ThemeColor.metalBorder())
+          .clip(true)
           .borderRadius(pillRadius(44))
           .enabled(this.bookEditorName.trim() !== '' && !this.svc.actionBusy)
           .onClick(async () => { await this.saveBook(); })
@@ -2270,7 +2288,7 @@ export struct NikonCloudPage {
         Row({ space: 8 }) {
           LoadingProgress()
             .width(16).height(16)
-            .color($r('app.color.primary'))
+            .color(ThemeColor.text())
           Text($r('app.string.nikon_cloud_access_code_loading'))
             .fontSize(FontSize.Caption)
             .fontColor($r('app.color.text_tertiary'))
@@ -2286,7 +2304,7 @@ export struct NikonCloudPage {
             .layoutWeight(1)
           Text($r('app.string.nikon_cloud_retry'))
             .fontSize(FontSize.Caption)
-            .fontColor($r('app.color.primary'))
+            .fontColor(ThemeColor.text())
             .onClick(() => { this.svc.loadAccessCode(); })
         }
         .width('100%')
@@ -2300,7 +2318,7 @@ export struct NikonCloudPage {
             .fontSize(28)
             .fontWeight(FontWeight.Bold)
             .letterSpacing(2)
-            .fontColor($r('app.color.primary'))
+            .fontColor(ThemeColor.text())
         }
         .width('100%')
         .padding({ top: 16, bottom: 16 })
@@ -2320,8 +2338,8 @@ export struct NikonCloudPage {
           .layoutWeight(1)
           .height(44)
           .fontSize(FontSize.Body)
-          .fontColor($r('app.color.primary'))
-          .backgroundColor($r('app.color.primary_soft'))
+          .fontColor(ThemeColor.text())
+          .backgroundColor(ThemeColor.soft())
           .borderRadius(pillRadius(44))
           .enabled(this.svc.accessCode !== '' && !this.svc.accessCodeBusy)
           .onClick(() => {
@@ -2333,8 +2351,11 @@ export struct NikonCloudPage {
           .layoutWeight(1)
           .height(44)
           .fontSize(FontSize.Body)
-          .fontColor($r('app.color.text_on_primary'))
-          .backgroundColor($r('app.color.primary'))
+          .fontColor(ThemeColor.onFill())
+          .backgroundColor(ThemeColor.fill())
+          .linearGradient(ThemeColor.metalGradient())
+          .border(ThemeColor.metalBorder())
+          .clip(true)
           .borderRadius(pillRadius(44))
           .onClick(() => { this.auxOpen = false; })
       }
@@ -2373,7 +2394,7 @@ export struct NikonCloudPage {
           Text($r('app.string.nikon_cloud_firmware_latest', this.firmwareLatest))
             .fontSize(FontSize.Caption)
             .lineHeight(LineHeight.Caption)
-            .fontColor($r('app.color.primary'))
+            .fontColor(ThemeColor.text())
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
@@ -2418,8 +2439,11 @@ export struct NikonCloudPage {
         .width('100%')
         .height(44)
         .fontSize(FontSize.Body)
-        .fontColor($r('app.color.text_on_primary'))
-        .backgroundColor($r('app.color.primary'))
+        .fontColor(ThemeColor.onFill())
+        .backgroundColor(ThemeColor.fill())
+        .linearGradient(ThemeColor.metalGradient())
+        .border(ThemeColor.metalBorder())
+        .clip(true)
         .borderRadius(pillRadius(44))
         .onClick(() => { this.auxOpen = false; })
     }
@@ -2543,7 +2567,7 @@ export struct NikonCloudPage {
             Column({ space: 12 }) {
               LoadingProgress()
                 .width(32).height(32)
-                .color($r('app.color.primary'))
+                .color(ThemeColor.text())
               Text($r('app.string.nikon_cloud_loading'))
                 .fontSize(FontSize.Body)
                 .fontColor($r('app.color.text_secondary'))

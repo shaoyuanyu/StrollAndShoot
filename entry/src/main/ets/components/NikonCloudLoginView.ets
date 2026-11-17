@@ -16,6 +16,7 @@ import {
   RowHeight,
   pillRadius
 } from '../utils/UiTokens';
+import { ThemeColor } from '../utils/ThemeColor';
 
 @ComponentV2
 export struct NikonCloudLoginView {
@@ -173,7 +174,7 @@ export struct NikonCloudLoginView {
   SavePasswordRow() {
     Row({ space: 10 }) {
       Toggle({ type: ToggleType.Checkbox, isOn: this.savePassword })
-        .selectedColor($r('app.color.primary'))
+        .selectedColor(ThemeColor.fill())
         .enabled(!this.svc.authBusy)
         .onChange((isOn: boolean) => { this.onSavePasswordChanged(isOn); })
 
@@ -305,8 +306,8 @@ export struct NikonCloudLoginView {
               .width(110)
               .height(32)
               .fontSize(FontSize.Caption)
-              .fontColor($r('app.color.primary'))
-              .backgroundColor($r('app.color.primary_soft'))
+              .fontColor(ThemeColor.text())
+              .backgroundColor(ThemeColor.soft())
               .borderRadius(pillRadius(32))
               .enabled(this.countdown === 0 && !this.svc.authBusy)
               .onClick(() => { this.onSendCode(); })
@@ -338,7 +339,7 @@ export struct NikonCloudLoginView {
           if (this.svc.authBusy) {
             LoadingProgress()
               .width(18).height(18)
-              .color($r('app.color.text_on_primary'))
+              .color(ThemeColor.onFill())
           }
           Text(this.svc.authBusy
             ? $r('app.string.nikon_cloud_logging_in')
@@ -346,13 +347,16 @@ export struct NikonCloudLoginView {
             .fontSize(FontSize.CardTitle)
             .fontWeight(FontWeight.Medium)
             .lineHeight(LineHeight.CardTitle)
-            .fontColor($r('app.color.text_on_primary'))
+            .fontColor(ThemeColor.onFill())
         }
         .alignItems(VerticalAlign.Center)
       }
       .width('100%')
       .height(ControlHeight.Bar)
-      .backgroundColor($r('app.color.primary'))
+      .backgroundColor(ThemeColor.fill())
+      .linearGradient(ThemeColor.metalGradient())
+      .border(ThemeColor.metalBorder())
+      .clip(true)
       .borderRadius(pillRadius(ControlHeight.Bar))
       .enabled(!this.svc.authBusy)
       .onClick(() => { this.onLogin(); })
@@ -385,19 +389,22 @@ export struct NikonCloudLoginView {
           if (this.svc.authBusy) {
             LoadingProgress()
               .width(18).height(18)
-              .color($r('app.color.text_on_primary'))
+              .color(ThemeColor.onFill())
           }
           Text($r('app.string.nikon_cloud_enter_demo'))
             .fontSize(FontSize.CardTitle)
             .fontWeight(FontWeight.Medium)
             .lineHeight(LineHeight.CardTitle)
-            .fontColor($r('app.color.text_on_primary'))
+            .fontColor(ThemeColor.onFill())
         }
         .alignItems(VerticalAlign.Center)
       }
       .width('100%')
       .height(ControlHeight.Bar)
-      .backgroundColor($r('app.color.primary'))
+      .backgroundColor(ThemeColor.fill())
+      .linearGradient(ThemeColor.metalGradient())
+      .border(ThemeColor.metalBorder())
+      .clip(true)
       .borderRadius(pillRadius(ControlHeight.Bar))
       .enabled(!this.svc.authBusy)
       .onClick(() => { this.onEnterDemo(); })

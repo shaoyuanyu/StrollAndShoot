@@ -1,5 +1,6 @@
 import { WindowUtils } from '../utils/WindowUtils';
 import { ControlHeight, FontSize, IconSize, pillRadius } from '../utils/UiTokens';
+import { ThemeColor } from '../utils/ThemeColor';
 
 /**
  * 二级页头部：返回键 + 主标题 + 副标题。
@@ -55,7 +56,7 @@ export struct PageHeader {
         Button(this.actionText)
           .fontSize(FontSize.Body)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.primary'))
+          .fontColor(ThemeColor.text())
           .height(ControlHeight.Pill)
           .padding({ left: 12, right: 12 })
           .backgroundColor(Color.Transparent)

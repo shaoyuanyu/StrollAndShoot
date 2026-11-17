@@ -17,6 +17,8 @@ import { L10n } from '../utils/L10n';
 import { formatDayKey } from '../utils/DateTimeText';
 import type { GpsRecord } from '../model/PhotoEntry';
 import { GlassEffect } from '../utils/GlassEffect';
+import { ThemeColor } from '../utils/ThemeColor';
+import { ThemeColorStore } from '../model/ThemeColorStore';
 
 @Builder
 export function GpsTrackViewerPageBuilder() {
@@ -92,7 +94,7 @@ struct GpsPointRow {
               Text(this.timeText())
                 .fontSize(FontSize.CardTitle)
                 .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.primary'))
+                .fontColor(ThemeColor.text())
               if (this.isFirst || this.isLast) {
                 Text(this.isFirst
                   ? $r('app.string.gps_start_point') : $r('app.string.gps_end_point'))
@@ -126,7 +128,7 @@ struct GpsPointRow {
           .width('100%')
           .alignItems(HorizontalAlign.Start)
           .padding({ left: 8, right: 8, top: 14, bottom: 14 })
-          .backgroundColor($r('app.color.primary_soft'))
+          .backgroundColor(ThemeColor.soft())
           .borderRadius(Radius.Inner)
           .onClick(() => { this.onSelect(); })
         }
@@ -212,7 +214,7 @@ struct GpsGroupHeader {
       Row({ space: 10 }) {
       SymbolGlyph(this.icon())
         .fontSize(IconSize.Body)
-        .fontColor([$r('app.color.primary')])
+        .fontColor([ThemeColor.text()])
 
       Column({ space: 3 }) {
         Row({ space: 6 }) {
@@ -226,7 +228,7 @@ struct GpsGroupHeader {
           Text(this.stationary
             ? $r('app.string.gps_stationary') : $r('app.string.gps_moving'))
             .fontSize(FontSize.Micro)
-            .fontColor($r('app.color.primary'))
+            .fontColor(ThemeColor.text())
             .maxLines(1)
         }
         .width('100%')
@@ -272,6 +274,7 @@ export struct GpsTrackViewerPage {
   private pageInfos: NavPathStack = new NavPathStack();
   @Local gps: GpsRecorder = GpsRecorder.getInstance();
   @Local day: string = '';
+  @Local themeStore: ThemeColorStore = ThemeColorStore.getInstance();
   @Local track: GpsDayTrack | null = null;
   @Local mapReady: boolean = false;
   /** 内部兜底状态（未签名 / 不支持 / 超时 / 失败），只用于分支判断，不直接显示。 */
@@ -677,6 +680,24 @@ export struct GpsTrackViewerPage {
     this.loadTrack();
   }
 
+  @Monitor('themeStore.themeKey')
+  onThemeColorChanged(): void {
+    this.drawTrack();
+  }
+
+  @Monitor('themeStore.dark')
+  onThemeDarkChanged(): void {
+    const c = this.controller;
+    if (c !== undefined && this.mapReady) {
+      try {
+        c.setDayNightMode(this.isDark() ? mapCommon.DayNightMode.NIGHT : mapCommon.DayNightMode.DAY);
+      } catch (_e) {
+        // 地图已销毁时忽略
+      }
+    }
+    this.drawTrack();
+  }
+
   private clearSelection(): void {
     this.selectedIndex = -1;
     this.sliderValue = 0;
@@ -804,7 +825,7 @@ export struct GpsTrackViewerPage {
   }
 
   private trackColor(): number {
-    return this.isDark() ? 0xFF4C91FF : 0xFF0A59F7;
+    return ThemeColor.canvasInt();
   }
 
   private casingColor(): number {
@@ -1064,7 +1085,7 @@ export struct GpsTrackViewerPage {
         title: $r('app.string.gps_clear_mock_day_title'),
         message: $r('app.string.gps_clear_mock_day_message'),
         autoCancel: true,
-        primaryButton: { value: $r('app.string.common_cancel'), action: () => {} },
+        primaryButton: { value: $r('app.string.common_cancel'), fontColor: ThemeColor.text(), action: () => {} },
         secondaryButton: {
           value: $r('app.string.common_clear'),
           fontColor: $r('app.color.button_danger'),
@@ -1083,7 +1104,7 @@ export struct GpsTrackViewerPage {
       message: $r('app.string.gps_delete_day_message', this.dayLabel(),
         L10n.plural('record_count', this.pointCount(), this.pointCount())),
       autoCancel: true,
-      primaryButton: { value: $r('app.string.common_cancel'), action: () => {} },
+      primaryButton: { value: $r('app.string.common_cancel'), fontColor: ThemeColor.text(), action: () => {} },
       secondaryButton: {
         value: $r('app.string.common_delete'),
         fontColor: $r('app.color.button_danger'),
@@ -1172,7 +1193,7 @@ export struct GpsTrackViewerPage {
             if (this.isMockTrack()) {
               Text($r('app.string.gps_mock_track'))
                 .fontSize(FontSize.Micro)
-                .fontColor($r('app.color.primary'))
+                .fontColor(ThemeColor.text())
             }
           }
           .alignItems(VerticalAlign.Center)
@@ -1190,8 +1211,8 @@ export struct GpsTrackViewerPage {
           Button($r('app.string.gps_back_to_full'))
             .fontSize(FontSize.Caption)
             .height(30)
-            .fontColor($r('app.color.primary'))
-            .backgroundColor($r('app.color.primary_soft'))
+            .fontColor(ThemeColor.text())
+            .backgroundColor(ThemeColor.soft())
             .borderRadius(pillRadius(30))
             .padding({ left: 12, right: 12 })
             .onClick(() => { this.fitTrack(); })
@@ -1207,7 +1228,7 @@ export struct GpsTrackViewerPage {
             .fontColor($r('app.color.text_primary'))
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.figure_walk'))
-              .fontSize(IconSize.Small).fontColor([$r('app.color.primary')])
+              .fontSize(IconSize.Small).fontColor([ThemeColor.text()])
             Text($r('app.string.gps_distance')).fontSize(FontSize.Micro).fontColor($r('app.color.text_tertiary'))
           }
         }
@@ -1221,7 +1242,7 @@ export struct GpsTrackViewerPage {
             .fontColor($r('app.color.text_primary'))
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.clock'))
-              .fontSize(IconSize.Small).fontColor([$r('app.color.primary')])
+              .fontSize(IconSize.Small).fontColor([ThemeColor.text()])
             Text($r('app.string.gps_duration')).fontSize(FontSize.Micro).fontColor($r('app.color.text_tertiary'))
           }
         }
@@ -1238,7 +1259,7 @@ export struct GpsTrackViewerPage {
             .fontColor($r('app.color.text_primary'))
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.location_north_up_right_fill'))
-              .fontSize(IconSize.Small).fontColor([$r('app.color.primary')])
+              .fontSize(IconSize.Small).fontColor([ThemeColor.text()])
             Text($r('app.string.gps_records_label')).fontSize(FontSize.Micro).fontColor($r('app.color.text_tertiary'))
           }
         }
@@ -1256,9 +1277,9 @@ export struct GpsTrackViewerPage {
           step: 1
         })
           .width('100%')
-          .selectedColor($r('app.color.primary'))
+          .selectedColor(ThemeColor.fill())
           .trackColor($r('app.color.divider'))
-          .blockColor($r('app.color.primary'))
+          .blockColor(ThemeColor.fill())
           .trackThickness(3)
           .onChange((value: number, mode: SliderChangeMode) => {
             this.onScrub(value, mode);

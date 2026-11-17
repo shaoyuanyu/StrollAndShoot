@@ -9,6 +9,8 @@ import { MapCapability } from '../utils/MapCapability';
 import { L10n } from '../utils/L10n';
 import { FontSize, IconSize, Radius } from '../utils/UiTokens';
 import { GlassEffect } from '../utils/GlassEffect';
+import { ThemeColor } from '../utils/ThemeColor';
+import { ThemeColorStore } from '../model/ThemeColorStore';
 
 /** 预览图上的折线最多保留多少个点；缩略图只有 190vp 高，再多也看不出来。 */
 const PREVIEW_MAX_POINTS = 1200;
@@ -34,6 +36,7 @@ export struct GpsTrackMap {
   @Event onOpen: () => void = () => {};
 
   @Local mapReady: boolean = false;
+  @Local themeStore: ThemeColorStore = ThemeColorStore.getInstance();
   /** 内部兜底状态（未签名 / 不支持 / 超时 / 失败），只用于分支判断，不直接显示。 */
   @Local mapError: string = '';
 
@@ -124,6 +127,24 @@ export struct GpsTrackMap {
     this.drawTrack();
   }
 
+  @Monitor('themeStore.themeKey')
+  onThemeColorChanged(): void {
+    this.drawTrack();
+  }
+
+  @Monitor('themeStore.dark')
+  onThemeDarkChanged(): void {
+    const c = this.controller;
+    if (c !== undefined && this.mapReady) {
+      try {
+        c.setDayNightMode(this.isDark() ? mapCommon.DayNightMode.NIGHT : mapCommon.DayNightMode.DAY);
+      } catch (_e) {
+        // 地图已销毁时忽略
+      }
+    }
+    this.drawTrack();
+  }
+
   private isDark(): boolean {
     return WindowUtils.isDarkMode(this.getUIContext().getHostContext());
   }
@@ -168,7 +189,7 @@ export struct GpsTrackMap {
   }
 
   private trackColor(): number {
-    return this.isDark() ? 0xFF4C91FF : 0xFF0A59F7;
+    return ThemeColor.canvasInt();
   }
 
   /** WGS84 → GCJ02。坐标级缓存：新增一个定位只多转一个点。 */

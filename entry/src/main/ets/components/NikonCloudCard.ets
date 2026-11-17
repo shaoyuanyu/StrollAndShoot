@@ -5,6 +5,7 @@
  * 图片优先用服务端 URL，没有 URL 或加载失败时用方案自带双色渐变占位。
  */
 import { FontSize, IconSize, LineHeight, Radius, pillRadius } from '../utils/UiTokens';
+import { ThemeColor } from '../utils/ThemeColor';
 import { NikonCamera, NikonCameraSlot, NikonRecipe, NikonRecipeSetting } from '../model/NikonCloudModels';
 
 /** 组件默认值：ArkTS 的 @Param 不支持 undefined，用完整对象兜底。 */
@@ -236,11 +237,11 @@ export struct NikonCameraRow {
       Stack() {
         SymbolGlyph($r('sys.symbol.camera'))
           .fontSize(IconSize.Large)
-          .fontColor([$r('app.color.primary')])
+          .fontColor([ThemeColor.text()])
       }
       .width(44).height(44)
       .borderRadius(Radius.Inner)
-      .backgroundColor($r('app.color.primary_soft'))
+      .backgroundColor(ThemeColor.soft())
 
       Column({ space: 4 }) {
         // 相机名独占第一行，不再和连接状态抢宽度；长名称最多两行。
@@ -257,7 +258,7 @@ export struct NikonCameraRow {
 
           SymbolGlyph(this.selected ? $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.circle'))
             .fontSize(IconSize.Large)
-            .fontColor([this.selected ? $r('app.color.primary') : $r('app.color.text_tertiary')])
+            .fontColor([this.selected ? ThemeColor.text() : $r('app.color.text_tertiary')])
             .flexShrink(0)
         }
         .width('100%')
@@ -317,7 +318,7 @@ export struct NikonCameraRow {
             this.latestFirmwareValue()))
             .fontSize(FontSize.Caption)
             .lineHeight(LineHeight.Caption)
-            .fontColor($r('app.color.primary'))
+            .fontColor(ThemeColor.text())
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
@@ -416,7 +417,7 @@ export struct NikonCameraSlotCard {
         Button() {
           SymbolGlyph($r('sys.symbol.xmark'))
             .fontSize(IconSize.Small)
-            .fontColor([$r('app.color.text_on_primary')])
+            .fontColor([$r('app.color.text_on_dark')])
         }
         .width(24).height(24)
         .borderRadius(pillRadius(24))
@@ -526,7 +527,7 @@ export function NikonLoadingCard() {
   Row({ space: 10 }) {
     LoadingProgress()
       .width(20).height(20)
-      .color($r('app.color.primary'))
+      .color(ThemeColor.text())
     Text($r('app.string.nikon_cloud_loading'))
       .fontSize(FontSize.Body)
       .fontColor($r('app.color.text_secondary'))
@@ -557,8 +558,8 @@ export struct NikonCloudErrorBar {
       Button($r('app.string.nikon_cloud_retry'))
         .height(30)
         .fontSize(FontSize.Caption)
-        .fontColor($r('app.color.primary'))
-        .backgroundColor($r('app.color.primary_soft'))
+        .fontColor(ThemeColor.text())
+        .backgroundColor(ThemeColor.soft())
         .onClick(() => { this.onRetry(); })
     }
     .width('100%')
@@ -581,15 +582,18 @@ export struct NikonChip {
       .lineHeight(LineHeight.Section)
       .fontWeight(FontWeight.Medium)
       .fontColor(this.selected
-        ? $r('app.color.text_on_primary')
+        ? ThemeColor.onFill()
         : $r('app.color.text_primary'))
       .height(34)
       .maxLines(1)
       .padding({ left: 14, right: 14 })
       .textAlign(TextAlign.Center)
       .backgroundColor(this.selected
-        ? $r('app.color.primary')
+        ? ThemeColor.fill()
         : $r('app.color.bg_surface'))
+      .linearGradient(this.selected ? ThemeColor.metalGradient() : undefined)
+      .border(this.selected ? ThemeColor.metalBorder() : ThemeColor.noBorder())
+      .clip(true)
       .borderRadius(pillRadius(34))
       .onClick(() => { this.onTap(); })
   }

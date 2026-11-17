@@ -23,10 +23,13 @@ import {
   VIEWER_TITLE_BAR_HEIGHT
 } from '../CustomTransition/PhotoMorph';
 import { RectInfoInPx } from '../utils/ComponentAttrUtils';
+import { PhotoFrame, PhotoFrameSize } from '../utils/PhotoFrame';
+import { DoubleTap } from '../utils/DoubleTap';
 import { WindowUtils } from '../utils/WindowUtils';
 import { ControlHeight, FontSize, IconSize, Radius } from '../utils/UiTokens';
 import { formatCaptureTime } from '../utils/DateTimeText';
 import { GlassEffect } from '../utils/GlassEffect';
+import { ThemeColor } from '../utils/ThemeColor';
 
 const TAG = 'PhotoViewer';
 const DOMAIN = 0x0001;
@@ -488,20 +491,30 @@ struct ZoomableImage {
     if (Date.now() - this.panEndAt < this.PAN_DBLTAP_DEBOUNCE_MS) {
       return;
     }
-    if (this.zoom.scale > 1.0) {
-      this.onZoomChange(false);
-      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => { this.reset(); });
-      return;
-    }
     const fl = e?.fingerList;
     const tx = (fl && fl.length > 0) ? fl[0].localX : this.compW / 2;
     const ty = (fl && fl.length > 0) ? fl[0].localY : this.compH / 2;
+    // 双击只在照片上生效：图片区域比照片大（Contain 的信箱区），
+    // 以前点空白也会放大，锚点落在画面外，照片被推到一侧（横拍照片尤其明显）。
+    if (!this.tapOnPhoto(tx, ty)) {
+      return;
+    }
+    if (this.zoom.scale > 1.0) {
+      this.onZoomChange(false);
+      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => { this.reset(); });
+      // 复位后必须把「当前变换」同步给页面：返回转场拿 curZoomScale 当收回起点，
+      // 漏报的话会拿着上一次放大到 2.5x 的矩形开始收，画面先跳到放大态再缩
+      // （真机/模拟器日志里是 `pop: rect=-274.3,75.8 914.3x609.5` 这种 2.5x 起点）。
+      this.reportTransform();
+      this.onGestureEnd();
+      return;
+    }
     const iw = this.imgW;
     const ih = this.imgH;
     const il = (this.compW - iw) / 2;
     const it = (this.compH - ih) / 2;
-    this.zoomCenterX = iw > 0 ? (tx - il) / iw : 0.5;
-    this.zoomCenterY = ih > 0 ? (ty - it) / ih : 0.5;
+    this.zoomCenterX = iw > 0 ? Math.max(0, Math.min(1, (tx - il) / iw)) : 0.5;
+    this.zoomCenterY = ih > 0 ? Math.max(0, Math.min(1, (ty - it) / ih)) : 0.5;
     this.lastScale = 1.0;
     this.lastOffX = 0;
     this.lastOffY = 0;
@@ -514,6 +527,12 @@ struct ZoomableImage {
       this.reportTransform();
     });
     this.onGestureEnd();
+  }
+
+  /** 点（本组件局部坐标）是否落在当前显示的照片上（含缩放与平移）。 */
+  private tapOnPhoto(x: number, y: number): boolean {
+    return PhotoFrame.hit(x, y, this.compW, this.compH,
+      this.imgW * this.zoom.scale, this.imgH * this.zoom.scale, this.zoom.x, this.zoom.y);
   }
 
   build() {
@@ -564,6 +583,13 @@ struct MainImageView {
   @Event onPinchState: (active: boolean) => void = () => {};
   /** 手势结束时的变换快照，转给页面做返回转场起点。 */
   @Event onTransform: (scale: number, offX: number, offY: number) => void = () => {};
+  /**
+   * 本组件区域尺寸（vp）。
+   * 占位面板与加载遮罩要贴成照片的比例，而照片在区域里是按 `Contain` 等比居中
+   * 的（横拍照片上下有信箱区），所以必须知道区域大小才能算出显示矩形。
+   */
+  @Local areaW: number = 0;
+  @Local areaH: number = 0;
 
   /**
    * 当前应显示的位图：全尺寸优先，否则用缩略图。
@@ -583,6 +609,30 @@ struct MainImageView {
     return this.state !== null && this.state.fullPm !== null;
   }
 
+  /**
+   * 照片在本组件里的显示尺寸（`Contain` 等比居中）。
+   * 尺寸未知时返回 (0, 0)，由 `frameWidth/frameHeight` 退回整块区域。
+   */
+  private photoFrame(): PhotoFrameSize {
+    const st = this.state;
+    if (st === null) {
+      return new PhotoFrameSize();
+    }
+    return PhotoFrame.contained(st.photoW, st.photoH, this.areaW, this.areaH);
+  }
+
+  /** 照片显示宽度（vp）；尺寸未知时退回整块区域。 */
+  private frameWidth(): Length {
+    const frame = this.photoFrame();
+    return frame.width > 0 && frame.height > 0 ? frame.width : '100%';
+  }
+
+  /** 照片显示高度（vp）；尺寸未知时退回整块区域。 */
+  private frameHeight(): Length {
+    const frame = this.photoFrame();
+    return frame.width > 0 && frame.height > 0 ? frame.height : '100%';
+  }
+
   build() {
     Stack() {
       if (this.photo !== null && this.state !== null) {
@@ -599,6 +649,8 @@ struct MainImageView {
             onTransform: this.onTransform
           })
         } else {
+          // 占位面板按照片的显示矩形摆放（而不是铺满整块图片区域）：
+          // 横拍照片在区域上下有信箱区，铺满会变成一块竖拍比例的整页灰板。
           Column() {
             Text(this.photo.filename)
               .fontSize(FontSize.Body).fontColor($r('app.color.viewer_text_secondary'))
@@ -609,19 +661,21 @@ struct MainImageView {
                 .fontSize(FontSize.Caption).fontColor($r('app.color.viewer_text_tertiary')).margin({ top: 8 })
             }
           }
-          .width('100%').height('100%')
+          .width(this.frameWidth()).height(this.frameHeight())
           .justifyContent(FlexAlign.Center)
           .backgroundColor($r('app.color.viewer_placeholder_bg'))
         }
       }
 
       if (this.state !== null && this.state.spinnerOn) {
+        // 加载遮罩同样贴照片：有缩略图在上面时只压暗照片本身，
+        // 没有缩略图时正好盖住占位面板，两种状态都不会露出整页灰块。
         Column() {
           LoadingProgress()
             .color($r('app.color.text_on_dark'))
             .width(48).height(48)
         }
-        .width('100%').height('100%')
+        .width(this.frameWidth()).height(this.frameHeight())
         .justifyContent(FlexAlign.Center)
         .backgroundColor($r('app.color.viewer_scrim'))
         .hitTestBehavior(HitTestMode.None)
@@ -651,6 +705,16 @@ struct MainImageView {
       }
     }
     .width('100%').height('100%')
+    // 记录区域尺寸：占位面板 / 加载遮罩要按它换算照片的显示矩形。
+    // 只有区域真的变化时才写 @Local，避免 onAreaChange 反过来触发无谓的重建。
+    .onAreaChange((_o: Area, n: Area) => {
+      const w = n.width as number;
+      const h = n.height as number;
+      if (w > 0 && h > 0 && (w !== this.areaW || h !== this.areaH)) {
+        this.areaW = w;
+        this.areaH = h;
+      }
+    })
   }
 }
 
@@ -717,7 +781,7 @@ struct ThumbCellView {
           .objectFit(ImageFit.Cover)
           .width('100%').height('100%')
           .borderRadius(Radius.Thumb)
-          .border({ width: this.borderWeight * 2, color: $r('app.color.viewer_accent'), radius: Radius.Thumb })
+          .border({ width: this.borderWeight * 2, color: ThemeColor.fill(), radius: Radius.Thumb })
       } else if (this.realIdx >= 0) {
         Column()
           .width('100%').height('100%')
@@ -863,6 +927,14 @@ export struct PhotoViewerScreen {
   private swipeActive: boolean = false;
   /** 这一笔触摸里出现过多指（捏合）：抬手时不要再当成单击/上滑。 */
   private multiTouchSeen: boolean = false;
+  /** 单击显隐的等待定时器：等满双击判定窗口再按单击处理；第二击会撤销它。 */
+  private chromeTapTimerId: number = -1;
+  /** 上一次「单击抬手」的时间与落点（vp，相对主 Swiper），用于双击判据。 */
+  private lastTapUpAt: number = 0;
+  private lastTapUpX: number = 0;
+  private lastTapUpY: number = 0;
+  /** 这一笔按下已判定为双击的第二击：抬手时不要再显隐。 */
+  private suppressTapToggle: boolean = false;
   /** MainScreen 传入：保存成功后同步画廊的已下载绿点。 */
   private notifyDownloadSaved: (() => void) | undefined = undefined;
   /** 显隐动画序号：淡出回调晚到时不误把刚唤出的控件收掉。 */
@@ -999,6 +1071,7 @@ export struct PhotoViewerScreen {
     this.destroyed = true;
     this.cancelStableTimer();
     this.cancelChromeTimer();
+    this.cancelChromeTapToggle();
     this.stopRectAnimation();
     this.cancelPopRetry();
     this.endThumbSettle();
@@ -1259,6 +1332,55 @@ export struct PhotoViewerScreen {
   }
 
   /**
+   * 单击照片显隐控件：等满双击判定窗口再按单击处理。
+   *
+   * 双击放大/复原在触摸层就是两次完整点击（每次抬手都会走 `onTouch` Up）。
+   * 以前第一下抬手就翻一次标题栏/操作栏、第二下又翻回来：观感是闪一下，
+   * 有时还会停在收起状态。现在单击先等 `DoubleTap.WINDOW_MS`（200ms）：
+   * 窗口内没有第二击就按单击显隐；第二击按下时由 `acceptSecondTapDown()`
+   * 撤销这次等待，并让第二击抬手时也不再显隐。
+   *
+   * 等待时长 = 判定窗口本身，**不再额外加余量**：窗口外的第二击本来就按
+   * 新的一次单击处理，加了余量只会让单击反应变慢。
+   */
+  private scheduleChromeToggle(x: number, y: number): void {
+    this.cancelChromeTapToggle();
+    this.lastTapUpAt = Date.now();
+    this.lastTapUpX = x;
+    this.lastTapUpY = y;
+    this.chromeTapTimerId = setTimeout(() => {
+      this.chromeTapTimerId = -1;
+      this.lastTapUpAt = 0;
+      this.toggleOverlay();
+    }, DoubleTap.WINDOW_MS);
+  }
+
+  private cancelChromeTapToggle(): void {
+    if (this.chromeTapTimerId >= 0) {
+      clearTimeout(this.chromeTapTimerId);
+      this.chromeTapTimerId = -1;
+    }
+  }
+
+  /**
+   * 第二击按下：命中双击判据（`DoubleTap.isSecondTap`）就撤销第一击排队的
+   * 单击显隐，并让这一击抬手时也不再显隐。返回值存进 `suppressTapToggle`。
+   *
+   * 判据：上一指抬起 → 下一指按下 ≤ 200ms（`DoubleTap.WINDOW_MS`）、两次点击
+   * 落点距离 ≤ 60vp（`DoubleTap.POSITION_VP`）；缩放本身仍由 `ZoomableImage`
+   * 的 TapGesture 处理（系统窗口固定 300ms，见 `DoubleTap` 的注释）。
+   */
+  private acceptSecondTapDown(x: number, y: number): boolean {
+    if (!DoubleTap.isSecondTap(this.lastTapUpAt, this.lastTapUpX, this.lastTapUpY,
+      Date.now(), x, y)) {
+      return false;
+    }
+    this.cancelChromeTapToggle();
+    this.lastTapUpAt = 0;
+    return true;
+  }
+
+  /**
    * 照片区域的被动触摸采样：上滑打开详情面板。
    *
    * 用 `onTouch` 而不是再加一个 PanGesture：照片/缩略图/Swiper 已经有自己的
@@ -1276,6 +1398,8 @@ export struct PhotoViewerScreen {
         this.swipeActive = false;
         return;
       }
+      // 双击的第二击：撤销第一击排队的控件显隐（缩放由 ZoomableImage 处理）
+      this.suppressTapToggle = this.acceptSecondTapDown(t.x, t.y);
       this.swipeDownX = t.x;
       this.swipeDownY = t.y;
       this.swipeUpDy = 0;
@@ -1297,6 +1421,7 @@ export struct PhotoViewerScreen {
       // 手势被系统取消（来电、三指、与捏合冲突）时只复位，不能当成单击，
       // 否则一次被取消的触摸也会把标题栏/缩略图条收起来。
       this.swipeActive = false;
+      this.suppressTapToggle = false;
       return;
     }
     if (event.type === TouchType.Up) {
@@ -1304,14 +1429,21 @@ export struct PhotoViewerScreen {
         // 捏合结束的那次抬手不能触发控件显隐/详情
         this.multiTouchSeen = false;
         this.swipeActive = false;
+        this.suppressTapToggle = false;
         return;
       }
       const dx = t !== null ? t.x - this.swipeDownX : 0;
       const dy = t !== null ? t.y - this.swipeDownY : 0;
+      const suppressTap = this.suppressTapToggle;
+      this.suppressTapToggle = false;
       if (this.swipeActive) {
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
-          // 单击照片：显示 / 隐藏标题栏与缩略图条
-          this.toggleOverlay();
+          // 单击照片：显示 / 隐藏标题栏与缩略图条。
+          // 双击的第二击已经撤销了第一击的排队，这里直接跳过。
+          if (!suppressTap) {
+            this.scheduleChromeToggle(t !== null ? t.x : this.swipeDownX,
+              t !== null ? t.y : this.swipeDownY);
+          }
         } else if (!this.isZoomed && this.swipeUpDy <= -DETAILS_SWIPE_UP_VP &&
                    Math.abs(dx) < DETAILS_SWIPE_UP_VP * 1.5) {
           // 上滑打开详情面板
@@ -2235,7 +2367,7 @@ export struct PhotoViewerScreen {
           : $r('sys.symbol.bookmark'))
           .fontSize(IconSize.Large)
           .fontColor([this.currentPhotoFavorite()
-            ? $r('app.color.viewer_accent')
+            ? ThemeColor.text()
             : $r('app.color.viewer_chrome_text')])
           .width(IconSize.Large).height(IconSize.Large)
 
@@ -2447,10 +2579,10 @@ export struct PhotoViewerScreen {
               Row({ space: 4 }) {
                 Text($r('app.string.viewer_detail_open_track'))
                   .fontSize(FontSize.Caption)
-                  .fontColor($r('app.color.primary'))
+                  .fontColor(ThemeColor.text())
                 SymbolGlyph($r('sys.symbol.chevron_right'))
                   .fontSize(IconSize.Small)
-                  .fontColor([$r('app.color.primary')])
+                  .fontColor([ThemeColor.text()])
               }
               .width('100%')
               .justifyContent(FlexAlign.End)
@@ -2827,6 +2959,8 @@ export struct PhotoViewerScreen {
    */
   private handleBack(): void {
     this.cancelPopRetry();
+    // 已经要退出这一页了，别让「单击显隐」的防抖在转场里再翻一次控件
+    this.cancelChromeTapToggle();
     this.popScrollRequested = false;
     this.popScrollSettled = 0;
     const curHandle = this.currentHandle();

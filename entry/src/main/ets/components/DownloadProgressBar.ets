@@ -1,5 +1,6 @@
 import type { DownloadProgress } from '../model/PhotoEntry';
 import { FontSize, IconSize, pillRadius } from '../utils/UiTokens';
+import { ThemeColor } from '../utils/ThemeColor';
 
 /**
  * 批量下载的进度浮岛。
@@ -77,7 +78,7 @@ export struct DownloadProgressBar {
         Progress({ value: this.percent(), total: 100, type: ProgressType.Ring })
           .width(44)
           .height(44)
-          .color(this.failed() ? $r('app.color.status_error') : $r('app.color.primary'))
+          .color(this.failed() ? $r('app.color.status_error') : ThemeColor.fill())
           // 轨道用专门的 progress_track：分栏线（divider）在半透明胶囊上太淡，
           // 环会看成一段“断弧”
           .backgroundColor($r('app.color.progress_track'))
@@ -85,7 +86,7 @@ export struct DownloadProgressBar {
         if (this.progress.phase === 'complete') {
           SymbolGlyph($r('sys.symbol.checkmark'))
             .fontSize(IconSize.Body)
-            .fontColor([$r('app.color.primary')])
+            .fontColor([ThemeColor.text()])
         } else if (this.countIsLong()) {
           // 上千张时「1234/5678」一行塞不进 44vp 的环，拆成两行：
           // 上行是已传张数（用户真正关心的），下行是总数，弱化处理
