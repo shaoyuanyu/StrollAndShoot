@@ -357,7 +357,7 @@ interface PhotoEntry {
 
 - `debug/NikonCloudMock.ets` 提供 15 条方案（12 条 Nikon + 3 条「我」）、3 个方案册、2 台相机（Z6III/Zf）与 9 槽位。`mockMode` 默认开、持久化；登录页标题栏第三段「离线演示」控制，关掉才走真实网络。
 - 已用真实账号（手机号 + 密码，2026-11-12 人工登录）验证：灵感库 144 条真实方案与缩略图、已保存 11 条、可用相机 1 台 Z50II、相机 9 个真实槽位与缩略图、详情 sheet、移除确认。2026-11-17 又验证了真实方案详情：`Mate Film by Choi matae` 的 `recipeDetail` 长文、`pictureControl`（灵活颜色/锐化/中等锐化/清晰度/对比度/饱和度为自定义曲线/-7）、`exif`（Z f、50mm、1/1600、f/1.4、ISO 100、AF-C、`02_c5`）都能在详情面板显示。密码登录曾用无效账号验证 401 错误提示。
-- 搜索/筛选/排序是纯本地逻辑，单测覆盖 `queryRecipes` / `pictureControlOptions`（8 个用例）；当前 Local Test 共 115 个，全部通过。
+- 搜索/筛选/排序是纯本地逻辑，单测覆盖 `queryRecipes` / `pictureControlOptions`（8 个用例）；当前 Local Test 共 118 个，全部通过。
 - **P0/P1 新增的写操作尚未真机复核**（2026-11-17）：方案册增删改、移入方案册、已保存改名、访问码、满槽替换仅完成实现与构建，模拟器/真机都没有跑过；其中 `publicbook`/`publicrecipe` 的 `userId` 口径最需要用真实账号确认一次。**不要在文档或提交里写成“已验证”**。
 - 相机列表的选中态/槽位使用 `/bff/recipe/camera` 的 deviceId；`/bff/home` 只用于补固件与连接状态，按序列号或名称匹配，两边 deviceId 不要混用。
 - **手机短信验证码登录尚未端到端验证**：需要真实手机号接收验证码；短信表单依赖 Keycloak 主题 HTML，主题改版会失效。
