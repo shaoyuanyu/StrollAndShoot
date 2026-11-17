@@ -543,6 +543,15 @@ hdc shell aa start -a EntryAbility -b <bundle> --ps shot ap_connected
 
 改动回退之后直接重新构建，hvigor 可能复用旧的构建产物，看起来像是回退没有生效。回退代码之后先清理：Linux 用 `hvigorw clean --no-daemon`，macOS 用 `devecocli build clean`。
 
+### `hdc install -r` 报成功，但包可能根本没换（2026-11-17 实测）
+
+改完代码 `install -r` 回了 `install bundle successfully`，设备上跑的还是旧界面——底部操作栏少一项、新页面打不开，代码和构建产物都查不出问题。
+
+- **判断依据**：`hdc -t <t> shell "bm dump -n <bundle>" | grep installTime`。覆盖安装前是 11-15 21:49，`-r` 两次之后仍是 11-15 21:49；`hdc uninstall` + `hdc install` 之后变成当下时间，界面也对了。
+- **结论**：`-r` 在同版本（`versionCode` 不变，子分支构建都沿用 `main` 的版本号）覆盖时可能是个 no-op，而且不报错。**改了代码却没生效时，先看 `installTime`，再卸载重装**，不要在代码里找 bug。
+- **代价**：`uninstall` 会清空应用数据（`SettingsStore`、模拟相机开关、下载记录、缩略图缓存）。模拟器上重开「模拟相机设备」再扫一次即可；真机上不要为验证随手卸载。
+- 覆盖安装前先 `aa force-stop`，别让旧进程在安装期间继续跑。
+
 ### 「取消」标记不要塞进通用的断开方法
 
 `BleCameraLink.disconnect()` 是「取消连接」按钮的入口，会置上用户取消标记
