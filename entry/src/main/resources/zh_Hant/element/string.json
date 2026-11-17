@@ -2665,14 +2665,6 @@
       "value": "原圖樣式不加邊框，切換其它樣式後可調整參數"
     },
     {
-      "name": "border_group_layout",
-      "value": "構圖"
-    },
-    {
-      "name": "border_group_canvas",
-      "value": "背景"
-    },
-    {
       "name": "border_margin",
       "value": "邊距"
     },

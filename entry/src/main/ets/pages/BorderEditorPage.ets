@@ -760,26 +760,25 @@ export struct BorderEditorPage {
     .height(44)
   }
 
-  /** 比例 / 对齐：标签一行 + 分段按钮一行，和滑块行的节奏对齐。 */
+  /** 比例 / 对齐：标签与分段按钮同一行，和滑块、开关行同一节奏。 */
   @Builder
   SegmentRow(label: ResourceStr, isRatio: boolean) {
-    Column() {
-      Row() {
-        Text(label)
-          .fontSize(FontSize.Body)
-          .fontColor($r('app.color.text_primary'))
+    Row() {
+      Text(label)
+        .fontSize(FontSize.Body)
+        .fontColor($r('app.color.text_primary'))
+      Column() {
+        if (isRatio) {
+          this.RatioPicker()
+        } else {
+          this.AlignPicker()
+        }
       }
-      .width('100%')
-      .height(24)
-
-      if (isRatio) {
-        this.RatioPicker()
-      } else {
-        this.AlignPicker()
-      }
+      .layoutWeight(1)
+      .margin({ left: 12 })
     }
     .width('100%')
-    .margin({ bottom: 6 })
+    .height(44)
   }
 
   /** 底色：标签在左、色块在右，和开关行的节奏一致。 */
@@ -888,17 +887,6 @@ export struct BorderEditorPage {
   }
 
   // ========== 调整面板 ==========
-
-  /** 分组标题：面板按「构图 / 背景 / 说明文字」三段组织，统一用这一种标题。 */
-  @Builder
-  SectionHeader(label: ResourceStr) {
-    Text(label)
-      .fontSize(FontSize.Section)
-      .fontWeight(FontWeight.Medium)
-      .fontColor($r('app.color.text_secondary'))
-      .width('100%')
-      .margin({ top: 16, bottom: 4 })
-  }
 
   /**
    * 说明文字开关行。
@@ -1077,14 +1065,12 @@ export struct BorderEditorPage {
               .textAlign(TextAlign.Center)
               .margin({ top: 48, bottom: 24 })
           } else {
-            // ===== 构图：比例 / 边距 / 圆角 =====
-            this.SectionHeader($r('app.string.border_group_layout'))
+            // 比例 / 边距 / 圆角
             this.SegmentRow($r('app.string.border_ratio'), true)
             this.SliderRow($r('app.string.border_margin'), BorderSlider.Margin)
             this.SliderRow($r('app.string.border_radius'), BorderSlider.Radius)
 
-            // ===== 背景：底色 / 模糊强度 =====
-            this.SectionHeader($r('app.string.border_group_canvas'))
+            // 底色 / 模糊强度
             if (!borderUsesBlur(this.options)) {
               this.ColorRow()
             }
@@ -1092,8 +1078,7 @@ export struct BorderEditorPage {
               this.SliderRow($r('app.string.border_blur_strength'), BorderSlider.Blur)
             }
 
-            // ===== 说明文字：字号 / 对齐 / 内容开关 / Logo 变体 =====
-            this.SectionHeader($r('app.string.border_info'))
+            // 字号 / 对齐 / 内容开关 / Logo 变体
             this.SliderRow($r('app.string.border_text_scale'), BorderSlider.TextScale)
             // 对齐只影响单栏样式，画册样式固定左右双栏
             if (this.options.preset !== BorderPreset.White &&
@@ -1153,7 +1138,7 @@ export struct BorderEditorPage {
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
-        .padding({ top: 2 })
+        .padding({ top: 4 })
       }
       .layoutWeight(1)
       // 面板内容比一屏长，滚动时给一条细滚动条提示还有内容（默认那条太粗，压窄压淡）
