@@ -2,6 +2,8 @@ import type { GpsRecord } from '../model/PhotoEntry';
 import { type GpsTrackBounds } from '../utils/GpsTrack';
 import { WindowUtils } from '../utils/WindowUtils';
 import { FontSize, Radius } from '../utils/UiTokens';
+import { ThemeColor } from '../utils/ThemeColor';
+import { ThemeColorStore } from '../model/ThemeColorStore';
 
 /** 归一化后的屏幕坐标（vp，相对本组件左上角）。 */
 interface SketchPoint {
@@ -39,6 +41,7 @@ export struct GpsTrackSketch {
 
   @Local viewWidth: number = 0;
   @Local viewHeight: number = 0;
+  @Local themeStore: ThemeColorStore = ThemeColorStore.getInstance();
 
   private canvasCtx: CanvasRenderingContext2D =
     new CanvasRenderingContext2D(new RenderingContextSettings(true));
@@ -51,9 +54,9 @@ export struct GpsTrackSketch {
     return WindowUtils.isDarkMode(this.getUIContext().getHostContext());
   }
 
-  /** Canvas 的 fillStyle 不吃 Resource，这里手写与 color.json 相同的值。 */
+  /** Canvas 的 fillStyle 不吃 Resource，品牌色从 ThemeColor 取当前主题的可读值。 */
   private primaryColor(): string {
-    return this.isDark() ? '#4C91FF' : '#0A59F7';
+    return ThemeColor.canvasHex();
   }
 
   private startColor(): string {
@@ -190,6 +193,16 @@ export struct GpsTrackSketch {
     this.draw();
   }
 
+  @Monitor('themeStore.themeKey')
+  onThemeColorChanged(): void {
+    this.draw();
+  }
+
+  @Monitor('themeStore.dark')
+  onThemeDarkChanged(): void {
+    this.draw();
+  }
+
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       // 底色：轻微渐变，和地图的浅色底区分开
@@ -200,7 +213,7 @@ export struct GpsTrackSketch {
           angle: 135,
           colors: [
             [$r('app.color.bg_page'), 0.0],
-            [$r('app.color.primary_light'), 1.0]
+            [ThemeColor.pale(), 1.0]
           ]
         })
 

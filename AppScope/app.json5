@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "io.github.shaoyuanyu.strollandshoot",
     "vendor": "example",
-    "versionCode": 1088000,
-    "versionName": "1.88.0",
+    "versionCode": 1089000,
+    "versionName": "1.89.0",
     "buildVersion": "1",
     "icon": "$media:layered_image",
     "label": "$string:app_name"

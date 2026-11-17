@@ -13,6 +13,7 @@ import { SavedCameraStore, type SavedCamera } from '../services/SavedCameraStore
 import { cameraStandeeLabel } from '../utils/CameraStandee';
 import { L10n } from '../utils/L10n';
 import { CardShadow, FontSize, IconSize, Radius } from '../utils/UiTokens';
+import { ThemeColor } from '../utils/ThemeColor';
 
 @Builder
 export function PairedCamerasPageBuilder() {
@@ -77,6 +78,7 @@ export struct PairedCamerasPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => {}
       },
       secondaryButton: {
@@ -109,9 +111,9 @@ export struct PairedCamerasPage {
   CurrentChip() {
     Text($r('app.string.camera_paired_current'))
       .fontSize(FontSize.Caption)
-      .fontColor($r('app.color.primary'))
+      .fontColor(ThemeColor.text())
       .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-      .backgroundColor($r('app.color.primary_soft'))
+      .backgroundColor(ThemeColor.soft())
       .borderRadius(Radius.Chip)
       .flexShrink(0)
   }

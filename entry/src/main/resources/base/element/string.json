@@ -861,6 +861,42 @@
       "value": "深色"
     },
     {
+      "name": "settings_theme_color",
+      "value": "主题色"
+    },
+    {
+      "name": "settings_metal",
+      "value": "金属质感"
+    },
+    {
+      "name": "settings_metal_hint",
+      "value": "用于主按钮、选中态与主题色块；仅尼康黄 / 索尼银有金属表面"
+    },
+    {
+      "name": "theme_harmony_blue",
+      "value": "鸿蒙蓝"
+    },
+    {
+      "name": "theme_nikon_yellow",
+      "value": "尼康黄"
+    },
+    {
+      "name": "theme_canon_red",
+      "value": "佳能红"
+    },
+    {
+      "name": "theme_sony_silver",
+      "value": "索尼银"
+    },
+    {
+      "name": "theme_fujifilm_red",
+      "value": "富士红"
+    },
+    {
+      "name": "theme_panasonic_blue",
+      "value": "松下蓝"
+    },
+    {
       "name": "settings_language",
       "value": "语言"
     },
