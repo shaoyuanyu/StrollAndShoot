@@ -70,7 +70,7 @@ export class BorderOptions {
   @Trace preset: BorderPreset = BorderPreset.White;
   /** 边距占照片短边的比例（0 ~ 0.30）。 */
   @Trace marginRatio: number = 0;
-  /** 照片圆角占照片短边的比例（0 ~ 0.20）。 */
+  /** 照片圆角的视觉半径占照片短边的比例（0 ~ 0.08），实际过渡延伸到 1.528 倍。 */
   @Trace radiusRatio: number = 0;
   /** 纯色底。模糊底不使用该字段。 */
   @Trace backgroundColor: string = '#FFFFFF';

@@ -29,6 +29,47 @@ export type BorderFontUnit = 'vp' | 'px';
 /** 文字超出可用宽度时最多缩到原字号的这个比例。 */
 const MIN_TEXT_FIT = 0.55;
 
+/**
+ * 连续圆角：过渡长度 = 1.528 × 视觉半径（Apple 连续圆角的比例），
+ * 控制点落在两条边上，所以与直边相切、交界处曲率为 0；
+ * `1 - 0.6926` 这个系数让 45° 处的曲率半径正好等于视觉半径。
+ *
+ * 正圆弧的曲率在直线与弧的交界处从 0 跳到 1/r，眼睛会看出「拿圆规切掉一块」；
+ * 连续圆角把曲率从 0 平滑升到最大再降回去，整段过渡没有接缝 —— 就是超椭圆
+ * （iOS / HarmonyOS 图标）那种「设计的圆角」，滑块的百分比仍是视觉半径。
+ */
+const CORNER_EXTENT = 1.528;
+const CORNER_HANDLE = 0.3074;
+
+/**
+ * 连续圆角矩形路径（四角对称，一条三次贝塞尔一个角）。
+ *
+ * 控制点落在两条边上，所以与直边相切、交界处曲率为 0；`r` 是视觉半径
+ * （45° 处的曲率半径），实际过渡沿边多延伸到 `1.528r`。
+ */
+function roundedRectPath(ctx: BorderCanvas, x: number, y: number,
+  w: number, h: number, r: number): void {
+  const limit = Math.min(w, h) / 2;
+  const rr = Math.min(r, limit);
+  if (rr <= 0) {
+    ctx.rect(x, y, w, h);
+    return;
+  }
+  // 过渡长度比半径长，短边一半是硬上限，避免两个角在中线打架
+  const a = Math.min(rr * CORNER_EXTENT, limit);
+  const q = a * CORNER_HANDLE;
+  ctx.moveTo(x + a, y);
+  ctx.lineTo(x + w - a, y);
+  ctx.bezierCurveTo(x + w - q, y, x + w, y + q, x + w, y + a);
+  ctx.lineTo(x + w, y + h - a);
+  ctx.bezierCurveTo(x + w, y + h - q, x + w - q, y + h, x + w - a, y + h);
+  ctx.lineTo(x + a, y + h);
+  ctx.bezierCurveTo(x + q, y + h, x, y + h - q, x, y + h - a);
+  ctx.lineTo(x, y + a);
+  ctx.bezierCurveTo(x, y + q, x + q, y, x + a, y);
+  ctx.closePath();
+}
+
 function toCanvasAlign(align: BorderAlign): CanvasTextAlign {
   if (align === BorderAlign.Center) {
     return 'center';
@@ -97,7 +138,7 @@ export function drawBorderFrame(ctx: BorderCanvas, layout: BorderLayout,
     ctx.fillRect(0, 0, canvasW, canvasH);
   }
 
-  // 2. 照片：先画一层带投影的圆角底，再贴图并裁剪成圆角
+  // 2. 照片：先画一层带投影的圆角底（连续圆角），再贴图并裁剪成同一形状
   const px = layout.photoX * scale;
   const py = layout.photoY * scale;
   const pw = layout.photoW * scale;
@@ -110,7 +151,7 @@ export function drawBorderFrame(ctx: BorderCanvas, layout: BorderLayout,
     ctx.shadowOffsetY = layout.margin * 0.22 * scale;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
     ctx.beginPath();
-    ctx.roundRect(px, py, pw, ph, r);
+    roundedRectPath(ctx, px, py, pw, ph, r);
     ctx.fill();
     ctx.restore();
   }
@@ -118,7 +159,7 @@ export function drawBorderFrame(ctx: BorderCanvas, layout: BorderLayout,
   ctx.save();
   if (r > 0) {
     ctx.beginPath();
-    ctx.roundRect(px, py, pw, ph, r);
+    roundedRectPath(ctx, px, py, pw, ph, r);
     ctx.clip();
   }
   ctx.drawImage(photo, px, py, pw, ph);

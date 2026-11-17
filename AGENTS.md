@@ -470,13 +470,13 @@ $HDC -t $T file recv <上面那个路径> /tmp/app_shot.jpg
 
 | 文件 | 作用 |
 |---|---|
-| `debug/MockPtpDevice.ets` | 虚拟相机的“硬件”：USB 描述符、DeviceInfo、1 个 storage、`DCIM → 100MOCK / 101MOCK` 两层目录树、38 张照片的元数据，以及按 handle 现场编码出的 JPEG（缩略图 180×120，原图 1200×800；4×3 多色块 + 白框 + 中心十字，左上角固定深色块做方向参照） |
+| `debug/MockPtpDevice.ets` | 虚拟相机的“硬件”：USB 描述符、DeviceInfo、1 个 storage、`DCIM → 100MOCK / 101MOCK` 两层目录树、38 张照片的元数据，以及按 handle 现场编码出的 JPEG（缩略图 180×120，原图 1200×800；4×3 多色块 + 细白框 + 中心十字，左上角固定深色块做方向参照） |
 | `debug/MockPtpSession.ets` | `PtpTransport` 的第二个实现：`connect` / `getDeviceInfo` / `getStorageIDs` / `getObjectHandles` / `getObjectInfo` / `getThumb` / `getObject` / `getPartialObject`，每个调用带少量延迟让进度条可见。**`getObject` 固定 520ms/张**（靠近真实 USB 单张原图耗时）：之前 120ms 时 38 张几秒就传完，进度浮岛的下载中 / 保存中 / 完成三种状态根本来不及看 |
 | `debug/MockWifiLive.ets` | 假 Wi-Fi 实时取景传输：出 1200×800 色块帧、带 1024B Ex 头，能读写白平衡 / 曝光模式 / AF 模式与区域；`createMockWifiLiveView()` 供调试开关和 `wifi_remote` 预演共用，不反向依赖 `CameraService` |
 
 **`makeJpeg` 必须保持「按色带算一行 + 逐行 memcpy」的写法**（2026-11-07 实测，2026-11-09 改成多色块后复核）：原先是 1200×800 逐像素写 RGBA，96 万次 JS 循环、每次 4 次写入，`hilog` 实测 **fill 就要 127–167ms，整张 130–175ms**，而且跑在 UI 线程上；打开一张照片会连续生成「当前 + 邻近预加载」好几张，真机上表现就是「一开图 / 一传输就卡」。现在 4×3 色块图每个「色带行」只算一条行缓冲（横向 4 个色块 + 中心竖线 + 左右白框），再 `u8.set(row, offset)` 复制到该带所有行，fill 仍是 **1–2ms**、整张 10–17ms（余下是原生的 `createPixelMap` + `packToData`）。日志里每次生成会打一行 `MockPtp: jpeg 1200x800 10ms (fill 1ms)`，改这块时先看这个数。
 
-多色块 + 白框 + 中心十字是刻意的：纯色渐变看不出 `Contain`/`Cover` 的裁切差异，也看不出缩放锚点是否在几何中心、缩略图是否把边框裁掉。左上角固定深色块是方向/翻转的不对称参照。改图案时保持「每个色带只算一行」的结构，不要退回逐像素写。
+多色块 + 细白框 + 中心十字是刻意的：纯色渐变看不出 `Contain`/`Cover` 的裁切差异，也看不出缩放锚点是否在几何中心、缩略图是否把边框裁掉。白框宽度是 **0.25% 短边（原图 2px）**：以前是 1.2%（9.6px），白底边框编辑页里白框与白底同色，会把照片的圆角整段吃掉、让圆角看起来像斜切，所以改细了。左上角固定深色块是方向/翻转的不对称参照。改图案时保持「每个色带只算一行」的结构，不要退回逐像素写。
 
 `PtpHost.ets` 里 `PtpSession` 与 `MockPtpSession` 共用 `PtpTransport` 接口，`CameraService.session` 声明为该接口，`scanForCamera()` 开头用 `syncSessionMode()` 按调试开关选实现。于是：
 

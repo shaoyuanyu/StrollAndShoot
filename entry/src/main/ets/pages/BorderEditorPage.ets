@@ -683,7 +683,7 @@ export struct BorderEditorPage {
 
   private sliderMax(kind: BorderSlider): number {
     if (kind === BorderSlider.Radius) {
-      return 0.2;
+      return 0.08;
     }
     if (kind === BorderSlider.TextScale) {
       return 1.5;
@@ -696,7 +696,7 @@ export struct BorderEditorPage {
 
   private sliderStep(kind: BorderSlider): number {
     if (kind === BorderSlider.Radius) {
-      return 0.01;
+      return 0.005;
     }
     if (kind === BorderSlider.TextScale) {
       return 0.05;
