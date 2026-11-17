@@ -29,6 +29,7 @@ export class PhotoShootingInfo {
     try {
       const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
       src = image.createImageSource(buf);
+      info.make = (await PhotoShootingInfo.prop(src, image.PropertyKey.MAKE)).trim();
       info.model = (await PhotoShootingInfo.prop(src, image.PropertyKey.MODEL)).trim();
       const fNumber = await PhotoShootingInfo.prop(src, image.PropertyKey.F_NUMBER);
       const exposure = await PhotoShootingInfo.prop(src, image.PropertyKey.EXPOSURE_TIME);

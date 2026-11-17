@@ -25,6 +25,11 @@ export const META_RATIO = 0.024;
 const TEXT_PAD_RATIO = 0.03;
 /** 画册样式：左右双栏的宽度分配。 */
 const SPLIT_LEFT_RATIO = 0.56;
+/** 品牌 Logo 的盒子高度 / 与说明文字的上间距（相对照片短边）。 */
+const LOGO_RATIO = 0.042;
+const LOGO_GAP_RATIO = 0.018;
+/** Logo 盒子宽度上限：避免超宽字号把 Logo 拉到整行。 */
+const LOGO_MAX_WIDTH_RATIO = 0.5;
 
 /** 一行说明文字。 */
 export class BorderTextRow {
@@ -64,6 +69,13 @@ export class BorderLayout {
   stackAnchorX: number = 0;
   stackWidth: number = 0;
   align: BorderAlign = BorderAlign.Left;
+  /** 品牌 Logo：说明文字下方独立一行，盒子高度固定，宽度按素材比例收。 */
+  logo: boolean = false;
+  logoTop: number = 0;
+  logoBoxH: number = 0;
+  logoBoxW: number = 0;
+  logoAnchorX: number = 0;
+  logoAlign: BorderAlign = BorderAlign.Left;
   titleSize: number = 0;
   metaSize: number = 0;
 }
@@ -185,9 +197,16 @@ export function computeBorderLayout(photoW: number, photoH: number,
   const rightH = rowsHeight(layout.rightRows);
   const captionRowsH = Math.max(leftH, rightH);
 
+  // 品牌 Logo 有素材才占位；没有说明文字时 Logo 也可以单独出现。
+  const logoOn = opt.showBrandLogo && meta.logoAvailable;
+  const logoBoxH = u * LOGO_RATIO * opt.textScale;
+  const logoGap = u * LOGO_GAP_RATIO * opt.textScale;
+  const logoBlockH = logoOn ? logoBoxH + (captionRowsH > 0 ? logoGap : 0) : 0;
+  const contentH = captionRowsH + logoBlockH;
+
   let captionGap = 0;
   let bottomPad = margin;
-  if (captionRowsH > 0) {
+  if (contentH > 0) {
     if (opt.preset === BorderPreset.Polaroid) {
       // 拍立得：文字落在宽底边里偏下的位置，而不是紧贴照片。
       captionGap = margin > 0 ? margin * 1.2 : u * 0.05;
@@ -197,7 +216,7 @@ export function computeBorderLayout(photoW: number, photoH: number,
       bottomPad = margin > 0 ? margin : u * 0.032;
     }
   }
-  const captionH = captionRowsH > 0 ? captionGap + captionRowsH + bottomPad : margin;
+  const captionH = contentH > 0 ? captionGap + contentH + bottomPad : margin;
 
   layout.photoX = margin;
   layout.photoY = margin;
@@ -237,5 +256,11 @@ export function computeBorderLayout(photoW: number, photoH: number,
   } else {
     layout.stackAnchorX = leftX;
   }
+  layout.logo = logoOn;
+  layout.logoBoxH = logoBoxH;
+  layout.logoBoxW = Math.max(1, Math.min(safeW * LOGO_MAX_WIDTH_RATIO, safeW - pad * 2));
+  layout.logoTop = layout.captionTop + captionRowsH + (captionRowsH > 0 ? logoGap : 0);
+  layout.logoAnchorX = layout.split ? rightX : layout.stackAnchorX;
+  layout.logoAlign = layout.split ? BorderAlign.Right : opt.align;
   return layout;
 }

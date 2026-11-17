@@ -210,7 +210,7 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 ### 照片后处理：边框合成（2026-11-17）
 
 第一项后处理是「加边框」，产物是**一张新图**：画布底色（纯色 / 照片自身模糊铺底）+ 按比例
-缩放的照片（可圆角、投影）+ 可选说明文字。水印、LUT、滤镜、美颜都还没做。
+缩放的照片（可圆角、投影）+ 可选说明文字与可选品牌 Logo。水印、LUT、滤镜、美颜都还没做。
 
 | 文件 | 职责 |
 |---|---|
@@ -218,7 +218,9 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 | `model/BorderLayout.ets` | 纯几何：`computeBorderLayout()` 把照片像素换算成画布 / 照片 / 文字区；不依赖 ArkUI 全局类型，可在 Local Test 跑 |
 | `services/BorderRenderer.ets` | 绘制：底色 → 圆角照片（含投影）→ 说明文字；预览与导出共用 |
 | `services/BorderComposer.ets` | 离屏合成（`OffscreenCanvas` + `LengthMetricsUnit.PX`）、模糊铺底、JPEG 编码 |
-| `services/PhotoShootingInfo.ets` | 从原始 JPEG 读 EXIF（机型 / 光圈 / 快门 / ISO / 焦距 / 拍摄时间），单项失败不影响其它项 |
+| `services/PhotoShootingInfo.ets` | 从原始 JPEG 读 EXIF（厂商 / 机型 / 光圈 / 快门 / ISO / 焦距 / 拍摄时间），单项失败不影响其它项 |
+| `utils/CameraBrand.ets` | 品牌识别与标题拼接纯逻辑：`NIKON CORPORATION` + `NIKON Z 8` → `Nikon Z8`，型号优先于厂商（宾得的厂商是理光） |
+| `services/BrandLogoStore.ets` | 品牌 Logo 素材查找 + 按说明文字颜色着色（`readPixelsToBuffer` 改 RGB、保留 Alpha），缓存按「品牌 + 颜色」 |
 | `utils/PhotoExifText.ets` | 参数格式化纯逻辑：`18/10 → f/1.8`、`0.005 → 1/200s`、`500/10 → 50mm`、EXIF 日期截到分钟 |
 | `CameraService.saveImageToGallery()` | 处理后的图片写系统相册：临时文件 → `showAssetsCreationDialog` → 复制 → 删临时文件 |
 
@@ -229,10 +231,13 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 **几何口径**（`model/BorderLayout.ets`，全部相对照片短边 `u = min(w, h)`）：
 
 - 边距 `margin = u × marginRatio`（0 ~ 0.30）；照片在画布内居中，纵向上边距 = margin。
-- 字号：机型 `0.032u × textScale`、参数 / 日期 `0.024u × textScale`。
+- 字号：品牌机型 `0.032u × textScale`、参数 / 日期 `0.024u × textScale`。
 - 文字内缩 `pad = max(margin, 0.03u)`：白边 / 黑边默认边距 0，靠它撑出文字留白。
 - 画册样式左右双栏：机型左栏、参数 + 日期右栏；拍立得 / 模糊单栏，按 `align` 对齐。
 - 说明区高度由**实际行数**决定（`captionGap + Σ行高 + bottomPad`），关掉所有文字后不再留白。
+- 品牌 Logo：独立一行，盒子高 `0.042u × textScale`、与文字间距 `0.018u × textScale`、宽度上限 `0.5u`；
+  素材按自身宽高比塞进盒子。画册样式右对齐到右栏，拍立得 / 模糊跟随 `align`。
+  只有「识别出品牌 + 该品牌有素材 + 开关打开」时才占这一行。
 - 固定比例（1:1 / 4:5 / 16:9）只补画布，不裁照片：内容不够宽就补高，不够高就补宽。
 - 背景模糊把照片缩到短边 640 再 `effectKit.createEffect(pm).blur(r)`，`r = u × blurRadius / 1000 × 缩放比`；
   铺底会被拉满画布，不需要原图分辨率。
@@ -249,12 +254,27 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 - 另：`'600 26px sans-serif'` 这种「字重在前」的写法别用，按官方文档写 `'26px bold sans-serif'`
   或 `'normal normal 26px sans-serif'`。
 
+**品牌与 Logo（2026-11-17）**：
+
+- 品牌素材是 12 个单色遮罩：`resources/base/media/brand_<brand>.png`（Nikon / Canon / Sony /
+  Fujifilm / Panasonic / Olympus / Pentax / Ricoh / Hasselblad / Leica / DJI / Apple）。
+  遮罩由参考项目 semi-utils 的彩色 Logo 转成「白色 RGB + Alpha」，`OM System` 暂时没有素材。
+- **不在资源里预存两套颜色**：`BrandLogoStore.get()` 解码成 RGBA_8888 → `readPixelsToBuffer` →
+  把 RGB 整体改成说明文字颜色 → `image.createPixelMap(buffer, { alphaType: UNPREMUL })`。
+  RGB 被替换后不能再按预乘解释，否则半透明边缘会偏亮。
+- 着色结果按 `品牌|颜色` 缓存（上限 6 条），编辑页 `aboutToDisappear` 调 `BrandLogoStore.clear()`
+  释放；同一时间只会用到一个品牌的 1~2 种颜色，没必要常驻内存。
+- 品牌识别：先在 `Model` 里找品牌（宾得被理光收购后 `Make` 是理光）、再找 `Make`、最后用 PTP
+  厂商兜底；认不出就不显示 Logo，标题退回「清洗后的厂商名 + 型号」。调试用虚拟相机上报的
+  `Mock` 不算品牌。
+
 **保存语义**：`saveImageToGallery` 与下载链路（`moveToGallery`）分开——处理后图片没有下载记录，
 只做一次性写入；文件名用 `<机型>_<原名>_border.jpg`，临时文件在 `cacheDir` 且无论成败都删。
 系统确认框取消时返回 `false`，页面提示「已取消保存」，不写任何记录。
 
-**真机待验**：EXIF 参数行（模拟相机的合成 JPEG 没有 EXIF，模拟器只看得到机型 + 日期）、
-USB 会话下打开编辑页的取图耗时、导出 JPEG 在相册里的观感与文件大小、深色模式下预览区对比度。
+**真机待验**：EXIF 参数行与 `Make`（模拟相机的合成 JPEG 没有 EXIF，模拟器只看得到 PTP 上报的
+品牌机型 + 日期）、USB 会话下打开编辑页的取图耗时、导出 JPEG 在相册里的观感与文件大小、
+深色模式下预览区对比度、品牌 Logo 在真机上的着色与边缘。
 
 ### 数据模型（`model/PhotoEntry.ets`）
 

@@ -2,7 +2,8 @@
  * 照片边框（后处理第一项）的数据模型。
  *
  * 边框的产物 = 一张新图：画布底色（纯色或照片自身模糊铺底）+ 按比例缩放的照片
- * + 可选的说明文字（机型 / 拍摄参数 / 日期）。所有尺寸都用「照片短边」的比例
+ * + 可选的说明文字（品牌机型 / 拍摄参数 / 日期）与品牌 Logo。
+ * 所有尺寸都用「照片短边」的比例
  * 表达，才能在同一套绘制代码里同时服务屏幕预览（vp）与全尺寸导出（px）。
  *
  * 预设只负责给出默认值；用户改过的任何一项都会覆盖预设，所以选项是「扁平对象」
@@ -11,6 +12,7 @@
  * 默认值参考了常见相机水印工具的构图：画册样式照片满幅、底边留信息带；
  * 背景模糊样式照片占宽约 3/4、圆角 + 投影。
  */
+import { CameraBrand } from '../utils/CameraBrand';
 
 /** 边框预设。 */
 export enum BorderPreset {
@@ -44,8 +46,12 @@ export enum BorderRatio {
 /** 导入照片时可用的说明文字（只做展示，不参与下载记录）。 */
 @ObservedV2
 export class BorderPhotoMeta {
-  /** 相机型号，例如 NIKON Z 72。 */
+  /** 品牌 + 型号的展示串，例如 Nikon Z8（见 utils/CameraBrand）。 */
   @Trace model: string = '';
+  /** 识别出的品牌，用于取品牌 Logo。 */
+  @Trace brand: CameraBrand = CameraBrand.Unknown;
+  /** 该品牌是否有内置 Logo 素材：没有时不显示「品牌 Logo」开关。 */
+  @Trace logoAvailable: boolean = false;
   /** 一行拍摄参数，例如 50mm f/1.8 1/1600s ISO64。 */
   @Trace params: string = '';
   /** 日期，例如 2026-01-10 15:56。 */
@@ -71,6 +77,8 @@ export class BorderOptions {
   @Trace showModel: boolean = true;
   @Trace showParams: boolean = true;
   @Trace showDate: boolean = true;
+  /** 品牌 Logo：识别出品牌且有素材时才会画。 */
+  @Trace showBrandLogo: boolean = true;
   @Trace align: BorderAlign = BorderAlign.Left;
   /** 投影；拍立得与背景模糊默认打开。 */
   @Trace shadow: boolean = false;
@@ -86,6 +94,7 @@ export function borderOptionsFor(preset: BorderPreset): BorderOptions {
     opt.showModel = false;
     opt.showParams = false;
     opt.showDate = false;
+    opt.showBrandLogo = false;
     return opt;
   }
   if (preset === BorderPreset.Black) {

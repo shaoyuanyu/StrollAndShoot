@@ -8,6 +8,8 @@
 
 /** 一张照片的拍摄参数（全部是可直接上屏的短字符串）。 */
 export class ShootingInfo {
+  /** 厂商（EXIF Make），例如 `NIKON CORPORATION`；有些机型不写。 */
+  make: string = '';
   model: string = '';
   focal: string = '';
   aperture: string = '';

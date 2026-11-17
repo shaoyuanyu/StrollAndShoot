@@ -760,6 +760,7 @@ HarmonyOS 开发者知识库 MCP（工具名前缀 `mcp__harmonyos_developer_kno
 | `services/NikonCredentialStore.ets` | 尼康云创「保存密码」：Asset Store Kit 加密存储账号密码 |
 | `services/AppLog.ets` | 内存环形缓冲 + `app_log.txt` 追加写 + hilog |
 | `services/BorderComposer.ets` + `model/BorderLayout.ets` | 照片后处理（边框）：布局计算、离屏合成、模糊铺底与导出 |
+| `services/BrandLogoStore.ets` + `utils/CameraBrand.ets` | 边框的品牌机型（`Nikon Z8`）与品牌 Logo 着色 |
 | `services/SavedCameraStore.ets` | 多相机配对记录、旧单相机身份迁移、当前/上次连接选择 |
 | `services/UsbAttachWatcher.ets` | USB 相机插入监听：前台提示扫描、后台通知 |
 | `pages/PtpHost.ets` | USB/PTP 会话层 |
@@ -818,7 +819,7 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 2026-11-05 / 2026-11-08 实测：
 
 1. `Repeat` 命中相同 key **不会重跑 `each`**。把 `Image(pm)` 直接写在 `@Builder` 里，缩略图解码完成后单元格会永远停在占位图。正确做法是把单元格内容抽成独立 `@ComponentV2`（见 `GalleryPage.ets` 末尾的 `ThumbImage`），并在 `build()` 里调 `svc.thumbForRender(handle)`——该方法内部先读一次 `thumbnailVersion`，从而让组件订阅材质变化（Map 本身不可观测）。
-2. `@Builder` 的**值参数不会刷新**。例如 `WideChip(label, selected, onTap)` 这种写法，点击后 `selected` 变了但高亮不跟随。凡是会变化的状态，都要在构建期直接读（`this.settings.darkMode === ...`），不要经由 `@Builder` 形参传入。
+2. `@Builder` 的**值参数不会刷新**。例如 `WideChip(label, selected, onTap)` 这种写法，点击后 `selected` 变了但高亮不跟随。凡是会变化的状态，都要在构建期直接读（`this.settings.darkMode === ...`），不要经由 `@Builder` 形参传入。边框编辑页的说明文字开关同样踩过：把 `isOn` 当参数传进 `ToggleRow(label, isOn, onToggle)`，「恢复该样式默认值」后 `options.showBrandLogo` 已经变回 true、预览也画出来了，开关却停在关闭位置；改成只传 `BorderToggle` 枚举、构建期读 `this.options` 才修好。
 3. `Tabs.onChange` 在**切换动画结束后**才触发（本项目动画 220ms）。用它驱动标题栏、自定义底部页签、浮岛等视觉状态，旧页的按钮会在新页上停留整个动画时长。视觉索引要用独立的 `visualTab`，在 `Tabs.onSelected`（点击页签 / 滑动离手开始切换动画时触发）里更新；`onChange` 只负责 `Tabs({ index })` 的受控索引与持久化。官方 `Tabs` 示例 17 与 `onChange` 说明就是这个用法；`onSelected` 里不能回写 `Tabs` 的受控 `index`，所以两个索引必须分开。
 
 更多按页面的应用方式见 [PAGES.md](PAGES.md)。

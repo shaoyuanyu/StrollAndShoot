@@ -8,7 +8,11 @@
  * 等比缩小（`setTransform(scale)`），几何与导出完全同构。
  *
  * 数据：照片来自 `CameraService.loadFullPhoto`（已经按 EXIF 摆正、最长边 3072），
- * 参数从原始 JPEG 的 EXIF 读（`PhotoShootingInfo`），读不到就只显示机型与日期。
+ * 参数与品牌机型从原始 JPEG 的 EXIF 读（`PhotoShootingInfo` + `utils/CameraBrand`），
+ * 读不到就退回 PTP 上报的厂商 / 机型。
+ *
+ * 品牌 Logo 是可选装饰：素材与着色见 `services/BrandLogoStore`，只在识别出品牌
+ * 且该品牌有素材时才出现开关。
  */
 import { image } from '@kit.ImageKit';
 import { common } from '@kit.AbilityKit';
@@ -16,7 +20,7 @@ import { CameraService } from '../services/CameraService';
 import { PhotoShootingInfo } from '../services/PhotoShootingInfo';
 import { ShootingInfo } from '../utils/PhotoExifText';
 import { BorderComposer } from '../services/BorderComposer';
-import { BorderLayout, computeBorderLayout } from '../model/BorderLayout';
+import { BorderLayout, computeBorderLayout, borderTextColor } from '../model/BorderLayout';
 import { drawBorderFrame } from '../services/BorderRenderer';
 import {
   BorderAlign,
@@ -27,6 +31,8 @@ import {
   borderOptionsFor,
   borderUsesBlur
 } from '../model/BorderSpec';
+import { CameraBrand, detectCameraBrand, formatCameraTitle } from '../utils/CameraBrand';
+import { BrandLogoStore } from '../services/BrandLogoStore';
 import { PageHeader } from '../components/PageHeader';
 import { ControlHeight, FontSize, Radius } from '../utils/UiTokens';
 
@@ -39,6 +45,14 @@ const PRESETS: BorderPreset[] = [
   BorderPreset.Polaroid,
   BorderPreset.Blur
 ];
+/** 说明文字的四个开关。@Builder 只传这个枚举，开关状态在构建期直接读 options。 */
+enum BorderToggle {
+  Model = 0,
+  Params = 1,
+  Date = 2,
+  Logo = 3
+}
+
 /** 纯色底候选。文字颜色按底色亮度自动切换（见 BorderRenderer.borderTextColor）。 */
 const BG_COLORS: string[] = ['#FFFFFF', '#F6F1E7', '#111111', '#2E3238'];
 const RATIOS: BorderRatio[] = [
@@ -83,6 +97,11 @@ export struct BorderEditorPage {
 
   private photo: image.PixelMap | null = null;
   private blurred: image.PixelMap | null = null;
+  /** 着色后的品牌 Logo（缓存由 BrandLogoStore 持有，这里只引用）。 */
+  private logo: image.PixelMap | null = null;
+  private logoSeq: number = 0;
+  private logoBrand: CameraBrand = CameraBrand.Unknown;
+  private logoColor: string = '';
   private handle: number = -1;
   private filename: string = '';
   private captureDate: string = '';
@@ -123,6 +142,8 @@ export struct BorderEditorPage {
       this.blurred.release();
       this.blurred = null;
     }
+    this.logo = null;
+    BrandLogoStore.clear();
   }
 
   // ========== 加载 ==========
@@ -151,6 +172,7 @@ export struct BorderEditorPage {
         return;
       }
       this.rebuildLayout();
+      this.ensureLogo();
       this.loading = false;
       this.scheduleDraw(0);
       this.scheduleBlur(0);
@@ -162,7 +184,7 @@ export struct BorderEditorPage {
     }
   }
 
-  /** 机型 / 参数 / 日期：EXIF 优先，PTP 元数据兜底。 */
+  /** 品牌机型 / 参数 / 日期：EXIF 优先，PTP 元数据兜底。 */
   private async loadMeta(): Promise<void> {
     const meta = new BorderPhotoMeta();
     meta.baseName = baseNameOf(this.filename);
@@ -176,19 +198,68 @@ export struct BorderEditorPage {
     } catch (_e) {
       info = null;
     }
+    // 厂商与型号分别兜底：部分相机只写 Make 不写 Model，反之也有。
+    const make = info !== null && info.make !== '' ? info.make : this.svc.deviceManufacturer;
+    const rawModel = info !== null && info.model !== '' ? info.model : this.svc.cameraName;
+    const brand = detectCameraBrand(make, rawModel);
+    meta.brand = brand;
+    meta.logoAvailable = BrandLogoStore.hasLogo(brand);
+    meta.model = formatCameraTitle(make, rawModel);
     if (info !== null) {
-      meta.model = info.model !== '' ? info.model : this.svc.cameraName;
       meta.params = info.formatParams();
       if (info.dateTime !== '') {
         meta.date = info.dateTime;
       }
-    } else {
-      meta.model = this.svc.cameraName;
     }
     if (this.destroyed) {
       return;
     }
     this.meta = meta;
+  }
+
+  /**
+   * 按当前品牌与说明文字颜色取品牌 Logo。
+   *
+   * 颜色变了才真正重新着色；同一个品牌 / 颜色直接命中 `BrandLogoStore` 缓存。
+   * Logo 只在预设 != 原图、开关打开、品牌有素材时才需要。
+   */
+  private ensureLogo(): void {
+    const color = borderTextColor(this.options);
+    const brand = this.meta.brand;
+    const wanted = this.options.showBrandLogo && this.meta.logoAvailable;
+    if (!wanted) {
+      if (this.logo !== null) {
+        this.logo = null;
+        this.scheduleDraw(16);
+      }
+      this.logoBrand = CameraBrand.Unknown;
+      this.logoColor = '';
+      return;
+    }
+    if (this.logo !== null && this.logoBrand === brand && this.logoColor === color) {
+      return;
+    }
+    const seq = ++this.logoSeq;
+    let ctx: common.UIAbilityContext | null = null;
+    try {
+      ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    } catch (_e) {
+      ctx = null;
+    }
+    if (!ctx) {
+      return;
+    }
+    BrandLogoStore.get(ctx, brand, color).then((pm: image.PixelMap | null) => {
+      if (this.destroyed || seq !== this.logoSeq) {
+        return;
+      }
+      this.logo = pm;
+      this.logoBrand = pm !== null ? brand : CameraBrand.Unknown;
+      this.logoColor = pm !== null ? color : '';
+      this.scheduleDraw(0);
+    }).catch(() => {
+      // 取不到素材就只是不画 Logo
+    });
   }
 
   // ========== 布局与绘制 ==========
@@ -244,7 +315,7 @@ export struct BorderEditorPage {
     // 几何按 s 预乘到 vp，字体单位给 vp：不要用 setTransform 缩放画布，
     // Canvas 的字号不跟几何变换走，混用会让说明文字按错误量纲渲染。
     ctx.clearRect(0, 0, this.previewW(), this.previewH());
-    drawBorderFrame(ctx, this.layout, this.options, this.photo, this.blurred, s, 'vp');
+    drawBorderFrame(ctx, this.layout, this.options, this.photo, this.blurred, this.logo, s, 'vp');
   }
 
   /** 模糊铺底：按短边降采样后模糊，参数改动做 120ms 防抖。 */
@@ -297,12 +368,14 @@ export struct BorderEditorPage {
     this.options = borderOptionsFor(preset);
     this.rebuildLayout();
     this.scheduleBlur(0);
+    this.ensureLogo();
   }
 
   private touched(options: BorderOptions, delay: number): void {
     this.options = options;
     this.rebuildLayout();
     this.scheduleBlur(delay);
+    this.ensureLogo();
   }
 
   private setMargin(v: number): void {
@@ -351,6 +424,7 @@ export struct BorderEditorPage {
     this.options = borderOptionsFor(this.options.preset);
     this.rebuildLayout();
     this.scheduleBlur(0);
+    this.ensureLogo();
   }
 
   // ========== 导出 ==========
@@ -382,7 +456,8 @@ export struct BorderEditorPage {
     let composed: image.PixelMap | null = null;
     try {
       const layout = computeBorderLayout(this.photoW, this.photoH, this.options, this.meta);
-      composed = await BorderComposer.compose(this.photo, layout, this.options, this.blurred);
+      composed = await BorderComposer.compose(this.photo, layout, this.options, this.blurred,
+        this.logo);
       const bytes = await BorderComposer.encodeJpeg(composed);
       const ok = await this.svc.saveImageToGallery(bytes, this.saveTitle(), ctx);
       if (this.destroyed) {
@@ -551,19 +626,53 @@ export struct BorderEditorPage {
       .margin({ top: 14, bottom: 6 })
   }
 
+  /**
+   * 说明文字开关行。
+   *
+   * **不要把开关状态当参数传进来**：`@Builder` 的值参数在父级重绘时不会刷新，
+   * 「恢复默认」把 `showBrandLogo` 改回 true 后，开关会停在旧位置（2026-11-17 实测）。
+   * 这里只在构建期直接读 `this.options`，并用枚举区分是哪一行。
+   */
   @Builder
-  ToggleRow(label: ResourceStr, isOn: boolean, onToggle: (v: boolean) => void) {
+  ToggleRow(label: ResourceStr, kind: BorderToggle) {
     Row() {
       Text(label)
         .fontSize(FontSize.Body)
         .fontColor($r('app.color.text_primary'))
         .layoutWeight(1)
-      Toggle({ type: ToggleType.Switch, isOn: isOn })
+      Toggle({ type: ToggleType.Switch, isOn: this.toggleValue(kind) })
         .selectedColor($r('app.color.primary'))
-        .onChange((v: boolean) => { onToggle(v); })
+        .onChange((v: boolean) => { this.setToggle(kind, v); })
     }
     .width('100%')
     .height(44)
+  }
+
+  private toggleValue(kind: BorderToggle): boolean {
+    if (kind === BorderToggle.Params) {
+      return this.options.showParams;
+    }
+    if (kind === BorderToggle.Date) {
+      return this.options.showDate;
+    }
+    if (kind === BorderToggle.Logo) {
+      return this.options.showBrandLogo;
+    }
+    return this.options.showModel;
+  }
+
+  private setToggle(kind: BorderToggle, v: boolean): void {
+    const o = this.options;
+    if (kind === BorderToggle.Params) {
+      o.showParams = v;
+    } else if (kind === BorderToggle.Date) {
+      o.showDate = v;
+    } else if (kind === BorderToggle.Logo) {
+      o.showBrandLogo = v;
+    } else {
+      o.showModel = v;
+    }
+    this.touched(o, 400);
   }
 
   @Builder
@@ -654,21 +763,13 @@ export struct BorderEditorPage {
 
           // 说明文字
           this.SectionTitle($r('app.string.border_info'))
-          this.ToggleRow($r('app.string.border_info_model'), this.options.showModel,
-            (v: boolean) => {
-              this.options.showModel = v;
-              this.touched(this.options, 400);
-            })
-          this.ToggleRow($r('app.string.border_info_params'), this.options.showParams,
-            (v: boolean) => {
-              this.options.showParams = v;
-              this.touched(this.options, 400);
-            })
-          this.ToggleRow($r('app.string.border_info_date'), this.options.showDate,
-            (v: boolean) => {
-              this.options.showDate = v;
-              this.touched(this.options, 400);
-            })
+          this.ToggleRow($r('app.string.border_info_model'), BorderToggle.Model)
+          this.ToggleRow($r('app.string.border_info_params'), BorderToggle.Params)
+          this.ToggleRow($r('app.string.border_info_date'), BorderToggle.Date)
+          // 品牌 Logo：认不出品牌或没有素材时整行不出现，避免开了也是一片空白
+          if (this.meta.logoAvailable) {
+            this.ToggleRow($r('app.string.border_info_logo'), BorderToggle.Logo)
+          }
 
           // 对齐（画册样式固定左右双栏，这里只影响单栏样式）
           if (this.options.preset !== BorderPreset.White &&

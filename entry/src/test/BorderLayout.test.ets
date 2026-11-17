@@ -137,6 +137,57 @@ export default function borderLayoutTest() {
       expect(l.leftRows.length).assertEqual(0);
     });
 
+    it('品牌 Logo 占一行：高度进信息带，右栏对齐', 0, () => {
+      const withLogo = meta();
+      withLogo.logoAvailable = true;
+      const l = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.White), withLogo);
+      expect(l.logo).assertTrue();
+      expect(l.logoBoxH > 0).assertTrue();
+      expect(l.logoTop >= l.captionTop).assertTrue();
+      // 白边是双栏：Logo 落在右栏，右对齐
+      expect(l.logoAnchorX).assertEqual(l.rightX);
+      expect(l.logoAlign).assertEqual(BorderAlign.Right);
+      // 比不放 Logo 时更高
+      const plain = landscape();
+      expect(l.canvasH > plain.canvasH).assertTrue();
+    });
+
+    it('没有 Logo 素材或关掉开关时不占位', 0, () => {
+      const noAsset = meta();
+      noAsset.logoAvailable = false;
+      const a = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.White), noAsset);
+      expect(a.logo).assertFalse();
+      expect(a.canvasH).assertEqual(landscape().canvasH);
+
+      const off = meta();
+      off.logoAvailable = true;
+      const opt = borderOptionsFor(BorderPreset.White);
+      opt.showBrandLogo = false;
+      const b = computeBorderLayout(3000, 2000, opt, off);
+      expect(b.logo).assertFalse();
+      expect(b.canvasH).assertEqual(landscape().canvasH);
+    });
+
+    it('单栏样式：Logo 跟随对齐方式', 0, () => {
+      const withLogo = meta();
+      withLogo.logoAvailable = true;
+      const opt = borderOptionsFor(BorderPreset.Polaroid);
+      const l = computeBorderLayout(3000, 2000, opt, withLogo);
+      expect(l.logo).assertTrue();
+      expect(l.logoAlign).assertEqual(BorderAlign.Center);
+      expect(l.logoAnchorX).assertEqual(l.stackAnchorX);
+    });
+
+    it('原图样式不画 Logo', 0, () => {
+      const withLogo = meta();
+      withLogo.logoAvailable = true;
+      const opt = borderOptionsFor(BorderPreset.Original);
+      opt.showBrandLogo = true;
+      const l = computeBorderLayout(3000, 2000, opt, withLogo);
+      expect(l.logo).assertFalse();
+      expect(l.canvasH).assertEqual(2000);
+    });
+
     it('竖拍照片的边距按短边（宽）计算', 0, () => {
       const opt = borderOptionsFor(BorderPreset.Blur);
       const l = computeBorderLayout(2000, 3000, opt, meta());

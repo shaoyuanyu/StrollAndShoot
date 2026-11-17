@@ -2717,6 +2717,10 @@
       "value": "对齐"
     },
     {
+      "name": "border_info_logo",
+      "value": "品牌 Logo"
+    },
+    {
       "name": "border_align_left",
       "value": "左"
     },

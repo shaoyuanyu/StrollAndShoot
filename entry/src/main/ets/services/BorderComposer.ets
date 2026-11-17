@@ -61,13 +61,14 @@ export class BorderComposer {
    * 按布局把边框画成 PixelMap（尺寸 = 布局画布尺寸，像素单位）。
    */
   static async compose(photo: image.PixelMap, layout: BorderLayout,
-    opt: BorderOptions, blur: image.PixelMap | null): Promise<image.PixelMap> {
+    opt: BorderOptions, blur: image.PixelMap | null,
+    logo: image.PixelMap | null): Promise<image.PixelMap> {
     const width = Math.max(1, Math.round(layout.canvasW));
     const height = Math.max(1, Math.round(layout.canvasH));
     const canvas = new OffscreenCanvas(width, height, LengthMetricsUnit.PX);
     const ctx = canvas.getContext('2d', new RenderingContextSettings(true));
     // PX 画布：几何 scale = 1，字体单位用 px，与画布像素一一对应。
-    drawBorderFrame(ctx, layout, opt, photo, borderUsesBlur(opt) ? blur : null, 1, 'px');
+    drawBorderFrame(ctx, layout, opt, photo, borderUsesBlur(opt) ? blur : null, logo, 1, 'px');
     return ctx.getPixelMap(0, 0, width, height);
   }
 

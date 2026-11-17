@@ -2717,6 +2717,10 @@
       "value": "Alignment"
     },
     {
+      "name": "border_info_logo",
+      "value": "Brand logo"
+    },
+    {
       "name": "border_align_left",
       "value": "Left"
     },
