@@ -18,6 +18,7 @@ import { CardShadow, ControlHeight, FontSize, IconSize, Radius, RowHeight, pillR
 import { GlassEffect } from '../utils/GlassEffect';
 import { ThemeColor, ThemeOption } from '../utils/ThemeColor';
 import { ThemeColorStore } from '../model/ThemeColorStore';
+import { MetalSwitch } from '../components/MetalSwitch';
 
 /** 深色模式下拉的取值顺序，与 DARK_OPTIONS 一一对应。 */
 const DARK_VALUES: number[] = [
@@ -179,6 +180,9 @@ export struct SettingsPage {
   private async onToggleGps(on: boolean): Promise<void> {
     // 不要在这里提前 return：启动过程中 running 还是 false，用户拨回开关时
     // 必须让 GpsRecorder.toggle(false) 等启动落定后再停，否则开关会弹回去。
+    // 先乐观写入：MetalSwitch 是受控的，等 await 回来才改 prop 的话，
+    // 服务拒绝启动时 prop 没有变化，滑块会停在拨动后的位置。
+    this.gpsOn = on;
     const ok = await this.gps.toggle(on);
     this.gpsOn = this.gps.running;
     if (!ok) {
@@ -496,8 +500,10 @@ export struct SettingsPage {
       .alignItems(HorizontalAlign.Start)
       .padding({ right: 12 })
 
-      Toggle({ type: ToggleType.Switch, isOn: this.themeStore.metalEnabled })
-        .onChange((on: boolean) => { this.themeStore.metalEnabled = on; })
+      MetalSwitch({
+        isOn: this.themeStore.metalEnabled,
+        onChange: (on: boolean) => { this.themeStore.metalEnabled = on; }
+      }).margin({ right: 14 })
     }
     .width('100%')
     .constraintSize({ minHeight: RowHeight.Double })
@@ -603,9 +609,11 @@ export struct SettingsPage {
             .layoutWeight(1)
             .alignItems(HorizontalAlign.Start)
 
-            Toggle({ type: ToggleType.Switch, isOn: this.injectPrefs.clockSync })
-              // 保活每一拍重新读这个开关（1.72.1），改完下一拍就生效，不用重连。
-              .onChange((on: boolean) => { this.injectPrefs.clockSync = on; })
+            // 保活每一拍重新读这个开关（1.72.1），改完下一拍就生效，不用重连。
+            MetalSwitch({
+              isOn: this.injectPrefs.clockSync,
+              onChange: (on: boolean) => { this.injectPrefs.clockSync = on; }
+            }).margin({ right: 14 })
           }
           .width('100%').constraintSize({ minHeight: RowHeight.Double })
           .border({ width: { bottom: 0.5 }, color: $r('app.color.divider') })
@@ -624,8 +632,10 @@ export struct SettingsPage {
             .layoutWeight(1)
             .alignItems(HorizontalAlign.Start)
 
-            Toggle({ type: ToggleType.Switch, isOn: this.injectPrefs.locationInject })
-              .onChange((on: boolean) => { this.onLocationInjectToggle(on); })
+            MetalSwitch({
+              isOn: this.injectPrefs.locationInject,
+              onChange: (on: boolean) => { this.onLocationInjectToggle(on); }
+            }).margin({ right: 14 })
           }
           .width('100%').constraintSize({ minHeight: RowHeight.Double })
         }
@@ -653,8 +663,10 @@ export struct SettingsPage {
             .layoutWeight(1)
             .alignItems(HorizontalAlign.Start)
 
-            Toggle({ type: ToggleType.Switch, isOn: this.staHotspotPref.check })
-              .onChange((on: boolean) => { this.staHotspotPref.check = on; })
+            MetalSwitch({
+              isOn: this.staHotspotPref.check,
+              onChange: (on: boolean) => { this.staHotspotPref.check = on; }
+            }).margin({ right: 14 })
           }
           .width('100%').constraintSize({ minHeight: RowHeight.Double })
         }
@@ -714,10 +726,12 @@ export struct SettingsPage {
 
             // 不设 selectedColor：应用级沉浸光感开启后，Toggle 的开关样式
             // 由系统预设材质接管，自己添颜色会把手感改回去。
-            // isOn 用 !! 双向绑定：用户拨动后状态变真，服务拒绝启动时才能把
-            // 滑块弹回去（单向绑定下组件会停在拨动后的位置，和真实状态对不上）。
-            Toggle({ type: ToggleType.Switch, isOn: this.gpsOn!! })
-              .onChange((on: boolean) => { this.onToggleGps(on); })
+            // 开关由 gpsOn 受控：onToggleGps 在服务启动落定后回写 gpsOn，
+            // 服务拒绝启动时滑块会弹回去，不依赖双向绑定。
+            MetalSwitch({
+              isOn: this.gpsOn,
+              onChange: (on: boolean) => { this.onToggleGps(on); }
+            }).margin({ right: 14 })
           }
           .width('100%').height(RowHeight.Double)
           .border({ width: { bottom: 0.5 }, color: $r('app.color.divider') })
@@ -848,9 +862,11 @@ export struct SettingsPage {
               .layoutWeight(1)
               .alignItems(HorizontalAlign.Start)
 
-              Toggle({ type: ToggleType.Switch, isOn: this.mockGpsOn })
-                .enabled(!this.mockGpsBusy)
-                .onChange((isOn: boolean) => { this.onToggleMockGps(isOn); })
+              MetalSwitch({
+                isOn: this.mockGpsOn,
+                switchEnabled: !this.mockGpsBusy,
+                onChange: (isOn: boolean) => { this.onToggleMockGps(isOn); }
+              }).margin({ right: 14 })
             }
             .width('100%')
 
@@ -873,8 +889,10 @@ export struct SettingsPage {
               .layoutWeight(1)
               .alignItems(HorizontalAlign.Start)
 
-              Toggle({ type: ToggleType.Switch, isOn: this.settings.mockCameraEnabled })
-                .onChange((isOn: boolean) => { this.onToggleMockCamera(isOn); })
+              MetalSwitch({
+                isOn: this.settings.mockCameraEnabled,
+                onChange: (isOn: boolean) => { this.onToggleMockCamera(isOn); }
+              }).margin({ right: 14 })
             }
             .width('100%')
 
@@ -910,8 +928,10 @@ export struct SettingsPage {
               .layoutWeight(1)
               .alignItems(HorizontalAlign.Start)
 
-              Toggle({ type: ToggleType.Switch, isOn: this.settings.debugDisableGlass })
-                .onChange((isOn: boolean) => { this.settings.debugDisableGlass = isOn; })
+              MetalSwitch({
+                isOn: this.settings.debugDisableGlass,
+                onChange: (isOn: boolean) => { this.settings.debugDisableGlass = isOn; }
+              }).margin({ right: 14 })
             }
             .width('100%')
 

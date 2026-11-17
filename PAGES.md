@@ -1676,7 +1676,7 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - 选项类（深色模式 / 语言 / 默认相机立牌 / 默认列数 / 显示模式 / 记录频率）全是**右侧 `Select` 玻璃胶囊**（`SettingSelectRow`），不要再用自制的「灰底 + 蓝胶囊」分段按钮——那东西在内容区拿不到材质。
 - **主题色（本次新增）**：外观卡里六个圆形色块（两行三列），**不是 `Select`**——主色是视觉选择，文字下拉要用户先读名字再想象颜色。色块用官方 `Button(ButtonType.Circle)` + `SymbolGlyph`，选中环和当前名称取当前品牌色，标签走 `theme_*` 资源。六套：鸿蒙蓝（默认）/ 尼康黄 / 佳能红 / 索尼银 / 富士红 / 松下蓝；取值与「为什么品牌色不在 color.json」见 [AGENTS.md](AGENTS.md)「颜色资源」。选择存在独立的 `model/ThemeColorStore.ets`（PersistenceV2 key `theme_color`），不要并进 `SettingsStore`。品牌色只影响主行动、选中态、进度与品牌图标，页面底/卡片/文本/状态色不跟着变。
 - **主题色的全局壳**：`Index` 用 `WithTheme({ theme: this.customTheme })` 包住 `Navigation`，`Select` / `Toggle` / `Slider` / `Progress` 等系统组件的默认品牌色跟着换；页面自己的品牌色一律走 `ThemeColor.text() / fill() / onFill() / soft() / pale()`，不要再引用 `app.color.primary`（已删除）。
-- **金属质感开关**：只有当前主题是尼康黄 / 索尼银时才出现在主题色块下面，默认开，存在 `ThemeColorStore.metalEnabled`（PersistenceV2，不并进 `SettingsStore`）。打开时主行动按钮、选中胶囊、主题色块、画廊/定位记录的选中圈等关键面用 `ThemeColor.metalGradient()` / `metalBorder()` 的静态金属表面；关掉后回落实色。系统组件、正文、图标、Canvas 始终是实色——主题 token 本身不能是渐变。
+- **金属质感开关**：只有当前主题是尼康黄 / 索尼银时才出现在主题色块下面，默认开，存在 `ThemeColorStore.metalEnabled`（PersistenceV2，不并进 `SettingsStore`）。打开时主行动按钮、选中胶囊、主题色块、画廊/定位记录的选中圈，以及设置页/缓存管理的 Switch（`MetalSwitch`，用官方 `Toggle.contentModifier` 画金属轨道与径向高光滑块）用 `ThemeColor.metalGradient()` / `metalBorder()` 的静态金属表面；关掉后回落实色。系统组件、正文、图标、Canvas 始终是实色——主题 token 本身不能是渐变。
 - 开关（GPS 记录、模拟相机）用 `Toggle(Switch)`，**不要设 `selectedColor`**，否则会覆盖系统预设的沉浸光感样式。
 - **分组顺序**：外观 → **相机** → **蓝牙相机** → **Wi-Fi STA** → 画廊 → 定位记录 → 存储 → 关于 → 调试（1.65.0 新增「相机」分组，1.66.17 新增「蓝牙相机」分组，1.75.0 新增「Wi-Fi STA」分组）。
   「相机」分组两行：默认相机立牌（看板）、已配对相机（`chevron_right`，副标题是台数）。

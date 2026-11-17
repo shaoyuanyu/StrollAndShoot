@@ -987,9 +987,10 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 
 - `ThemeOption.metal` 只给尼康黄 / 索尼银挂 `MetalPalette`（浅色/深色各一套渐变与受光边）；
 - `ThemeColor.metalGradient()` / `metalBorder()` 只在「当前是这两套主题 + 用户开着金属开关」时返回表面，否则返回 `undefined` / 0 宽边框；
-- 只用在主行动按钮、选中胶囊、主题色块、画廊/定位记录的选中圈等关键面；系统组件、正文、图标、Canvas 继续用实色；
+- 只用在主行动按钮、选中胶囊、主题色块、画廊/定位记录的选中圈，以及设置页/缓存管理的 Switch（`Toggle` + `contentModifier` 画金属轨道与径向高光滑块）；正文、图标、Canvas 与非开关系统组件继续用实色；
 - 开关是 `ThemeColorStore.metalEnabled`（PersistenceV2，默认开），设置页只在当前主题有金属层时显示；
 - 金属不是 `systemMaterial`：静态渐变成本低，不占沉浸光感的算力，也不要在大面积上铺。
+- `Toggle` 的 `selectedColor` / `switchStyle.pointColor` 只吃 `ResourceColor`，渐变只能走官方 `contentModifier`；contentModifier 区域内点击不会自动触发原 Toggle，必须在自定义内容里调 `config.triggerChange(...)`（见 `components/MetalSwitch.ets`）。
 
 页面里**不要再引用 `app.color.primary` / `primary_light` / `primary_soft` / `viewer_accent`**（这些 token 已删除）；品牌主色一律走 `ThemeColor.*`，其他颜色继续 `$r('app.color.*')`。`ThemeColor` 读的是 `ThemeColorStore` 的 `@Trace` 字段，在 build 中调用即可在换主题时自动重渲染。
 

@@ -167,14 +167,14 @@ export class ThemeColor {
       new BrandColors('#FFE100', '#000000', '#7A5C00', '#14FFE100', '#FFF8CC'),
       new BrandColors('#FFE100', '#000000', '#FFE100', '#26FFE100', '#3A3512'),
       new MetalPalette(
-        new MetalSurface(135, [
+        new MetalSurface(150, [
           ['#FFFDF2', 0.0], ['#FFF3A8', 0.12], ['#FFE100', 0.32],
           ['#E8B900', 0.56], ['#F5D21C', 0.78], ['#FFF2A6', 1.0]
-        ], '#D9FFFFFF', '#66FFFFFF', '#40000000'),
-        new MetalSurface(135, [
+        ], '#B3FFFFFF', '#4DFFFFFF', '#33000000'),
+        new MetalSurface(150, [
           ['#FFF9D6', 0.0], ['#FFE968', 0.14], ['#FFE100', 0.34],
-          ['#D9AE00', 0.58], ['#F2CE1A', 0.78], ['#FFE98A', 1.0]
-        ], '#99FFFFFF', '#4DFFFFFF', '#66000000')
+          ['#E0B800', 0.58], ['#F2CE1A', 0.78], ['#FFE98A', 1.0]
+        ], '#80FFFFFF', '#33FFFFFF', '#4D000000')
       )
     ),
     new ThemeOption(
@@ -189,14 +189,14 @@ export class ThemeColor {
       new BrandColors('#A9A9AE', '#000000', '#5C5C63', '#1FA9A9AE', '#F0F0F2'),
       new BrandColors('#C7C7CC', '#000000', '#D6D6DB', '#33C7C7CC', '#3A3A3D'),
       new MetalPalette(
-        new MetalSurface(160, [
+        new MetalSurface(165, [
           ['#FFFFFF', 0.0], ['#E8E8EC', 0.10], ['#C9C9CF', 0.30],
-          ['#8F8F95', 0.55], ['#B8B8BF', 0.76], ['#F2F2F5', 1.0]
-        ], '#E6FFFFFF', '#80FFFFFF', '#40000000'),
-        new MetalSurface(160, [
+          ['#9A9AA1', 0.55], ['#C2C2C8', 0.76], ['#F2F2F5', 1.0]
+        ], '#CCFFFFFF', '#59FFFFFF', '#33000000'),
+        new MetalSurface(165, [
           ['#F5F5F8', 0.0], ['#DADAE0', 0.12], ['#B7B7BE', 0.34],
-          ['#7F7F87', 0.58], ['#ADADB5', 0.78], ['#E6E6EB', 1.0]
-        ], '#B3FFFFFF', '#59FFFFFF', '#66000000')
+          ['#8F8F95', 0.58], ['#ADADB5', 0.78], ['#E6E6EB', 1.0]
+        ], '#99FFFFFF', '#3DFFFFFF', '#4D000000')
       )
     ),
     new ThemeOption(
@@ -289,6 +289,24 @@ export class ThemeColor {
   /** 主题色块预览用：只看这个选项有没有金属层，不要求当前主题是它。 */
   static metalPreviewEnabled(option: ThemeOption): boolean {
     return ThemeColorStore.getInstance().metalEnabled !== false && option.metal !== null;
+  }
+
+  /** 小圆旋钮用：中心偏左上的径向高光，比线性条纹更像抛光金属球。 */
+  static metalKnobGradient(size: number): RadialGradientOptions | undefined {
+    const surface = ThemeColor.metalGradient();
+    if (surface === undefined) {
+      return undefined;
+    }
+    const c = surface.colors;
+    if (c.length < 4) {
+      return undefined;
+    }
+    const options: RadialGradientOptions = {
+      center: [size * 0.32, size * 0.28],
+      radius: size * 0.74,
+      colors: [[c[1][0], 0.0], [c[2][0], 0.52], [c[3][0], 1.0]]
+    };
+    return options;
   }
 
   /** 当前主题的金属渐变；不是尼康/索尼或开关关闭时返回 undefined。 */

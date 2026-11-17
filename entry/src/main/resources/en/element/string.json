@@ -870,7 +870,7 @@
     },
     {
       "name": "settings_metal_hint",
-      "value": "Applies to primary buttons, selected states and theme swatches. Only Nikon Yellow and Sony Silver have a metallic surface."
+      "value": "Applies to primary buttons, selected states, switches and theme swatches. Only Nikon Yellow and Sony Silver have a metallic surface."
     },
     {
       "name": "theme_harmony_blue",
