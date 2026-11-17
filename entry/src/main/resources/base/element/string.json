@@ -2661,6 +2661,18 @@
       "value": "调整"
     },
     {
+      "name": "border_original_hint",
+      "value": "原图样式不加边框，切换其它样式后可调整参数"
+    },
+    {
+      "name": "border_group_layout",
+      "value": "构图"
+    },
+    {
+      "name": "border_group_canvas",
+      "value": "背景"
+    },
+    {
       "name": "border_margin",
       "value": "边距"
     },

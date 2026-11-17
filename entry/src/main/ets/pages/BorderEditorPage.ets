@@ -47,6 +47,14 @@ const PRESETS: BorderPreset[] = [
   BorderPreset.Polaroid,
   BorderPreset.Blur
 ];
+/** 四个滑块。@Builder 只传枚举，值 / 区间在构建期直接读 options。 */
+enum BorderSlider {
+  Margin = 0,
+  Radius = 1,
+  TextScale = 2,
+  Blur = 3
+}
+
 /** 说明文字的四个开关。@Builder 只传这个枚举，开关状态在构建期直接读 options。 */
 enum BorderToggle {
   Model = 0,
@@ -642,8 +650,158 @@ export struct BorderEditorPage {
     return $r('app.string.border_preset_white');
   }
 
-  private percentText(v: number): string {
+  // ========== 滑块 ==========
+
+  private sliderValue(kind: BorderSlider): number {
+    if (kind === BorderSlider.Radius) {
+      return this.options.radiusRatio;
+    }
+    if (kind === BorderSlider.TextScale) {
+      return this.options.textScale;
+    }
+    if (kind === BorderSlider.Blur) {
+      return this.options.blurRadius;
+    }
+    return this.options.marginRatio;
+  }
+
+  private sliderMin(kind: BorderSlider): number {
+    if (kind === BorderSlider.TextScale) {
+      return 0.7;
+    }
+    if (kind === BorderSlider.Blur) {
+      return 4;
+    }
+    return 0;
+  }
+
+  private sliderMax(kind: BorderSlider): number {
+    if (kind === BorderSlider.Radius) {
+      return 0.04;
+    }
+    if (kind === BorderSlider.TextScale) {
+      return 1.5;
+    }
+    if (kind === BorderSlider.Blur) {
+      return 80;
+    }
+    return 0.3;
+  }
+
+  private sliderStep(kind: BorderSlider): number {
+    if (kind === BorderSlider.Radius) {
+      return 0.002;
+    }
+    if (kind === BorderSlider.TextScale) {
+      return 0.05;
+    }
+    if (kind === BorderSlider.Blur) {
+      return 2;
+    }
+    return 0.01;
+  }
+
+  private sliderText(kind: BorderSlider): string {
+    const v = this.sliderValue(kind);
+    if (kind === BorderSlider.TextScale) {
+      return `${v.toFixed(2)}×`;
+    }
+    if (kind === BorderSlider.Blur) {
+      return `${Math.round(v)}`;
+    }
     return `${Math.round(v * 100)}%`;
+  }
+
+  private setSlider(kind: BorderSlider, v: number): void {
+    if (kind === BorderSlider.Radius) {
+      this.setRadius(v);
+    } else if (kind === BorderSlider.TextScale) {
+      this.setTextScale(v);
+    } else if (kind === BorderSlider.Blur) {
+      this.setBlur(v);
+    } else {
+      this.setMargin(v);
+    }
+  }
+
+  /** 滑块行：标签 + 当前值一行，滑杆占下一行；四类滑块共用同一套字号与间距。 */
+  @Builder
+  SliderRow(label: ResourceStr, kind: BorderSlider) {
+    Column() {
+      Row() {
+        Text(label)
+          .fontSize(FontSize.Body)
+          .fontColor($r('app.color.text_primary'))
+          .layoutWeight(1)
+        Text(this.sliderText(kind))
+          .fontSize(FontSize.Caption)
+          .fontColor($r('app.color.text_secondary'))
+      }
+      .width('100%')
+      .height(24)
+
+      Slider({
+        value: this.sliderValue(kind),
+        min: this.sliderMin(kind),
+        max: this.sliderMax(kind),
+        step: this.sliderStep(kind)
+      })
+        .width('100%')
+        .selectedColor($r('app.color.primary'))
+        .trackColor($r('app.color.divider'))
+        .onChange((v: number) => { this.setSlider(kind, v); })
+    }
+    .width('100%')
+    .margin({ bottom: 2 })
+  }
+
+  /** 比例 / 对齐：标签一行 + 分段按钮一行，和滑块行的节奏对齐。 */
+  @Builder
+  SegmentRow(label: ResourceStr, isRatio: boolean) {
+    Column() {
+      Row() {
+        Text(label)
+          .fontSize(FontSize.Body)
+          .fontColor($r('app.color.text_primary'))
+      }
+      .width('100%')
+      .height(24)
+
+      if (isRatio) {
+        this.RatioPicker()
+      } else {
+        this.AlignPicker()
+      }
+    }
+    .width('100%')
+    .margin({ bottom: 6 })
+  }
+
+  /** 底色：标签在左、色块在右，和开关行的节奏一致。 */
+  @Builder
+  ColorRow() {
+    Row() {
+      Text($r('app.string.border_color'))
+        .fontSize(FontSize.Body)
+        .fontColor($r('app.color.text_primary'))
+        .layoutWeight(1)
+      Row({ space: 12 }) {
+        Repeat(BG_COLORS).each((item: RepeatItem<string>) => {
+          Row()
+            .width(30)
+            .height(30)
+            .borderRadius(15)
+            .backgroundColor(item.item)
+            .borderWidth(this.options.backgroundColor === item.item ? 2 : 1)
+            .borderColor(this.options.backgroundColor === item.item
+              ? $r('app.color.primary')
+              : $r('app.color.divider'))
+            .onClick(() => { this.setColor(item.item); })
+        })
+      }
+    }
+    .width('100%')
+    .height(44)
   }
 
   // ========== 预设缩略图 ==========
@@ -726,14 +884,15 @@ export struct BorderEditorPage {
 
   // ========== 调整面板 ==========
 
+  /** 分组标题：面板按「构图 / 背景 / 说明文字」三段组织，统一用这一种标题。 */
   @Builder
-  SectionTitle(text: ResourceStr) {
-    Text(text)
+  SectionHeader(label: ResourceStr) {
+    Text(label)
       .fontSize(FontSize.Section)
       .fontWeight(FontWeight.Medium)
       .fontColor($r('app.color.text_secondary'))
       .width('100%')
-      .margin({ top: 14, bottom: 6 })
+      .margin({ top: 16, bottom: 4 })
   }
 
   /**
@@ -904,165 +1063,96 @@ export struct BorderEditorPage {
 
       Scroll() {
         Column() {
-          // 边距
-          Row() {
-            Text($r('app.string.border_margin'))
+          if (this.options.preset === BorderPreset.Original) {
+            // 原图样式不产生任何留白，所有参数都不参与渲染：直接说清楚，别摆一堆空控件
+            Text($r('app.string.border_original_hint'))
               .fontSize(FontSize.Body)
-              .fontColor($r('app.color.text_primary'))
-              .layoutWeight(1)
-            Text(this.percentText(this.options.marginRatio))
-              .fontSize(FontSize.Caption)
               .fontColor($r('app.color.text_secondary'))
-          }
-          .width('100%')
+              .width('100%')
+              .textAlign(TextAlign.Center)
+              .margin({ top: 48, bottom: 24 })
+          } else {
+            // ===== 构图：比例 / 边距 / 圆角 =====
+            this.SectionHeader($r('app.string.border_group_layout'))
+            this.SegmentRow($r('app.string.border_ratio'), true)
+            this.SliderRow($r('app.string.border_margin'), BorderSlider.Margin)
+            this.SliderRow($r('app.string.border_radius'), BorderSlider.Radius)
 
-          Slider({ value: this.options.marginRatio, min: 0, max: 0.3, step: 0.01 })
-            .width('100%')
-            .selectedColor($r('app.color.primary'))
-            .trackColor($r('app.color.divider'))
-            .onChange((v: number) => { this.setMargin(v); })
-
-          // 圆角
-          Row() {
-            Text($r('app.string.border_radius'))
-              .fontSize(FontSize.Body)
-              .fontColor($r('app.color.text_primary'))
-              .layoutWeight(1)
-            Text(this.percentText(this.options.radiusRatio))
-              .fontSize(FontSize.Caption)
-              .fontColor($r('app.color.text_secondary'))
-          }
-          .width('100%')
-
-          Slider({ value: this.options.radiusRatio, min: 0, max: 0.04, step: 0.002 })
-            .width('100%')
-            .selectedColor($r('app.color.primary'))
-            .trackColor($r('app.color.divider'))
-            .onChange((v: number) => { this.setRadius(v); })
-
-          // 底色（模糊样式由照片自身铺底，底色不参与渲染，直接不显示）
-          if (!borderUsesBlur(this.options)) {
-            this.SectionTitle($r('app.string.border_color'))
-            Row({ space: 14 }) {
-              Repeat(BG_COLORS).each((item: RepeatItem<string>) => {
-                Row()
-                  .width(34)
-                  .height(34)
-                  .borderRadius(17)
-                  .backgroundColor(item.item)
-                  .borderWidth(this.options.backgroundColor === item.item ? 2 : 1)
-                  .borderColor(this.options.backgroundColor === item.item
-                    ? $r('app.color.primary')
-                    : $r('app.color.divider'))
-                  .onClick(() => { this.setColor(item.item); })
-              })
+            // ===== 背景：底色 / 模糊强度 =====
+            this.SectionHeader($r('app.string.border_group_canvas'))
+            if (!borderUsesBlur(this.options)) {
+              this.ColorRow()
             }
-            .width('100%')
-          }
+            if (borderUsesBlur(this.options)) {
+              this.SliderRow($r('app.string.border_blur_strength'), BorderSlider.Blur)
+            }
 
-          // 比例：官方分段按钮（灰轨道 + 浮起的选中胶囊）
-          this.SectionTitle($r('app.string.border_ratio'))
-          this.RatioPicker()
-
-          // 说明文字
-          this.SectionTitle($r('app.string.border_info'))
-          this.ToggleRow($r('app.string.border_info_model'), BorderToggle.Model)
-          this.ToggleRow($r('app.string.border_info_params'), BorderToggle.Params)
-          this.ToggleRow($r('app.string.border_info_date'), BorderToggle.Date)
-          // 品牌 Logo：认不出品牌或没有素材时整行不出现，避免开了也是一片空白
-          if (this.meta.logoAvailable) {
-            this.ToggleRow($r('app.string.border_info_logo'), BorderToggle.Logo)
-            // 同一品牌有多个 Logo（尼康字标 / 黄标、徕卡单色 / 红标）时，
-            // 直接把素材本身铺成选项：用户看的是图，不是「字标 / 黄标」这种字。
-            if (this.options.showBrandLogo && this.logoThumbs.length > 1) {
-              Row({ space: 10 }) {
-                Repeat(this.logoThumbs).each((item: RepeatItem<image.PixelMap>) => {
-                  Stack() {
-                    Image(item.item)
-                      .width('100%')
-                      .height('100%')
-                      .objectFit(ImageFit.Contain)
-                  }
-                  .width(64)
-                  .height(48)
-                  .padding(6)
-                  .borderRadius(10)
-                  .backgroundColor(this.logoThumbBackground())
-                  .borderWidth(this.logoVariantIndex() === item.index ? 2 : 1)
-                  .borderColor(this.logoVariantIndex() === item.index
-                    ? $r('app.color.primary')
-                    : $r('app.color.divider'))
-                  .clip(true)
-                  .onClick(() => { this.setLogoVariant(item.index); })
-                })
+            // ===== 说明文字：字号 / 对齐 / 内容开关 / Logo 变体 =====
+            this.SectionHeader($r('app.string.border_info'))
+            this.SliderRow($r('app.string.border_text_scale'), BorderSlider.TextScale)
+            // 对齐只影响单栏样式，画册样式固定左右双栏
+            if (this.options.preset !== BorderPreset.White &&
+              this.options.preset !== BorderPreset.Black) {
+              this.SegmentRow($r('app.string.border_align'), false)
+            }
+            this.ToggleRow($r('app.string.border_info_model'), BorderToggle.Model)
+            this.ToggleRow($r('app.string.border_info_params'), BorderToggle.Params)
+            this.ToggleRow($r('app.string.border_info_date'), BorderToggle.Date)
+            // 品牌 Logo：认不出品牌或没有素材时整行不出现，避免开了也是一片空白
+            if (this.meta.logoAvailable) {
+              this.ToggleRow($r('app.string.border_info_logo'), BorderToggle.Logo)
+              // 同一品牌有多个 Logo（尼康字标 / 黄标、徕卡单色 / 红标）时，
+              // 直接把素材本身铺成选项：用户看的是图，不是「字标 / 黄标」这种字。
+              if (this.options.showBrandLogo && this.logoThumbs.length > 1) {
+                Row({ space: 10 }) {
+                  Repeat(this.logoThumbs).each((item: RepeatItem<image.PixelMap>) => {
+                    Stack() {
+                      Image(item.item)
+                        .width('100%')
+                        .height('100%')
+                        .objectFit(ImageFit.Contain)
+                    }
+                    .width(64)
+                    .height(48)
+                    .padding(6)
+                    .borderRadius(10)
+                    .backgroundColor(this.logoThumbBackground())
+                    .borderWidth(this.logoVariantIndex() === item.index ? 2 : 1)
+                    .borderColor(this.logoVariantIndex() === item.index
+                      ? $r('app.color.primary')
+                      : $r('app.color.divider'))
+                    .clip(true)
+                    .onClick(() => { this.setLogoVariant(item.index); })
+                  })
+                }
+                .width('100%')
+                .padding({ top: 2, bottom: 6 })
               }
-              .width('100%')
-              .padding({ top: 2, bottom: 6 })
             }
-          }
 
-          // 对齐（画册样式固定左右双栏，这里只影响单栏样式）
-          if (this.options.preset !== BorderPreset.White &&
-            this.options.preset !== BorderPreset.Black) {
-            this.SectionTitle($r('app.string.border_align'))
-            this.AlignPicker()
-          }
-
-          // 字号
-          Row() {
-            Text($r('app.string.border_text_scale'))
+            // ===== 恢复默认：不抢戏的文字按钮 =====
+            Divider()
+              .width('100%')
+              .strokeWidth(0.5)
+              .color($r('app.color.divider'))
+              .margin({ top: 20, bottom: 2 })
+            Button($r('app.string.border_reset'))
+              .width('100%')
+              .height(40)
               .fontSize(FontSize.Body)
-              .fontColor($r('app.color.text_primary'))
-              .layoutWeight(1)
-            Text(`${this.options.textScale.toFixed(2)}×`)
-              .fontSize(FontSize.Caption)
               .fontColor($r('app.color.text_secondary'))
+              .backgroundColor(Color.Transparent)
+              .margin({ bottom: 6 })
+              .onClick(() => { this.resetOptions(); })
           }
-          .width('100%')
-          .margin({ top: 12 })
-
-          Slider({ value: this.options.textScale, min: 0.7, max: 1.5, step: 0.05 })
-            .width('100%')
-            .selectedColor($r('app.color.primary'))
-            .trackColor($r('app.color.divider'))
-            .onChange((v: number) => { this.setTextScale(v); })
-
-          // 模糊强度（仅背景模糊）
-          if (borderUsesBlur(this.options)) {
-            Row() {
-              Text($r('app.string.border_blur_strength'))
-                .fontSize(FontSize.Body)
-                .fontColor($r('app.color.text_primary'))
-                .layoutWeight(1)
-              Text(`${Math.round(this.options.blurRadius)}`)
-                .fontSize(FontSize.Caption)
-                .fontColor($r('app.color.text_secondary'))
-            }
-            .width('100%')
-            .margin({ top: 12 })
-
-            Slider({ value: this.options.blurRadius, min: 4, max: 80, step: 2 })
-              .width('100%')
-              .selectedColor($r('app.color.primary'))
-              .trackColor($r('app.color.divider'))
-              .onChange((v: number) => { this.setBlur(v); })
-          }
-
-          Button($r('app.string.border_reset'))
-            .width('100%')
-            .height(44)
-            .margin({ top: 20, bottom: 28 })
-            .fontSize(FontSize.Body)
-            .fontColor($r('app.color.text_secondary'))
-            .backgroundColor($r('app.color.bg_page'))
-            .onClick(() => { this.resetOptions(); })
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
-        .padding({ top: 4 })
+        .padding({ top: 2 })
       }
       .layoutWeight(1)
-      .scrollBar(BarState.Off)
+      // 面板内容比一屏长，滚动时给一条细滚动条提示还有内容
+      .scrollBar(BarState.Auto)
     }
     .width('100%')
     .height(ADJUST_PANEL_HEIGHT)

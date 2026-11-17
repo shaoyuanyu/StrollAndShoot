@@ -2661,6 +2661,18 @@
       "value": "Adjust"
     },
     {
+      "name": "border_original_hint",
+      "value": "The original style has no border. Switch to another style to adjust."
+    },
+    {
+      "name": "border_group_layout",
+      "value": "Layout"
+    },
+    {
+      "name": "border_group_canvas",
+      "value": "Background"
+    },
+    {
       "name": "border_margin",
       "value": "Margin"
     },
