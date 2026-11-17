@@ -23,6 +23,7 @@ import {
   VIEWER_TITLE_BAR_HEIGHT
 } from '../CustomTransition/PhotoMorph';
 import { RectInfoInPx } from '../utils/ComponentAttrUtils';
+import { PhotoFrame, PhotoFrameSize } from '../utils/PhotoFrame';
 import { WindowUtils } from '../utils/WindowUtils';
 import { ControlHeight, FontSize, IconSize, Radius } from '../utils/UiTokens';
 import { formatCaptureTime } from '../utils/DateTimeText';
@@ -488,20 +489,25 @@ struct ZoomableImage {
     if (Date.now() - this.panEndAt < this.PAN_DBLTAP_DEBOUNCE_MS) {
       return;
     }
+    const fl = e?.fingerList;
+    const tx = (fl && fl.length > 0) ? fl[0].localX : this.compW / 2;
+    const ty = (fl && fl.length > 0) ? fl[0].localY : this.compH / 2;
+    // 双击只在照片上生效：图片区域比照片大（Contain 的信箱区），
+    // 以前点空白也会放大，锚点落在画面外，照片被推到一侧（横拍照片尤其明显）。
+    if (!this.tapOnPhoto(tx, ty)) {
+      return;
+    }
     if (this.zoom.scale > 1.0) {
       this.onZoomChange(false);
       this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => { this.reset(); });
       return;
     }
-    const fl = e?.fingerList;
-    const tx = (fl && fl.length > 0) ? fl[0].localX : this.compW / 2;
-    const ty = (fl && fl.length > 0) ? fl[0].localY : this.compH / 2;
     const iw = this.imgW;
     const ih = this.imgH;
     const il = (this.compW - iw) / 2;
     const it = (this.compH - ih) / 2;
-    this.zoomCenterX = iw > 0 ? (tx - il) / iw : 0.5;
-    this.zoomCenterY = ih > 0 ? (ty - it) / ih : 0.5;
+    this.zoomCenterX = iw > 0 ? Math.max(0, Math.min(1, (tx - il) / iw)) : 0.5;
+    this.zoomCenterY = ih > 0 ? Math.max(0, Math.min(1, (ty - it) / ih)) : 0.5;
     this.lastScale = 1.0;
     this.lastOffX = 0;
     this.lastOffY = 0;
@@ -514,6 +520,12 @@ struct ZoomableImage {
       this.reportTransform();
     });
     this.onGestureEnd();
+  }
+
+  /** 点（本组件局部坐标）是否落在当前显示的照片上（含缩放与平移）。 */
+  private tapOnPhoto(x: number, y: number): boolean {
+    return PhotoFrame.hit(x, y, this.compW, this.compH,
+      this.imgW * this.zoom.scale, this.imgH * this.zoom.scale, this.zoom.x, this.zoom.y);
   }
 
   build() {
@@ -564,6 +576,13 @@ struct MainImageView {
   @Event onPinchState: (active: boolean) => void = () => {};
   /** 手势结束时的变换快照，转给页面做返回转场起点。 */
   @Event onTransform: (scale: number, offX: number, offY: number) => void = () => {};
+  /**
+   * 本组件区域尺寸（vp）。
+   * 占位面板与加载遮罩要贴成照片的比例，而照片在区域里是按 `Contain` 等比居中
+   * 的（横拍照片上下有信箱区），所以必须知道区域大小才能算出显示矩形。
+   */
+  @Local areaW: number = 0;
+  @Local areaH: number = 0;
 
   /**
    * 当前应显示的位图：全尺寸优先，否则用缩略图。
@@ -583,6 +602,30 @@ struct MainImageView {
     return this.state !== null && this.state.fullPm !== null;
   }
 
+  /**
+   * 照片在本组件里的显示尺寸（`Contain` 等比居中）。
+   * 尺寸未知时返回 (0, 0)，由 `frameWidth/frameHeight` 退回整块区域。
+   */
+  private photoFrame(): PhotoFrameSize {
+    const st = this.state;
+    if (st === null) {
+      return new PhotoFrameSize();
+    }
+    return PhotoFrame.contained(st.photoW, st.photoH, this.areaW, this.areaH);
+  }
+
+  /** 照片显示宽度（vp）；尺寸未知时退回整块区域。 */
+  private frameWidth(): Length {
+    const frame = this.photoFrame();
+    return frame.width > 0 && frame.height > 0 ? frame.width : '100%';
+  }
+
+  /** 照片显示高度（vp）；尺寸未知时退回整块区域。 */
+  private frameHeight(): Length {
+    const frame = this.photoFrame();
+    return frame.width > 0 && frame.height > 0 ? frame.height : '100%';
+  }
+
   build() {
     Stack() {
       if (this.photo !== null && this.state !== null) {
@@ -599,6 +642,8 @@ struct MainImageView {
             onTransform: this.onTransform
           })
         } else {
+          // 占位面板按照片的显示矩形摆放（而不是铺满整块图片区域）：
+          // 横拍照片在区域上下有信箱区，铺满会变成一块竖拍比例的整页灰板。
           Column() {
             Text(this.photo.filename)
               .fontSize(FontSize.Body).fontColor($r('app.color.viewer_text_secondary'))
@@ -609,19 +654,21 @@ struct MainImageView {
                 .fontSize(FontSize.Caption).fontColor($r('app.color.viewer_text_tertiary')).margin({ top: 8 })
             }
           }
-          .width('100%').height('100%')
+          .width(this.frameWidth()).height(this.frameHeight())
           .justifyContent(FlexAlign.Center)
           .backgroundColor($r('app.color.viewer_placeholder_bg'))
         }
       }
 
       if (this.state !== null && this.state.spinnerOn) {
+        // 加载遮罩同样贴照片：有缩略图在上面时只压暗照片本身，
+        // 没有缩略图时正好盖住占位面板，两种状态都不会露出整页灰块。
         Column() {
           LoadingProgress()
             .color($r('app.color.text_on_dark'))
             .width(48).height(48)
         }
-        .width('100%').height('100%')
+        .width(this.frameWidth()).height(this.frameHeight())
         .justifyContent(FlexAlign.Center)
         .backgroundColor($r('app.color.viewer_scrim'))
         .hitTestBehavior(HitTestMode.None)
@@ -651,6 +698,16 @@ struct MainImageView {
       }
     }
     .width('100%').height('100%')
+    // 记录区域尺寸：占位面板 / 加载遮罩要按它换算照片的显示矩形。
+    // 只有区域真的变化时才写 @Local，避免 onAreaChange 反过来触发无谓的重建。
+    .onAreaChange((_o: Area, n: Area) => {
+      const w = n.width as number;
+      const h = n.height as number;
+      if (w > 0 && h > 0 && (w !== this.areaW || h !== this.areaH)) {
+        this.areaW = w;
+        this.areaH = h;
+      }
+    })
   }
 }
 
