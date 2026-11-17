@@ -547,8 +547,9 @@ hdc shell aa start -a EntryAbility -b <bundle> --ps shot ap_connected
 
 改完代码 `install -r` 回了 `install bundle successfully`，设备上跑的还是旧界面——底部操作栏少一项、新页面打不开，代码和构建产物都查不出问题。
 
-- **判断依据**：`hdc -t <t> shell "bm dump -n <bundle>" | grep installTime`。覆盖安装前是 11-15 21:49，`-r` 两次之后仍是 11-15 21:49；`hdc uninstall` + `hdc install` 之后变成当下时间，界面也对了。
-- **结论**：`-r` 在同版本（`versionCode` 不变，子分支构建都沿用 `main` 的版本号）覆盖时可能是个 no-op，而且不报错。**改了代码却没生效时，先看 `installTime`，再卸载重装**，不要在代码里找 bug。
+- **证据**：包状态停在 11-15 21:49——`-r` 两次之后 `installTime` 仍是 11-15；`hdc uninstall` + `hdc install` 之后变成当下时间，界面也对了。
+- **`installTime` 只说明「发生过全新安装」**：后续再正常 `-r` 一次，它同样不会更新（2026-11-17 复核）。所以它**不能**单独用来判断某次 `-r` 是否生效，**判据以界面 / 功能是否变化为准**。
+- **结论**：`-r` 在同版本（`versionCode` 不变，子分支构建都沿用 `main` 的版本号）覆盖时可能是个不报错的 no-op；**构建产物里明明有新代码、设备上却是旧界面/旧操作栏时，直接卸载重装**，不要在代码里找 bug。
 - **代价**：`uninstall` 会清空应用数据（`SettingsStore`、模拟相机开关、下载记录、缩略图缓存）。模拟器上重开「模拟相机设备」再扫一次即可；真机上不要为验证随手卸载。
 - 覆盖安装前先 `aa force-stop`，别让旧进程在安装期间继续跑。
 
