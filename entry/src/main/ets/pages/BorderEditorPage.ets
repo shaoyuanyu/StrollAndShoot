@@ -17,6 +17,7 @@
  */
 import { image } from '@kit.ImageKit';
 import { common } from '@kit.AbilityKit';
+import { ColorMetrics, LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
 import { CameraService } from '../services/CameraService';
 import { PhotoShootingInfo } from '../services/PhotoShootingInfo';
 import { ShootingInfo } from '../utils/PhotoExifText';
@@ -65,6 +66,19 @@ const RATIOS: BorderRatio[] = [
   BorderRatio.Portrait45,
   BorderRatio.Wide169
 ];
+/** 比例 / 对齐用官方分段按钮，选项文字与顺序和上面的数组一一对应。 */
+const RATIO_ITEMS: SegmentButtonV2Items = new SegmentButtonV2Items([
+  { text: $r('app.string.border_ratio_auto') },
+  { text: $r('app.string.border_ratio_square') },
+  { text: $r('app.string.border_ratio_45') },
+  { text: $r('app.string.border_ratio_169') }
+]);
+const ALIGNS: BorderAlign[] = [BorderAlign.Left, BorderAlign.Center, BorderAlign.Right];
+const ALIGN_ITEMS: SegmentButtonV2Items = new SegmentButtonV2Items([
+  { text: $r('app.string.border_align_left') },
+  { text: $r('app.string.border_align_center') },
+  { text: $r('app.string.border_align_right') }
+]);
 
 @Builder
 export function BorderEditorPageBuilder() {
@@ -515,15 +529,39 @@ export struct BorderEditorPage {
   }
 
   private setRatio(r: BorderRatio): void {
+    if (this.options.ratio === r) {
+      return;
+    }
     const o = this.options;
     o.ratio = r;
     this.touched(o, 400);
   }
 
   private setAlign(a: BorderAlign): void {
+    if (this.options.align === a) {
+      return;
+    }
     const o = this.options;
     o.align = a;
     this.touched(o, 400);
+  }
+
+  private ratioIndex(): number {
+    for (let i = 0; i < RATIOS.length; i++) {
+      if (RATIOS[i] === this.options.ratio) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
+  private alignIndex(): number {
+    for (let i = 0; i < ALIGNS.length; i++) {
+      if (ALIGNS[i] === this.options.align) {
+        return i;
+      }
+    }
+    return 0;
   }
 
   private resetOptions(): void {
@@ -602,29 +640,6 @@ export struct BorderEditorPage {
       return $r('app.string.border_preset_blur');
     }
     return $r('app.string.border_preset_white');
-  }
-
-  private ratioLabel(r: BorderRatio): ResourceStr {
-    if (r === BorderRatio.Square) {
-      return $r('app.string.border_ratio_square');
-    }
-    if (r === BorderRatio.Portrait45) {
-      return $r('app.string.border_ratio_45');
-    }
-    if (r === BorderRatio.Wide169) {
-      return $r('app.string.border_ratio_169');
-    }
-    return $r('app.string.border_ratio_auto');
-  }
-
-  private alignLabel(a: BorderAlign): ResourceStr {
-    if (a === BorderAlign.Center) {
-      return $r('app.string.border_align_center');
-    }
-    if (a === BorderAlign.Right) {
-      return $r('app.string.border_align_right');
-    }
-    return $r('app.string.border_align_left');
   }
 
   private percentText(v: number): string {
@@ -775,6 +790,79 @@ export struct BorderEditorPage {
     this.touched(o, 400);
   }
 
+  /** 比例分段按钮。 */
+  @Builder
+  RatioPicker() {
+    TabSegmentButtonV2({
+      items: RATIO_ITEMS,
+      selectedIndex: this.ratioIndex(),
+      $selectedIndex: (index: number) => {
+        const r = RATIOS[index];
+        if (r !== undefined) {
+          this.setRatio(r);
+        }
+      },
+      itemFontSize: LengthMetrics.fp(FontSize.Section),
+      itemSelectedFontSize: LengthMetrics.fp(FontSize.Section),
+      itemFontWeight: FontWeight.Regular,
+      itemSelectedFontWeight: FontWeight.Medium,
+      itemFontColor: ColorMetrics.resourceColor($r('app.color.text_secondary')),
+      itemSelectedFontColor: ColorMetrics.resourceColor($r('app.color.primary')),
+      itemPadding: {
+        top: LengthMetrics.vp(0),
+        bottom: LengthMetrics.vp(0),
+        start: LengthMetrics.vp(4),
+        end: LengthMetrics.vp(4)
+      },
+      itemMinHeight: LengthMetrics.vp(32),
+      itemBorderRadius: LengthMetrics.vp(16),
+      buttonMinHeight: LengthMetrics.vp(40),
+      buttonPadding: LengthMetrics.vp(4),
+      buttonBorderRadius: LengthMetrics.vp(20),
+      // 轨道要比面板底色深一档，选中胶囊用面板底色，才有「浮起来」的层次
+      buttonBackgroundColor: ColorMetrics.resourceColor($r('app.color.control_track')),
+      itemSelectedBackgroundColor: ColorMetrics.resourceColor($r('app.color.bg_surface')),
+      enableStateAnimation: true
+    })
+      .width('100%')
+  }
+
+  /** 对齐分段按钮（只有单栏样式用得到）。 */
+  @Builder
+  AlignPicker() {
+    TabSegmentButtonV2({
+      items: ALIGN_ITEMS,
+      selectedIndex: this.alignIndex(),
+      $selectedIndex: (index: number) => {
+        const a = ALIGNS[index];
+        if (a !== undefined) {
+          this.setAlign(a);
+        }
+      },
+      itemFontSize: LengthMetrics.fp(FontSize.Section),
+      itemSelectedFontSize: LengthMetrics.fp(FontSize.Section),
+      itemFontWeight: FontWeight.Regular,
+      itemSelectedFontWeight: FontWeight.Medium,
+      itemFontColor: ColorMetrics.resourceColor($r('app.color.text_secondary')),
+      itemSelectedFontColor: ColorMetrics.resourceColor($r('app.color.primary')),
+      itemPadding: {
+        top: LengthMetrics.vp(0),
+        bottom: LengthMetrics.vp(0),
+        start: LengthMetrics.vp(4),
+        end: LengthMetrics.vp(4)
+      },
+      itemMinHeight: LengthMetrics.vp(32),
+      itemBorderRadius: LengthMetrics.vp(16),
+      buttonMinHeight: LengthMetrics.vp(40),
+      buttonPadding: LengthMetrics.vp(4),
+      buttonBorderRadius: LengthMetrics.vp(20),
+      buttonBackgroundColor: ColorMetrics.resourceColor($r('app.color.control_track')),
+      itemSelectedBackgroundColor: ColorMetrics.resourceColor($r('app.color.bg_surface')),
+      enableStateAnimation: true
+    })
+      .width('100%')
+  }
+
   /**
    * 调整面板：页面底部的一块实体区域，不是半模态。
    *
@@ -872,24 +960,9 @@ export struct BorderEditorPage {
             .width('100%')
           }
 
-          // 比例
+          // 比例：官方分段按钮（灰轨道 + 浮起的选中胶囊）
           this.SectionTitle($r('app.string.border_ratio'))
-          Row({ space: 8 }) {
-            Repeat(RATIOS).each((item: RepeatItem<BorderRatio>) => {
-              Text(this.ratioLabel(item.item))
-                .fontSize(FontSize.Caption)
-                .fontColor(this.options.ratio === item.item
-                  ? $r('app.color.primary')
-                  : $r('app.color.text_secondary'))
-                .padding({ left: 12, right: 12, top: 7, bottom: 7 })
-                .borderRadius(Radius.Chip)
-                .backgroundColor(this.options.ratio === item.item
-                  ? $r('app.color.primary_soft')
-                  : $r('app.color.bg_page'))
-                .onClick(() => { this.setRatio(item.item); })
-            })
-          }
-          .width('100%')
+          this.RatioPicker()
 
           // 说明文字
           this.SectionTitle($r('app.string.border_info'))
@@ -932,23 +1005,7 @@ export struct BorderEditorPage {
           if (this.options.preset !== BorderPreset.White &&
             this.options.preset !== BorderPreset.Black) {
             this.SectionTitle($r('app.string.border_align'))
-            Row({ space: 8 }) {
-              Repeat([BorderAlign.Left, BorderAlign.Center, BorderAlign.Right])
-                .each((item: RepeatItem<BorderAlign>) => {
-                  Text(this.alignLabel(item.item))
-                    .fontSize(FontSize.Caption)
-                    .fontColor(this.options.align === item.item
-                      ? $r('app.color.primary')
-                      : $r('app.color.text_secondary'))
-                    .padding({ left: 12, right: 12, top: 7, bottom: 7 })
-                    .borderRadius(Radius.Chip)
-                    .backgroundColor(this.options.align === item.item
-                      ? $r('app.color.primary_soft')
-                      : $r('app.color.bg_page'))
-                    .onClick(() => { this.setAlign(item.item); })
-                })
-            }
-            .width('100%')
+            this.AlignPicker()
           }
 
           // 字号
