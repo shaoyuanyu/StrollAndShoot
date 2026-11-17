@@ -295,7 +295,8 @@ devecocli check lint entry/src/main/ets
 **何时递增**：
 
 - 版本号只在 `main` 上、**每次合并分支 / 发版时递增一次**。一条 feature 分支里提交 10 次也只对应一个版本步进，合并回 `main` 时按整条分支的净效果判断 MINOR / PATCH。
-- 子 worktree 内**禁止**修改 `AppScope/app.json5` 与 `build-profile.json5` 的 `versionName` / `versionCode`。子分支构建出的调试包沿用 `main` 当前版本号 + `{debug}`，同一版本反复覆盖安装是正常现象（`hdc install -r` 不要求版本号递增）。
+- 子 worktree 内**禁止**修改 `AppScope/app.json5` 的 `versionName` / `versionCode`，也不要在 `build-profile.json5` 里覆盖 `versionCode`；但允许并推荐在子 worktree 本地 `build-profile.json5` 的 `default.versionName` 里带分支标识（如 `1.88.0{debug_feat_wireless_link}`），用来区分各分支构建的调试包——该文件不纳入版本控制，不会产生合并冲突，也不影响发布包。
+- 同一 `versionCode` 的调试包可以反复覆盖安装（`hdc install -r`），不需要为每个分支递增 `versionCode`；`{}` 里的内容只影响展示与 `bm dump` 显示，不参与安装校验。2026-11-17 在真机与模拟器上实测通过。
 - 版本号改动只发生在 `main` 上：可以并进合并提交，也可以是一次独立的 `chore(release)` 提交。
 - 历史提交曾经每个 commit 都递增版本号（1.84.4 ~ 1.87.4 连续补丁号、revert 也各占一个版本），那是旧做法，不回改历史，新提交按本节执行。
 
@@ -309,7 +310,7 @@ devecocli check lint entry/src/main/ets
 6. **更新** `AppScope/app.json5` 中的 `versionName` 和 `versionCode`，并同步 `build-profile.json5` 里 `default` 的 `versionName`
 
 - `versionCode` / `versionName` 定义在 `AppScope/app.json5`：前者是整数（0~2147483647，只用于比较新旧，每次发布递增），后者是展示串，设置页「关于 → 版本」直接显示 `versionName`。
-- **调试版必须在版本名里标明**：调试包用 `<版本>{debug}`（如 `1.25.1{debug}`），发布包用纯数字（`1.17.0`）。
+- **调试版必须在版本名里标明**：调试包用 `<版本>{debug}`（如 `1.25.1{debug}`），发布包用纯数字（`1.17.0`）。子 worktree 的本地调试包可进一步写成 `<版本>{debug_<分支标识>}`（如 `1.88.0{debug_feat_wireless_link}`），见「多 worktree 并行开发」。
 - `versionName` 只接受两种形态 —— ① 只有数字和点；② 同时包含 `{` 和 `}`、字符集为数字/字母/下划线/点/花括号。打包工具的校验正则是 `^[0-9.]+|(?=.*[{])(?=.*[}])[0-9a-zA-Z_.{}]+$`，所以 `1.17.0-beta`、`1.17.0 Debug`、`v1.17.0` 都不合法。`{debug}` 会**原样**显示在「关于」页，这是预期行为。
 - 调试标记写在 **product 级** `build-profile.json5` 的 `products[]` 里，只配 `default`：
 
@@ -323,7 +324,7 @@ devecocli check lint entry/src/main/ets
 - 每次合并只递增一个分段；同时包含新功能和 bug 修复时按 MINOR 处理；纯文档/注释/重构（无行为变化）不更新版本号。
 - 版本更新与合并动作在同一轮完成，不需要额外的提交或沟通。
 - 合并分支时 `AppScope/app.json5` 的冲突一律取 `main` 一侧的版本号，再按整条分支的净效果递增一次；不要保留分支里的旧版本号，也不要让两条分支各带一个版本号进主干。
-- `build-profile.json5` 不纳入版本控制，每个 worktree 各有一份本地副本；它的 `default.versionName` 必须与 `main` 当前调试版本一致，否则装到手机上的包会显示旧版本号（见「多 worktree 并行开发」）。
+- `build-profile.json5` 不纳入版本控制，每个 worktree 各有一份本地副本；它的 `default.versionName` 数字部分必须与 `main` 当前调试版本一致（`{}` 内可追加分支标识），否则装到手机上的包会显示旧版本号（见「多 worktree 并行开发」）。
 
 ## 多 worktree 并行开发
 
@@ -333,7 +334,7 @@ devecocli check lint entry/src/main/ets
 
 ### 硬性规则
 
-1. **版本号只由 `main` 管**：子 worktree 不改 `versionName` / `versionCode`；一条分支不管多少提交，合并回 `main` 时只递增一次。见「版本号与发布」。
+1. **版本号只由 `main` 管**：子 worktree 不改 `AppScope/app.json5` 的 `versionName` / `versionCode`，也不覆盖 `versionCode`；分支标识只写进本地 `build-profile.json5` 的 `versionName`。一条分支不管多少提交，合并回 `main` 时只递增一次。见「版本号与发布」。
 2. **一个分支只能在一个 worktree 检出**：`git worktree add` 会拒绝重复检出，不要用 clone / 复制目录绕过。新 worktree 用 `git worktree add -b <分支> .agents/worktrees/<分支> main`。
 3. **新 worktree 先补齐本机配置**：`build-profile.json5`、`.profile/` 被 gitignore，新目录里没有，构建前从主 worktree 复制：
 
@@ -342,7 +343,7 @@ devecocli check lint entry/src/main/ets
    cp -R .profile .agents/worktrees/feat-xxx/
    ```
 
-   缺 `build-profile.json5` 会丢 signingConfig / product 配置，缺 `.profile` 会找不到签名材料；Linux 上还有同样被忽略的 `deploy.sh`。**复制后核对 `default.versionName` 与 `main` 当前调试版本一致**——本地副本不会随 rebase 更新，长期不换会显示成旧版本号（尼康云创分支停在 `1.33.1{debug}` 就是这个原因）。
+   缺 `build-profile.json5` 会丢 signingConfig / product 配置，缺 `.profile` 会找不到签名材料；Linux 上还有同样被忽略的 `deploy.sh`。**复制后把 `default.versionName` 改成 `<main 版本>{debug_<分支标识>}`**（分支标识把分支名里的 `-` 换成 `_`，例如 `1.88.0{debug_feat_wireless_link}`；`{}` 内只允许数字/字母/下划线/点/花括号）。数字部分必须与 `main` 当前版本一致，否则装到手机上会显示旧版本号——本地副本不会随 rebase 更新，长期不换就会出现尼康云创分支停在 `1.33.1{debug}` 那种情况。
 4. **分支短命、频繁同步**：feature 分支寿命控制在几天内，`main` 有新提交就 rebase（或 merge）一次。长期落后的分支合并时冲突会爆炸，尤其是共享文档与版本号。
 5. **共享文件按主题改**：`AGENTS.md`、`PAGES.md`、`SERVICES.md` 是并行冲突高发区。子分支只改自己功能对应的小节；「版本号与发布」「构建、测试与部署」这类全局章节由 `main` 维护。rebase 冲突时共享文件以 `main` 版本为底，再叠加自己的主题改动。
 6. **合并一次只合一个分支**：合完一个、构建 + 真机验证通过，再合下一个；不要同时把几条分支塞进主干。合并者负责 rebase、解决冲突、递增版本号、构建验证。
@@ -355,6 +356,19 @@ devecocli check lint entry/src/main/ets
 - **应用数据共享**：`install -r` 保留 `SettingsStore`、缓存、模拟相机配对记录等。并行分支改了持久化字段 / 结构时提前说明；不要为了“干净”擅自 `bm uninstall`，会清掉本机数据。
 - **设备侧临时文件共享**：截图、日志落在同一台设备的同一路径，取回后立刻删除（见「应用窗口截图（真机验收）」），不要留到别人收尾。
 - **工作目录独立**：`build/`、`oh_modules/`、`.hvigor/` 每个 worktree 各一份，互不干扰；首次构建会重新装依赖，属正常现象。注意磁盘占用。
+
+### 调试包识别与覆盖安装
+
+- 子 worktree 本地 `build-profile.json5` 的 `default.versionName` 带上分支标识后，「设置 → 关于 → 版本」会显示 `1.88.0{debug_feat_wireless_link}` 这样的字符串，装完即可看出当前是哪个分支的包；命令行用 `hdc -t <设备> shell "bm dump -n io.github.shaoyuanyu.strollandshoot" | grep versionName` 核对。
+- **同 `versionCode`、不同 `versionName` 可以互相覆盖安装**（2026-11-17 真机 + 模拟器实测）：`hdc -t <设备> install -r <hap>`。安装只看 `versionCode`，`{}` 里的分支标识不参与校验，因此不需要为每个分支递增 `versionCode`。
+- 分支落后 `main`、`versionCode` 更低时，直接安装会报 `9568263 install version downgrade`。调试应用允许降级安装，优先用 `-d` 而不是卸载重装（卸载会清掉应用数据）：
+
+  ```bash
+  hdc -t <设备> file send <hap> /data/local/tmp/tmp.hap
+  hdc -t <设备> shell bm install -p /data/local/tmp/tmp.hap -d
+  ```
+
+- 想切回 `main` 的包，直接装主 worktree 构建的 `1.88.0{debug}` 即可；真机/模拟器验证完记得让包回到主分支，避免下次误判当前构建来源。
 
 ### 清理
 
