@@ -62,6 +62,11 @@ export class BorderPhotoMeta {
   @Trace params: string = '';
   /** 日期，例如 2026-01-10 15:56。 */
   @Trace date: string = '';
+  /**
+   * 拍摄人姓名（署名），来自设置页的「拍摄人」。
+   * 空串表示没设置，此时边框面板里不出现「拍摄人」开关、说明文字里也不占一行。
+   */
+  @Trace photographer: string = '';
   /** 文件名（无扩展名），保存时作为标题的一部分。 */
   @Trace baseName: string = '';
 }
@@ -86,6 +91,8 @@ export class BorderOptions {
   @Trace showBrandName: boolean = false;
   @Trace showParams: boolean = true;
   @Trace showDate: boolean = true;
+  /** 拍摄人署名；名字来自设置，没有名字时这一行不会出现。 */
+  @Trace showPhotographer: boolean = true;
   /** 品牌 Logo：识别出品牌且有素材时才会画。 */
   @Trace showBrandLogo: boolean = true;
   /** 品牌 Logo 的变体下标（品牌的 `variantsOf()` 顺序），越界时由页面夹回范围。 */
@@ -105,6 +112,7 @@ export function borderOptionsFor(preset: BorderPreset): BorderOptions {
     opt.showBrandName = false;
     opt.showParams = false;
     opt.showDate = false;
+    opt.showPhotographer = false;
     opt.showBrandLogo = false;
     return opt;
   }
@@ -130,7 +138,8 @@ export function borderOptionsFor(preset: BorderPreset): BorderOptions {
 
 /** 是否有说明文字。 */
 export function borderHasCaption(opt: BorderOptions): boolean {
-  return opt.showModel || opt.showBrandName || opt.showParams || opt.showDate;
+  return opt.showModel || opt.showBrandName || opt.showParams || opt.showDate ||
+    opt.showPhotographer;
 }
 
 /** 边框底色是否走「照片自身模糊铺底」。只有 Blur 预设会用到。 */

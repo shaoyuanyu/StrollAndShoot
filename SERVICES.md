@@ -232,7 +232,9 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 
 - 边距 `margin = u × marginRatio`（0 ~ 0.30）；照片在画布内居中，纵向上边距 = margin。
 - 标题 = 品牌名 + 机型（各自开关，默认只开机型）：`Nikon Z8` / `Z8` / `Nikon`，
-  字号 `0.032u × textScale`；参数 / 日期 `0.024u × textScale`。
+  字号 `0.032u × textScale`；参数 / 日期 / 拍摄人 `0.024u × textScale`。
+  拍摄人姓名来自 `model/PhotographerStore`（PersistenceV2 key `photographer`，单独一个 key，
+  不并进 `SettingsStore`），空串时不占行；它排在参数 / 日期之后，作落款。
 - 预设（`BorderPreset`）**只给版式默认值，不含颜色**（2026-11-17 取消「白边 / 黑边」两个
   只差底色的样式）：`borderOptionsFor()` 对所有样式都返回默认白底，换样式时编辑页
   `applyPreset()` 把当前 `backgroundColor` 搬过去，只有「恢复该样式默认值」才回到白色。

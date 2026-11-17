@@ -141,6 +141,10 @@ function makeRows(opt: BorderOptions, meta: BorderPhotoMeta,
   if (opt.showDate && meta.date !== '') {
     rows.push(new BorderTextRow(meta.date, metaSize, '400', 1.5));
   }
+  // 拍摄人署名放在最后一行：它和参数 / 日期同属「拍摄信息」，但更像落款。
+  if (opt.showPhotographer && meta.photographer !== '') {
+    rows.push(new BorderTextRow(meta.photographer, metaSize, '400', 1.5));
+  }
   return rows;
 }
 

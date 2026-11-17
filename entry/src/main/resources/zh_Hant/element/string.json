@@ -2253,6 +2253,30 @@
       "value": "Wi-Fi STA"
     },
     {
+      "name": "settings_section_photo",
+      "value": "照片"
+    },
+    {
+      "name": "settings_photographer",
+      "value": "拍攝人"
+    },
+    {
+      "name": "settings_photographer_unset",
+      "value": "未設定"
+    },
+    {
+      "name": "settings_photographer_hint",
+      "value": "作為署名出現在邊框的說明文字裡，例如「Nikon Z8 / 2026-10-20 14:35 / 張三」。"
+    },
+    {
+      "name": "settings_photographer_placeholder",
+      "value": "例如：張三"
+    },
+    {
+      "name": "settings_photographer_save",
+      "value": "儲存"
+    },
+    {
       "name": "settings_sta_hotspot_check",
       "value": "熱點未開時彈窗提醒"
     },
@@ -2691,6 +2715,10 @@
     {
       "name": "border_info_date",
       "value": "日期"
+    },
+    {
+      "name": "border_info_photographer",
+      "value": "拍攝人"
     },
     {
       "name": "border_align",

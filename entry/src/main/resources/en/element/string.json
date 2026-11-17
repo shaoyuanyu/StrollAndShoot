@@ -2253,6 +2253,30 @@
       "value": "Wi-Fi STA"
     },
     {
+      "name": "settings_section_photo",
+      "value": "Photos"
+    },
+    {
+      "name": "settings_photographer",
+      "value": "Photographer"
+    },
+    {
+      "name": "settings_photographer_unset",
+      "value": "Not set"
+    },
+    {
+      "name": "settings_photographer_hint",
+      "value": "Shown as the signature in the frame caption, e.g. \"Nikon Z8 / 2026-10-20 14:35 / Alex Chen\"."
+    },
+    {
+      "name": "settings_photographer_placeholder",
+      "value": "e.g. Alex Chen"
+    },
+    {
+      "name": "settings_photographer_save",
+      "value": "Save"
+    },
+    {
       "name": "settings_sta_hotspot_check",
       "value": "Remind when hotspot is off"
     },
@@ -2691,6 +2715,10 @@
     {
       "name": "border_info_date",
       "value": "Date"
+    },
+    {
+      "name": "border_info_photographer",
+      "value": "Photographer"
     },
     {
       "name": "border_align",

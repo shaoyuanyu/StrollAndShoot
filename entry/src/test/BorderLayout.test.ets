@@ -76,6 +76,27 @@ export default function borderLayoutTest() {
       expect(l.leftRows.length).assertEqual(0);
     });
 
+    it('拍摄人：设置姓名且开关打开时多一行署名，没姓名不占行', 0, () => {
+      const named = meta();
+      named.photographer = '张三';
+      const opt = borderOptionsFor(BorderPreset.Album);
+      // 双栏：左栏机型，右栏参数 / 日期 / 拍摄人
+      const l = computeBorderLayout(3000, 2000, opt, named);
+      expect(l.rightRows.length).assertEqual(3);
+      expect(l.rightRows[2].text).assertEqual('张三');
+
+      // 关掉开关，署名那一行消失
+      opt.showPhotographer = false;
+      const off = computeBorderLayout(3000, 2000, opt, meta());
+      expect(off.rightRows.length).assertEqual(2);
+
+      // 没设置姓名时，开关是开的也不补空行
+      const plain = borderOptionsFor(BorderPreset.Album);
+      expect(plain.showPhotographer).assertTrue();
+      const none = computeBorderLayout(3000, 2000, plain, meta());
+      expect(none.rightRows.length).assertEqual(2);
+    });
+
     it('关掉某几行说明文字时对应行消失', 0, () => {
       const opt = borderOptionsFor(BorderPreset.Album);
       opt.showParams = false;

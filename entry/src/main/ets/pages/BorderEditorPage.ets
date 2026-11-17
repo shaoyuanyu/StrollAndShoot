@@ -19,6 +19,7 @@ import { image } from '@kit.ImageKit';
 import { common } from '@kit.AbilityKit';
 import { ColorMetrics, LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
 import { CameraService } from '../services/CameraService';
+import { PhotographerStore } from '../model/PhotographerStore';
 import { PhotoShootingInfo } from '../services/PhotoShootingInfo';
 import { ShootingInfo } from '../utils/PhotoExifText';
 import { BorderComposer } from '../services/BorderComposer';
@@ -60,7 +61,8 @@ enum BorderToggle {
   Model = 1,
   Params = 2,
   Date = 3,
-  Logo = 4
+  Logo = 4,
+  Photographer = 5
 }
 
 /** 调整面板高度（vp）：面板是页面内的一块，不覆盖预览，预览区自动缩到它上方。 */
@@ -238,6 +240,8 @@ export struct BorderEditorPage {
     meta.brandName = parts.brand;
     meta.modelName = parts.model;
     meta.model = parts.full;
+    // 拍摄人是「我的身份」，不是这张照片的属性：一次填在设置页，这里只读。
+    meta.photographer = PhotographerStore.getInstance().name;
     if (info !== null) {
       meta.params = info.formatParams();
       if (info.dateTime !== '') {
@@ -906,6 +910,9 @@ export struct BorderEditorPage {
     if (kind === BorderToggle.Logo) {
       return this.options.showBrandLogo;
     }
+    if (kind === BorderToggle.Photographer) {
+      return this.options.showPhotographer;
+    }
     return this.options.showModel;
   }
 
@@ -919,6 +926,8 @@ export struct BorderEditorPage {
       o.showDate = v;
     } else if (kind === BorderToggle.Logo) {
       o.showBrandLogo = v;
+    } else if (kind === BorderToggle.Photographer) {
+      o.showPhotographer = v;
     } else {
       o.showModel = v;
     }
@@ -1034,6 +1043,10 @@ export struct BorderEditorPage {
             this.ToggleRow($r('app.string.border_info_model'), BorderToggle.Model)
             this.ToggleRow($r('app.string.border_info_params'), BorderToggle.Params)
             this.ToggleRow($r('app.string.border_info_date'), BorderToggle.Date)
+            // 拍摄人：名字来自设置页，没设置就整行不出现（和品牌 Logo 同一套规矩）
+            if (this.meta.photographer !== '') {
+              this.ToggleRow($r('app.string.border_info_photographer'), BorderToggle.Photographer)
+            }
             // 品牌 Logo：认不出品牌或没有素材时整行不出现，避免开了也是一片空白
             if (this.meta.logoAvailable) {
               this.ToggleRow($r('app.string.border_info_logo'), BorderToggle.Logo)
