@@ -1142,6 +1142,9 @@ export class NikonCloudService {
         if (saved.resourceId === recipe.id) return saved;
         if (recipe.resourceId !== undefined && saved.resourceId === recipe.resourceId) return saved;
       }
+      // 服务端的 localRecipes 副本不返回 resource_id / created_by，只保留
+      // 复制时的 name；同名兜底让「保存」按钮在刷新后仍能显示已保存。
+      if (saved.name === recipe.name) return saved;
     }
     return null;
   }

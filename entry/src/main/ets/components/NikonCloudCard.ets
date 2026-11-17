@@ -21,7 +21,9 @@ const EMPTY_CAMERA: NikonCamera = {
 
 /** 9 宫格单格：图片 72vp + 名称最多 3 行 + 间隙与内边距，固定高度保证三行对齐。 */
 const SLOT_IMAGE_HEIGHT: number = 72;
-const SLOT_TITLE_LINES: number = 3;
+// 真实账号里有 "Emotional Black-and-White by Wazika" 这类四行标题；
+// 3 行会把作者名截掉，四行才能完整显示。空槽位也用同一高度保持网格对齐。
+const SLOT_TITLE_LINES: number = 4;
 const SLOT_TITLE_HEIGHT: number = LineHeight.Caption * SLOT_TITLE_LINES;
 const SLOT_HEIGHT: number = SLOT_IMAGE_HEIGHT + 4 + SLOT_TITLE_HEIGHT + 12;
 /** 两列卡片标题最多 3 行；固定高度让同一行的卡片底边对齐。 */

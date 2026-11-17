@@ -332,6 +332,7 @@ interface PhotoEntry {
 
 - CWP 的鉴权头名是 **`access_token`**（不是 `Authorization`）；IR 用标准 Bearer。两套不要混。
 - **色彩方案的四类写操作**（2026-11-17 从网页 JS 逆出并落地）：保存公开方案是 `POST /localrecipe/{guid}`（创建本地副本，不是收藏一条公开 ID）；删除已保存是 `PUT /localrecipe/{guid}`；导入相机是 `POST /release/camera`（公开）或 `POST /camera`（本地）；排序是 `PATCH /camera`。这些**全部只改尼康服务器状态**，相机联网后自己拉取，App 不直推相机。
+- **已保存副本不会返回 `resource_id` / `created_by`**（真实账号 2026-11-17 确认，返回只有 `id/name/creator/img/picture_controll_name/registration_date/data_status`）；公开方案保存后无法靠 ID 关联，`findSavedCopy()` 用同名兜底，否则刷新后「保存」按钮会重新变成可点，造成重复副本。
 - `/bff/home` 的 `camera[].firmware.version_latest` 与 `version` 不同时，相机行显示「可更新至 x.y」；App 只展示提示，固件由相机联网后自行下载安装。
 - 相机页响应里的 `recipe` 是槽位方案的池子，`camera[].recipeIds` 按顺序指向它；服务在内存里拼成 9 个 `NikonCameraSlot`，缺项回退到灵感库同 id 方案。
 - 响应字段兼容 `dataStatus/data_status`、`modifyDate/modifying_date`、`deviceId/device_id`、`serial_no/serialNo` 等；服务端字段变化时只改 `mapRecipe/mapCamera`。
