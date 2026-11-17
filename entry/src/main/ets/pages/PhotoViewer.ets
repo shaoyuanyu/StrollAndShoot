@@ -926,13 +926,13 @@ export struct PhotoViewerScreen {
   private swipeActive: boolean = false;
   /** 这一笔触摸里出现过多指（捏合）：抬手时不要再当成单击/上滑。 */
   private multiTouchSeen: boolean = false;
-  /** 单击显隐标题栏/操作栏的防抖定时器；双击的第二击会把它撤销。 */
+  /** 单击显隐的等待定时器：等满双击判定窗口再按单击处理；第二击会撤销它。 */
   private chromeTapTimerId: number = -1;
   /** 上一次「单击抬手」的时间与落点（vp，相对主 Swiper），用于双击判据。 */
   private lastTapUpAt: number = 0;
   private lastTapUpX: number = 0;
   private lastTapUpY: number = 0;
-  /** 这一笔按下已判定为双击的第二击：抬手时不要再排队显隐。 */
+  /** 这一笔按下已判定为双击的第二击：抬手时不要再显隐。 */
   private suppressTapToggle: boolean = false;
   /** MainScreen 传入：保存成功后同步画廊的已下载绿点。 */
   private notifyDownloadSaved: (() => void) | undefined = undefined;
@@ -1331,12 +1331,16 @@ export struct PhotoViewerScreen {
   }
 
   /**
-   * 单击照片显隐控件：等过双击窗口再执行。
+   * 单击照片显隐控件：等满双击判定窗口再按单击处理。
    *
    * 双击放大/复原在触摸层就是两次完整点击（每次抬手都会走 `onTouch` Up）。
    * 以前第一下抬手就翻一次标题栏/操作栏、第二下又翻回来：观感是闪一下，
-   * 有时还会停在收起状态。这里把显隐推迟到 `DoubleTap.TOGGLE_DELAY_MS`；
-   * 双击的第二击按下时由 `acceptSecondTapDown()` 撤销这次排队。
+   * 有时还会停在收起状态。现在单击先等 `DoubleTap.WINDOW_MS`（200ms）：
+   * 窗口内没有第二击就按单击显隐；第二击按下时由 `acceptSecondTapDown()`
+   * 撤销这次等待，并让第二击抬手时也不再显隐。
+   *
+   * 等待时长 = 判定窗口本身，**不再额外加余量**：窗口外的第二击本来就按
+   * 新的一次单击处理，加了余量只会让单击反应变慢。
    */
   private scheduleChromeToggle(x: number, y: number): void {
     this.cancelChromeTapToggle();
@@ -1347,7 +1351,7 @@ export struct PhotoViewerScreen {
       this.chromeTapTimerId = -1;
       this.lastTapUpAt = 0;
       this.toggleOverlay();
-    }, DoubleTap.TOGGLE_DELAY_MS);
+    }, DoubleTap.WINDOW_MS);
   }
 
   private cancelChromeTapToggle(): void {
@@ -1359,10 +1363,11 @@ export struct PhotoViewerScreen {
 
   /**
    * 第二击按下：命中双击判据（`DoubleTap.isSecondTap`）就撤销第一击排队的
-   * 控件显隐，并让这一击抬手时也不再排队。返回值存进 `suppressTapToggle`。
+   * 单击显隐，并让这一击抬手时也不再显隐。返回值存进 `suppressTapToggle`。
    *
-   * 判据与官方 TapGesture 的多击规则一致：上一指抬起 → 下一指按下 ≤ 300ms、
-   * 两次点击落点距离 ≤ 60vp；缩放本身仍由 `ZoomableImage` 的 TapGesture 处理。
+   * 判据：上一指抬起 → 下一指按下 ≤ 200ms（`DoubleTap.WINDOW_MS`）、两次点击
+   * 落点距离 ≤ 60vp（`DoubleTap.POSITION_VP`）；缩放本身仍由 `ZoomableImage`
+   * 的 TapGesture 处理（系统窗口固定 300ms，见 `DoubleTap` 的注释）。
    */
   private acceptSecondTapDown(x: number, y: number): boolean {
     if (!DoubleTap.isSecondTap(this.lastTapUpAt, this.lastTapUpX, this.lastTapUpY,

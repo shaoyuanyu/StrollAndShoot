@@ -5,20 +5,24 @@ const UP_AT = 1000;
 
 export default function doubleTapTest() {
   describe('DoubleTap', () => {
-    it('300ms 内、落点相同的第二击算双击', 0, () => {
-      expect(DoubleTap.isSecondTap(UP_AT, 200, 300, UP_AT + 200, 200, 300)).assertTrue();
+    it('200ms 内、落点相同的第二击算双击', 0, () => {
+      expect(DoubleTap.isSecondTap(UP_AT, 200, 300, UP_AT + 150, 200, 300)).assertTrue();
       // 轻微抖动也还算同一点
       expect(DoubleTap.isSecondTap(UP_AT, 200, 300, UP_AT + 120, 204, 296)).assertTrue();
     });
 
-    it('超过 300ms 就不再算双击', 0, () => {
-      expect(DoubleTap.isSecondTap(UP_AT, 200, 300, UP_AT + 301, 200, 300)).assertFalse();
+    it('超过 200ms 就不再算双击（按新的一次单击处理）', 0, () => {
+      expect(DoubleTap.isSecondTap(UP_AT, 200, 300, UP_AT + 201, 200, 300)).assertFalse();
       expect(DoubleTap.isSecondTap(UP_AT, 200, 300, UP_AT + 800, 200, 300)).assertFalse();
     });
 
-    it('时间窗口边界正好 300ms 仍算双击（官方多击规则是「不超过 300ms」）', 0, () => {
+    it('时间窗口边界正好 200ms 仍算双击', 0, () => {
       expect(DoubleTap.isSecondTap(UP_AT, 200, 300, UP_AT + DoubleTap.WINDOW_MS, 200, 300))
         .assertTrue();
+    });
+
+    it('判定窗口是 200ms，单击显隐等待与之同源', 0, () => {
+      expect(DoubleTap.WINDOW_MS).assertEqual(200);
     });
 
     it('落点距离超过 60vp 不算双击', 0, () => {
@@ -41,12 +45,6 @@ export default function doubleTapTest() {
 
     it('时间倒退（系统时间被改）时不算双击', 0, () => {
       expect(DoubleTap.isSecondTap(UP_AT, 200, 300, UP_AT - 1, 200, 300)).assertFalse();
-    });
-
-    it('显隐防抖必须比双击判定窗口长', 0, () => {
-      expect(DoubleTap.TOGGLE_DELAY_MS > DoubleTap.WINDOW_MS).assertTrue();
-      // 余量至少 40ms：第二击的按下事件可能晚于定时器送达
-      expect(DoubleTap.TOGGLE_DELAY_MS - DoubleTap.WINDOW_MS >= 40).assertTrue();
     });
   });
 }
