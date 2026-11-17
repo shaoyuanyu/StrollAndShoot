@@ -702,10 +702,12 @@ export struct GalleryPage {
           .borderRadius(pillRadius(20))
           .backgroundColor(this.selectedHandles.has(cellRi.item!.displayPhoto.handle)
             ? ThemeColor.fill() : $r('app.color.scrim'))
-          .border({
-            width: this.selectedHandles.has(cellRi.item!.displayPhoto.handle) ? 0 : 1.5,
-            color: $r('app.color.text_on_dark')
-          })
+          .linearGradient(this.selectedHandles.has(cellRi.item!.displayPhoto.handle)
+            ? ThemeColor.metalGradient() : undefined)
+          .border(this.selectedHandles.has(cellRi.item!.displayPhoto.handle)
+            ? ThemeColor.metalBorder()
+            : ThemeColor.borderOf(1.5, $r('app.color.text_on_dark')))
+          .clip(true)
           .position({ bottom: 4, right: 4 })
           .hitTestBehavior(HitTestMode.None)
         }
@@ -924,10 +926,12 @@ export struct GalleryPage {
                         .borderRadius(pillRadius(20))
                         .backgroundColor(this.dateSelectState(ri.item.dateKey) > 0
                           ? ThemeColor.fill() : Color.Transparent)
-                        .border({
-                          width: this.dateSelectState(ri.item.dateKey) > 0 ? 0 : 1.5,
-                          color: $r('app.color.text_tertiary')
-                        })
+                        .linearGradient(this.dateSelectState(ri.item.dateKey) > 0
+                          ? ThemeColor.metalGradient() : undefined)
+                        .border(this.dateSelectState(ri.item.dateKey) > 0
+                          ? ThemeColor.metalBorder()
+                          : ThemeColor.borderOf(1.5, $r('app.color.text_tertiary')))
+                        .clip(true)
                         // 视觉 20vp，热区扩到 44vp
                         .responseRegion({ x: -12, y: -12, width: 44, height: 44 })
                         .onClick(() => { this.toggleSelectDate(ri.item.dateKey); })

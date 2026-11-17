@@ -983,11 +983,11 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 | `ThemeColor.canvasHex()` / `canvasInt()` | Canvas / 地图折线 | 浅色取压深值、深色取提亮值 |
 | `ThemeColor.customTheme()` | `WithTheme` 的系统组件配色 | Select / Toggle / Slider / Progress 跟随品牌 |
 
-**金属表面（只对尼康黄 / 索尼银）**：系统主题 token 只能实色，`CustomColors` 的字段类型是 `ResourceColor`，不能塞 `linearGradient`；系统也没有「金属材质」——沉浸光感只有 `ULTRA_THIN` ~ `ULTRA_THICK` 五档厚薄。金属是应用自己用官方 `linearGradient` + 上下各 1vp 受光边做的表面层：
+**金属表面（只对尼康黄 / 索尼银）**：系统主题 token 只能实色，`CustomColors` 的字段类型是 `ResourceColor`，不能塞 `linearGradient`；系统也没有「金属材质」——沉浸光感只有 `ULTRA_THIN` ~ `ULTRA_THICK` 五档厚薄。金属是应用自己用官方 `linearGradient` + 四周 1vp 金属边做的表面层（顶部受光、两侧过渡、底部背光，6 段渐变）：
 
 - `ThemeOption.metal` 只给尼康黄 / 索尼银挂 `MetalPalette`（浅色/深色各一套渐变与受光边）；
 - `ThemeColor.metalGradient()` / `metalBorder()` 只在「当前是这两套主题 + 用户开着金属开关」时返回表面，否则返回 `undefined` / 0 宽边框；
-- 只用在主行动按钮、选中胶囊、主题色块等关键面；系统组件、正文、图标、Canvas 继续用实色；
+- 只用在主行动按钮、选中胶囊、主题色块、画廊/定位记录的选中圈等关键面；系统组件、正文、图标、Canvas 继续用实色；
 - 开关是 `ThemeColorStore.metalEnabled`（PersistenceV2，默认开），设置页只在当前主题有金属层时显示；
 - 金属不是 `systemMaterial`：静态渐变成本低，不占沉浸光感的算力，也不要在大面积上铺。
 

@@ -114,7 +114,9 @@ struct GpsDayCard {
           Stack() {
             Circle()
               .width(22).height(22)
-              .fill(this.selected() ? ThemeColor.fill() : Color.Transparent)
+              .fill(this.selected() && ThemeColor.metalActive()
+                ? Color.Transparent
+                : this.selected() ? ThemeColor.fill() : Color.Transparent)
               .stroke(this.selected() ? ThemeColor.fill() : $r('app.color.text_tertiary'))
               .strokeWidth(1.5)
             if (this.selected()) {
@@ -124,6 +126,10 @@ struct GpsDayCard {
             }
           }
           .width(22).height(22)
+          .borderRadius(11)
+          .backgroundColor(this.selected() ? ThemeColor.fill() : Color.Transparent)
+          .linearGradient(this.selected() ? ThemeColor.metalGradient() : undefined)
+          .clip(true)
         } else {
           SymbolGlyph($r('sys.symbol.chevron_down'))
             .fontSize(IconSize.Body)

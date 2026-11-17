@@ -63,14 +63,17 @@ export class MetalSurface implements LinearGradientOptions {
   colors: Array<[ResourceColor, number]>;
   /** 顶部 1vp 受光边。 */
   rimTop: string;
+  /** 左右两侧的水平过渡边，避免只有上下两条硬边。 */
+  rimSide: string;
   /** 底部 1vp 背光边。 */
   rimBottom: string;
 
   constructor(angle: number, colors: Array<[ResourceColor, number]>,
-    rimTop: string, rimBottom: string) {
+    rimTop: string, rimSide: string, rimBottom: string) {
     this.angle = angle;
     this.colors = colors;
     this.rimTop = rimTop;
+    this.rimSide = rimSide;
     this.rimBottom = rimBottom;
   }
 }
@@ -165,11 +168,13 @@ export class ThemeColor {
       new BrandColors('#FFE100', '#000000', '#FFE100', '#26FFE100', '#3A3512'),
       new MetalPalette(
         new MetalSurface(135, [
-          ['#FFF7C2', 0.0], ['#FFE100', 0.28], ['#E8B900', 0.62], ['#FFEF73', 1.0]
-        ], '#B3FFFFFF', '#33000000'),
+          ['#FFFDF2', 0.0], ['#FFF3A8', 0.12], ['#FFE100', 0.32],
+          ['#E8B900', 0.56], ['#F5D21C', 0.78], ['#FFF2A6', 1.0]
+        ], '#D9FFFFFF', '#66FFFFFF', '#40000000'),
         new MetalSurface(135, [
-          ['#FFF0A0', 0.0], ['#FFE100', 0.30], ['#D9AE00', 0.65], ['#FFE94D', 1.0]
-        ], '#80FFFFFF', '#4D000000')
+          ['#FFF9D6', 0.0], ['#FFE968', 0.14], ['#FFE100', 0.34],
+          ['#D9AE00', 0.58], ['#F2CE1A', 0.78], ['#FFE98A', 1.0]
+        ], '#99FFFFFF', '#4DFFFFFF', '#66000000')
       )
     ),
     new ThemeOption(
@@ -185,11 +190,13 @@ export class ThemeColor {
       new BrandColors('#C7C7CC', '#000000', '#D6D6DB', '#33C7C7CC', '#3A3A3D'),
       new MetalPalette(
         new MetalSurface(160, [
-          ['#F7F7F9', 0.0], ['#D2D2D7', 0.26], ['#9A9AA1', 0.58], ['#E8E8EC', 1.0]
-        ], '#CCFFFFFF', '#33000000'),
+          ['#FFFFFF', 0.0], ['#E8E8EC', 0.10], ['#C9C9CF', 0.30],
+          ['#8F8F95', 0.55], ['#B8B8BF', 0.76], ['#F2F2F5', 1.0]
+        ], '#E6FFFFFF', '#80FFFFFF', '#40000000'),
         new MetalSurface(160, [
-          ['#E4E4E8', 0.0], ['#BFBFC5', 0.30], ['#8F8F95', 0.62], ['#D6D6DB', 1.0]
-        ], '#80FFFFFF', '#4D000000')
+          ['#F5F5F8', 0.0], ['#DADAE0', 0.12], ['#B7B7BE', 0.34],
+          ['#7F7F87', 0.58], ['#ADADB5', 0.78], ['#E6E6EB', 1.0]
+        ], '#B3FFFFFF', '#59FFFFFF', '#66000000')
       )
     ),
     new ThemeOption(
@@ -303,8 +310,11 @@ export class ThemeColor {
       return ThemeColor.noBorder();
     }
     const border: BorderOptions = {
-      width: { top: 1, bottom: 1 },
-      color: { top: surface.rimTop, bottom: surface.rimBottom }
+      width: 1,
+      color: {
+        top: surface.rimTop, left: surface.rimSide,
+        right: surface.rimSide, bottom: surface.rimBottom
+      }
     };
     return border;
   }
@@ -327,9 +337,18 @@ export class ThemeColor {
       return ThemeColor.noBorder();
     }
     const border: BorderOptions = {
-      width: { top: 1, bottom: 1 },
-      color: { top: surface.rimTop, bottom: surface.rimBottom }
+      width: 1,
+      color: {
+        top: surface.rimTop, left: surface.rimSide,
+        right: surface.rimSide, bottom: surface.rimBottom
+      }
     };
+    return border;
+  }
+
+  /** 非金属态的普通描边；给选中圈等复用。 */
+  static borderOf(width: number, color: ResourceColor): BorderOptions {
+    const border: BorderOptions = { width: width, color: color };
     return border;
   }
 
