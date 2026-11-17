@@ -65,6 +65,9 @@ enum BorderToggle {
 
 /** 调整面板高度（vp）：面板是页面内的一块，不覆盖预览，预览区自动缩到它上方。 */
 const ADJUST_PANEL_HEIGHT = 336;
+/** 滑块行的滑杆宽度与取值列宽（vp）：粗调用短滑杆就够，别占满一行。 */
+const SLIDER_WIDTH = 150;
+const SLIDER_VALUE_WIDTH = 44;
 
 /** 纯色底候选。文字颜色按底色亮度自动切换（见 BorderRenderer.borderTextColor）。 */
 const BG_COLORS: string[] = ['#FFFFFF', '#F6F1E7', '#111111', '#2E3238'];
@@ -724,35 +727,38 @@ export struct BorderEditorPage {
     }
   }
 
-  /** 滑块行：标签 + 当前值一行，滑杆占下一行；四类滑块共用同一套字号与间距。 */
+  /**
+   * 滑块行：标签在左、短滑杆与取值在右，同一行。
+   *
+   * 边距 / 圆角 / 字号 / 模糊强度都是粗调，不需要满宽滑杆（满宽留给精细操作）：
+   * 固定 150vp 的滑杆贴在行尾，和开关行的节奏一致，一屏也能多放几行。
+   */
   @Builder
   SliderRow(label: ResourceStr, kind: BorderSlider) {
-    Column() {
-      Row() {
-        Text(label)
-          .fontSize(FontSize.Body)
-          .fontColor($r('app.color.text_primary'))
-          .layoutWeight(1)
-        Text(this.sliderText(kind))
-          .fontSize(FontSize.Caption)
-          .fontColor($r('app.color.text_secondary'))
-      }
-      .width('100%')
-      .height(24)
-
+    Row() {
+      Text(label)
+        .fontSize(FontSize.Body)
+        .fontColor($r('app.color.text_primary'))
+        .layoutWeight(1)
+        .maxLines(1)
       Slider({
         value: this.sliderValue(kind),
         min: this.sliderMin(kind),
         max: this.sliderMax(kind),
         step: this.sliderStep(kind)
       })
-        .width('100%')
+        .width(SLIDER_WIDTH)
         .selectedColor($r('app.color.primary'))
         .trackColor($r('app.color.divider'))
         .onChange((v: number) => { this.setSlider(kind, v); })
+      Text(this.sliderText(kind))
+        .fontSize(FontSize.Caption)
+        .fontColor($r('app.color.text_secondary'))
+        .width(SLIDER_VALUE_WIDTH)
+        .textAlign(TextAlign.End)
     }
     .width('100%')
-    .margin({ bottom: 2 })
+    .height(44)
   }
 
   /** 比例 / 对齐：标签一行 + 分段按钮一行，和滑块行的节奏对齐。 */
@@ -1151,8 +1157,10 @@ export struct BorderEditorPage {
         .padding({ top: 2 })
       }
       .layoutWeight(1)
-      // 面板内容比一屏长，滚动时给一条细滚动条提示还有内容
+      // 面板内容比一屏长，滚动时给一条细滚动条提示还有内容（默认那条太粗，压窄压淡）
       .scrollBar(BarState.Auto)
+      .scrollBarWidth(2)
+      .scrollBarColor($r('app.color.divider'))
     }
     .width('100%')
     .height(ADJUST_PANEL_HEIGHT)
