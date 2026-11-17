@@ -21,6 +21,8 @@ import { formatIsoDate } from '../utils/DateTimeText';
 import { CardShadow, FontSize, IconSize, Radius } from '../utils/UiTokens';
 
 const THUMB_SIZE = 56;
+/** 一次挂多少行。下载记录上限是 5 万，ForEach 不做懒加载，先只挂最近 200 张。 */
+const ROW_PAGE_SIZE = 200;
 
 @Builder
 export function DownloadsPageBuilder() {
@@ -43,13 +45,22 @@ export struct DownloadsPage {
   private svc: CameraService = CameraService.getInstance();
 
   @Local records: DownloadRecord[] = [];
-  /** 每次刷新 +1，编进 Repeat 的 key：记录对象是原地改字段的，不加这一位行不会重建。 */
+  @Local totalCount: number = 0;
+  @Local rowLimit: number = ROW_PAGE_SIZE;
+  /** 每次刷新 +1，编进 ForEach 的 key：记录对象是原地改字段的，不加这一位行不会重建。 */
   @Local refreshVersion: number = 0;
 
   private refresh(): void {
-    this.records = this.svc.getDownloadRecords();
+    const all = this.svc.getDownloadRecords();
+    this.totalCount = all.length;
+    this.records = all.slice(0, this.rowLimit);
     this.refreshVersion++;
-    this.svc.getLog().add(`[Downloads] 刷新: ${this.records.length} 张`);
+    this.svc.getLog().add(`[Downloads] 刷新: ${this.records.length}/${this.totalCount} 张`);
+  }
+
+  private loadMore(): void {
+    this.rowLimit += ROW_PAGE_SIZE;
+    this.refresh();
   }
 
   private statusText(record: DownloadRecord): string {
@@ -155,7 +166,7 @@ export struct DownloadsPage {
       Column() {
         PageHeader({
           title: $r('app.string.downloads_title'),
-          subtitle: $r('app.string.downloads_subtitle', this.records.length),
+          subtitle: $r('app.string.downloads_subtitle', this.totalCount),
           onBack: () => { this.pageInfos.pop(); }
         })
 
@@ -169,13 +180,30 @@ export struct DownloadsPage {
             .padding({ left: 20, right: 20, bottom: 10 })
 
           List({ space: 8 }) {
-            Repeat(this.records).each((item: RepeatItem<DownloadRecord>) => {
+            // 下载记录是原地改字段的普通对象，`Repeat` 在数据源替换时不会重建已挂载的行；
+            // `ForEach` 的 key 变化会重新创建对应行，边框状态/缩略图才会即时更新。
+            // 条数由注册表上限约束（常见几十张），这里不做懒加载。
+            ForEach(this.records, (record: DownloadRecord) => {
               ListItem() {
-                this.DownloadRow(item.item)
+                this.DownloadRow(record)
               }
-            }).key((item: DownloadRecord) =>
-              `${item.key}:${item.borderUri !== undefined ? item.borderUri : ''}:${this.refreshVersion}`)
-              .virtualScroll()
+            }, (record: DownloadRecord) =>
+              `${record.key}:${record.borderUri !== undefined ? record.borderUri : ''}:${this.refreshVersion}`)
+            if (this.records.length < this.totalCount) {
+              ListItem() {
+                Row() {
+                  Button($r('app.string.downloads_load_more',
+                    this.totalCount - this.records.length))
+                    .fontSize(FontSize.Body)
+                    .fontColor($r('app.color.primary'))
+                    .height(44)
+                    .backgroundColor(Color.Transparent)
+                    .onClick(() => { this.loadMore(); })
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.Center)
+              }
+            }
           }
           .width('100%')
           .layoutWeight(1)

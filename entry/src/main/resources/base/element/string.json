@@ -2753,6 +2753,30 @@
       "value": "恢复该样式默认值"
     },
     {
+      "name": "border_remove",
+      "value": "移除边框"
+    },
+    {
+      "name": "border_remove_title",
+      "value": "移除边框？"
+    },
+    {
+      "name": "border_remove_message",
+      "value": "系统图库里的成片会被覆盖成无边框的原图。应用无权删除系统图库里的照片，所以原图那张仍会保留；需要的话请到图库手动删掉多余的一张。"
+    },
+    {
+      "name": "border_removed",
+      "value": "已移除边框"
+    },
+    {
+      "name": "border_remove_failed",
+      "value": "移除边框失败"
+    },
+    {
+      "name": "border_original_no_save",
+      "value": "原图样式没有可保存的边框"
+    },
+    {
       "name": "border_loading",
       "value": "正在准备照片…"
     },
@@ -2767,6 +2791,10 @@
     {
       "name": "border_saved",
       "value": "已保存到相册"
+    },
+    {
+      "name": "border_saved_with_source",
+      "value": "已保存原图与边框"
     },
     {
       "name": "border_save_failed",
@@ -2803,6 +2831,10 @@
     {
       "name": "downloads_empty_hint",
       "value": "在相机照片的预览页下载后，会出现在这里；可以随时回来加边框或改边框"
+    },
+    {
+      "name": "downloads_load_more",
+      "value": "加载更多（还有 %1$d 张）"
     },
     {
       "name": "downloads_bordered",

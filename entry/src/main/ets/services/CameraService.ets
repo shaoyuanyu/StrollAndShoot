@@ -236,6 +236,18 @@ export class GallerySaveResult {
   }
 }
 
+/** 同时保存「原图 + 边框成片」的结果；两张都成功才 ok。 */
+export class GalleryPairSaveResult {
+  ok: boolean;
+  originalUri: string;
+  borderUri: string;
+  constructor(ok: boolean = false, originalUri: string = '', borderUri: string = '') {
+    this.ok = ok;
+    this.originalUri = originalUri;
+    this.borderUri = borderUri;
+  }
+}
+
 /** 下载注册表快照的 schema 信封。 */
 interface DownloadRegistryFile {
   version: number;
@@ -2222,6 +2234,145 @@ export class CameraService {
     }
   }
 
+  /**
+   * 同时保存「原图 + 边框成片」。
+   *
+   * 用于「这张照片还没下载，但用户直接加了边框」：只存成片的话，原图不在图库、
+   * 下载注册表里也没有记录，之后就没法再改边框了。所以保存边框时一并把原图
+   * 存进图库（同一个系统确认框，一次确认两张），再由调用方写下载记录。
+   *
+   * 原图在落盘前按拍摄时间补一次 GPS，和正常下载链路保持一致；成片是重新
+   * 编码的 JPEG，不带 GPS。
+   */
+  async saveImagesWithOriginal(originalBytes: Uint8Array, borderBytes: ArrayBuffer,
+    originalTitle: string, borderTitle: string, captureDate: string,
+    context: common.UIAbilityContext): Promise<GalleryPairSaveResult> {
+    const stamp = Date.now();
+    const originalPath = `${context.cacheDir}/source_${stamp}.jpg`;
+    const borderPath = `${context.cacheDir}/border_${stamp}.jpg`;
+    const originalUri = fileUri.getUriFromPath(originalPath);
+    const borderUri = fileUri.getUriFromPath(borderPath);
+    try {
+      const originalBuf = originalBytes.buffer.slice(
+        originalBytes.byteOffset, originalBytes.byteOffset + originalBytes.byteLength) as ArrayBuffer;
+      await this.writeTempFile(originalPath, originalBuf);
+      if (captureDate !== '') {
+        try {
+          const gps = GpsRecorder.getInstance().findClosest(captureDate);
+          if (gps !== null) {
+            await ExifGeotagger.applyGps(originalPath, gps);
+          }
+        } catch (_e) {
+          // GPS 写入失败不影响保存原图
+        }
+      }
+      await this.writeTempFile(borderPath, borderBytes);
+
+      const phAccessHelper = photoAccessHelper.getPhotoAccessHelper(context);
+      const configs: photoAccessHelper.PhotoCreationConfig[] = [
+        { title: originalTitle, fileNameExtension: 'jpg', photoType: photoAccessHelper.PhotoType.IMAGE },
+        { title: borderTitle, fileNameExtension: 'jpg', photoType: photoAccessHelper.PhotoType.IMAGE }
+      ];
+      const desFileUris = await phAccessHelper.showAssetsCreationDialog(
+        [originalUri, borderUri], configs);
+      if (desFileUris.length < 2) {
+        this.log.add(`用户取消保存原图 + 成片（返回 ${desFileUris.length} 个 URI）`);
+        return new GalleryPairSaveResult(false, '', '');
+      }
+      await this.copyToMedia(originalUri, desFileUris[0]);
+      await this.copyToMedia(borderUri, desFileUris[1]);
+      this.log.add(`保存原图 + 成片: ${originalTitle}.jpg / ${borderTitle}.jpg`);
+      return new GalleryPairSaveResult(true, desFileUris[0], desFileUris[1]);
+    } catch (err) {
+      this.log.add(`保存原图 + 成片失败: ${JSON.stringify(err)}`);
+      return new GalleryPairSaveResult(false, '', '');
+    } finally {
+      try { fileIo.unlink(originalPath); } catch (_e) { /* best effort */ }
+      try { fileIo.unlink(borderPath); } catch (_e) { /* best effort */ }
+    }
+  }
+
+  /**
+   * 只覆盖已有图库资产，不弹新建确认框。
+   *
+   * 用于「移除边框」：把成片资产覆盖成无边框原图。资产不存在或没有写权限时
+   * 返回 false，调用方不能退回 dialog——那会新建一张，等于没有移除。
+   */
+  async overwriteGalleryAsset(bytes: ArrayBuffer, existingUri: string,
+    context: common.UIAbilityContext): Promise<boolean> {
+    if (existingUri === '') {
+      return false;
+    }
+    const tmpPath = `${context.cacheDir}/overwrite_${Date.now()}.jpg`;
+    const tmpUri = fileUri.getUriFromPath(tmpPath);
+    try {
+      await this.writeTempFile(tmpPath, bytes);
+      await this.copyToMedia(tmpUri, existingUri);
+      return true;
+    } catch (err) {
+      this.log.add(`覆盖图库资产失败: ${JSON.stringify(err)}`);
+      return false;
+    } finally {
+      try { fileIo.unlink(tmpPath); } catch (_e) { /* best effort */ }
+    }
+  }
+
+  private async writeTempFile(path: string, bytes: ArrayBuffer): Promise<void> {
+    const file = fileIo.openSync(path,
+      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    try {
+      await fileIo.write(file.fd, bytes);
+    } finally {
+      fileIo.closeSync(file);
+    }
+  }
+
+  private async copyToMedia(srcUri: string, destUri: string): Promise<void> {
+    const src = fileIo.openSync(srcUri, fileIo.OpenMode.READ_ONLY);
+    const des = fileIo.openSync(destUri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE);
+    try {
+      await fileIo.copyFile(src.fd, des.fd);
+    } finally {
+      fileIo.closeSync(src);
+      fileIo.closeSync(des);
+    }
+  }
+
+  /**
+   * 给「保存边框时顺带存下来的原图」补一条下载记录。
+   *
+   * 键与正常下载一致（相机身份 + 文件名 + 大小），所以之后从预览器打开同一张
+   * 照片、或在「已下载照片」里点开，都能找到同一条记录与同一份边框快照。
+   */
+  async recordSavedOriginal(galleryUri: string, filename: string, size: number,
+    captureDate: string): Promise<string> {
+    const key = this.makeDownloadKey(filename, size);
+    const existing = this.downloadRegistry.get(key);
+    if (existing !== undefined) {
+      existing.localPath = galleryUri;
+      existing.missingSince = undefined;
+      existing.cameraMake = this.deviceManufacturer;
+      existing.cameraModel = this.cameraName;
+      existing.captureDate = captureDate;
+      this.appendRegistryRecord(existing);
+    } else {
+      const record: DownloadRecord = {
+        key: key,
+        cameraId: this.cameraIdentity,
+        filename: filename,
+        size: size,
+        localPath: galleryUri,
+        downloadDate: new Date().toISOString(),
+        cameraMake: this.deviceManufacturer,
+        cameraModel: this.cameraName,
+        captureDate: captureDate
+      };
+      this.addDownloadRecord(record);
+    }
+    await this.compactRegistry();
+    return key;
+  }
+
   // ========== 已下载照片：读取 / 解码 / 边框快照 ==========
 
   /**
@@ -2322,13 +2473,15 @@ export class CameraService {
   /**
    * 已下载照片列表：按下载时间倒序，排除已从图库删除的记录。
    *
-   * 每次调用都拷一份新数组，页面可以安全排序 / 过滤，不会动到注册表本身。
+   * **返回的是浅拷贝**：注册表里的记录是原地改字段的普通对象，直接交给 Repeat
+   * 时对象身份不变，清掉边框后行不会重建；每次刷新给一份新对象，页面才能看到
+   * 「已加边框 → 未加边框」这类字段变化。调用方只读，不要拿它改注册表。
    */
   getDownloadRecords(): DownloadRecord[] {
     const list: DownloadRecord[] = [];
     this.downloadRegistry.forEach((record: DownloadRecord) => {
       if (record.missingSince === undefined) {
-        list.push(record);
+        list.push(this.cloneDownloadRecord(record));
       }
     });
     list.sort((a: DownloadRecord, b: DownloadRecord): number => {
@@ -2338,6 +2491,41 @@ export class CameraService {
       return a.downloadDate < b.downloadDate ? 1 : -1;
     });
     return list;
+  }
+
+  /**
+   * 清掉一张下载照片的边框状态。
+   *
+   * 成片资产本身由调用方先覆盖成无边框的原图；这里只删除记录里的快照与 URI，
+   * 「已下载照片」会回到「未加边框」，之后再加边框会新建一张成片。
+   */
+  async clearDownloadBorder(key: string): Promise<void> {
+    const record = this.downloadRegistry.get(key);
+    if (record === undefined) {
+      return;
+    }
+    record.border = undefined;
+    record.borderUri = undefined;
+    this.appendRegistryRecord(record);
+    await this.compactRegistry();
+  }
+
+  private cloneDownloadRecord(record: DownloadRecord): DownloadRecord {
+    const copy: DownloadRecord = {
+      key: record.key,
+      cameraId: record.cameraId,
+      filename: record.filename,
+      size: record.size,
+      localPath: record.localPath,
+      downloadDate: record.downloadDate,
+      missingSince: record.missingSince,
+      cameraMake: record.cameraMake,
+      cameraModel: record.cameraModel,
+      captureDate: record.captureDate,
+      border: record.border,
+      borderUri: record.borderUri
+    };
+    return copy;
   }
 
   /** 下载照片的边框快照 + 成片 URI 写回注册表（journal + 快照，重启不丢）。 */

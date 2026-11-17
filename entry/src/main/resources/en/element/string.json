@@ -2753,6 +2753,30 @@
       "value": "Reset to preset defaults"
     },
     {
+      "name": "border_remove",
+      "value": "Remove frame"
+    },
+    {
+      "name": "border_remove_title",
+      "value": "Remove frame?"
+    },
+    {
+      "name": "border_remove_message",
+      "value": "The framed copy in Photos will be overwritten with the unframed original. Apps cannot delete photos in the system gallery, so the original copy stays; delete the extra copy in Photos if you like."
+    },
+    {
+      "name": "border_removed",
+      "value": "Frame removed"
+    },
+    {
+      "name": "border_remove_failed",
+      "value": "Couldn't remove frame"
+    },
+    {
+      "name": "border_original_no_save",
+      "value": "The Original style has no frame to save"
+    },
+    {
       "name": "border_loading",
       "value": "Preparing photo…"
     },
@@ -2767,6 +2791,10 @@
     {
       "name": "border_saved",
       "value": "Saved to Photos"
+    },
+    {
+      "name": "border_saved_with_source",
+      "value": "Original and frame saved"
     },
     {
       "name": "border_save_failed",
@@ -2803,6 +2831,10 @@
     {
       "name": "downloads_empty_hint",
       "value": "Photos you download from the camera preview appear here, ready for a frame or a border tweak"
+    },
+    {
+      "name": "downloads_load_more",
+      "value": "Load more (%1$d left)"
     },
     {
       "name": "downloads_bordered",

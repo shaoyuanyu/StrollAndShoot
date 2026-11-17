@@ -154,6 +154,8 @@ export struct BorderEditorPage {
   @Local loading: boolean = true;
   @Local loadFailed: boolean = false;
   @Local saving: boolean = false;
+  /** 移除边框正在写图库：防止连点重复覆盖。 */
+  private removing: boolean = false;
   @Local adjustOpen: boolean = false;
   /** 拖动抓手下拉时面板的位移（vp），松手回弹或收起。 */
   @Local adjustDragY: number = 0;
@@ -701,6 +703,16 @@ export struct BorderEditorPage {
     return model !== '' ? `${model}_${base}_border` : `${base}_border`;
   }
 
+  /**
+   * 原图标题：与正常下载链路一致（相机名_原名）。
+   * 只用于「还没下载、直接加边框」时顺带保存原图。
+   */
+  private originalTitle(): string {
+    const base = this.meta.baseName !== '' ? this.meta.baseName : `photo_${this.handle}`;
+    const prefix = this.svc.cameraName.replace(/[\\/:*?"'`<>|{}\[\] ]/g, '_');
+    return prefix !== '' ? `${prefix}_${base}` : base;
+  }
+
   private toast(message: ResourceStr): void {
     try {
       this.getUIContext().getPromptAction().showToast({ message: message, duration: 2400 });
@@ -711,6 +723,16 @@ export struct BorderEditorPage {
 
   private async save(): Promise<void> {
     if (this.saving || this.loading || this.photo === null) {
+      return;
+    }
+    // 原图样式没有边框可存：已有成片就等同「移除边框」，没有就只提示。
+    // 否则会把一张无边框的重编码图写成新的成片，记录状态也会自相矛盾。
+    if (this.options.preset === BorderPreset.Original) {
+      if (this.borderUri !== '') {
+        this.confirmRemoveBorder();
+      } else {
+        this.toast($r('app.string.border_original_no_save'));
+      }
       return;
     }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -727,6 +749,39 @@ export struct BorderEditorPage {
         this.logo);
       const bytes = await BorderComposer.encodeJpeg(composed);
       const title = this.saveTitle();
+
+      // 还没下载、但来自相机的照片：把原图一起存进图库并补下载记录，
+      // 否则只留下成片，之后没有原图可以参考，就再也改不了边框了。
+      if (this.downloadKey === '' && this.handle >= 0 && this.photoSize > 0) {
+        let original: Uint8Array | null = null;
+        try {
+          original = await this.svc.getOriginalBytes(this.handle);
+        } catch (_e) {
+          original = null;
+        }
+        if (original !== null && original.length > 0) {
+          const pair = await this.svc.saveImagesWithOriginal(original, bytes,
+            this.originalTitle(), title, this.captureDate, ctx);
+          if (this.destroyed) {
+            return;
+          }
+          if (!pair.ok) {
+            this.toast($r('app.string.border_save_cancelled'));
+            return;
+          }
+          const key = await this.svc.recordSavedOriginal(pair.originalUri, this.filename,
+            this.photoSize, this.captureDate);
+          const json = borderRecordToJson(this.options, this.meta, pair.borderUri, title,
+            new Date().toISOString());
+          await this.svc.updateDownloadBorder(key, json, pair.borderUri);
+          this.downloadKey = key;
+          this.borderUri = pair.borderUri;
+          this.toast($r('app.string.border_saved_with_source'));
+          return;
+        }
+        this.svc.getLog().add(`[${TAG}] 原图读取失败，只保存成片（之后无法再编辑）`);
+      }
+
       // 已有成片就覆盖同一个图库资产：相册里只留一张，不会每改一次多一张。
       const result: GallerySaveResult = await this.svc.saveImageToGallery(
         bytes, title, ctx, this.borderUri);
@@ -759,6 +814,89 @@ export struct BorderEditorPage {
       if (!this.destroyed) {
         this.saving = false;
       }
+    }
+  }
+
+  /** 移除边框前的确认：系统图库里的成片会被覆盖，无法真正删除。 */
+  private confirmRemoveBorder(): void {
+    if (this.removing || this.borderUri === '') {
+      return;
+    }
+    this.getUIContext().showAlertDialog({
+      title: $r('app.string.border_remove_title'),
+      message: $r('app.string.border_remove_message'),
+      autoCancel: true,
+      primaryButton: {
+        value: $r('app.string.common_cancel'),
+        action: () => {}
+      },
+      secondaryButton: {
+        value: $r('app.string.border_remove'),
+        fontColor: $r('app.color.button_danger'),
+        action: () => { this.removeBorder(); }
+      }
+    });
+  }
+
+  /**
+   * 移除边框：用无边框原图覆盖同一张成片，再清掉下载记录里的快照。
+   *
+   * 三方应用无权删除系统图库里的照片（`deleteAssets` 需要 WRITE_IMAGEVIDEO，
+   * 实测返回 201），所以只能覆盖。相册里会留下原图 + 一张已被覆盖成原图的成片，
+   * 需要用户在系统图库手动删掉多余的一张；确认框里已写明。
+   */
+  private async removeBorder(): Promise<void> {
+    if (this.removing || this.photo === null || this.borderUri === '') {
+      return;
+    }
+    this.removing = true;
+    try {
+      let original: Uint8Array | null = null;
+      if (this.downloadKey !== '') {
+        const record = this.svc.getDownloadRecord(this.downloadKey);
+        if (record !== null) {
+          original = await this.svc.readImageBytes(record.localPath);
+        }
+      }
+      if ((original === null || original.length === 0) && this.handle >= 0) {
+        try {
+          original = await this.svc.getOriginalBytes(this.handle);
+        } catch (_e) {
+          original = null;
+        }
+      }
+      if (original === null || original.length === 0) {
+        this.toast($r('app.string.border_remove_failed'));
+        return;
+      }
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      if (!ctx) {
+        this.toast($r('app.string.border_remove_failed'));
+        return;
+      }
+      const buf = original.buffer.slice(
+        original.byteOffset, original.byteOffset + original.byteLength) as ArrayBuffer;
+      const ok = await this.svc.overwriteGalleryAsset(buf, this.borderUri, ctx);
+      if (this.destroyed) {
+        return;
+      }
+      if (!ok) {
+        this.toast($r('app.string.border_remove_failed'));
+        return;
+      }
+      if (this.downloadKey !== '') {
+        await this.svc.clearDownloadBorder(this.downloadKey);
+      }
+      this.borderUri = '';
+      this.toast($r('app.string.border_removed'));
+      this.pageInfos.pop();
+    } catch (err) {
+      this.svc.getLog().add(`[${TAG}] 移除边框失败: ${JSON.stringify(err)}`);
+      if (!this.destroyed) {
+        this.toast($r('app.string.border_remove_failed'));
+      }
+    } finally {
+      this.removing = false;
     }
   }
 
@@ -1246,6 +1384,29 @@ export struct BorderEditorPage {
             .width('100%')
             .justifyContent(FlexAlign.Center)
             .margin({ top: 8, bottom: 4 })
+
+            // 移除边框只在这张照片已经有成片时出现；同样收成轻量文字链接。
+            if (this.borderUri !== '') {
+              Row() {
+                Button() {
+                  Row({ space: 6 }) {
+                    SymbolGlyph($r('sys.symbol.trash'))
+                      .fontSize(IconSize.Body)
+                      .fontColor([$r('app.color.button_danger')])
+                    Text($r('app.string.border_remove'))
+                      .fontSize(FontSize.Section)
+                      .fontColor($r('app.color.button_danger'))
+                  }
+                }
+                .height(40)
+                .padding({ left: 12, right: 12 })
+                .backgroundColor(Color.Transparent)
+                .onClick(() => { this.confirmRemoveBorder(); })
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
+              .margin({ bottom: 8 })
+            }
           }
         }
         .width('100%')

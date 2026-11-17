@@ -110,9 +110,20 @@
   直接打开这个 URI 用 `WRITE_ONLY | TRUNC` 覆盖——同一资产、相册里不会多一张；失败（资产被删 /
   授权失效）才退回 `showAssetsCreationDialog` 新建。返回 `GallerySaveResult`（`ok` / `uri` /
   `replaced`），页面据此 toast「已保存到相册」或「已更新相册中的边框」。
+- **没下载就直接加边框**：`saveImagesWithOriginal()` 在同一个系统确认框里保存原图 + 成片
+  （系统提示「保存 2 张图片」），原图临时文件先按拍摄时间补 GPS，再 `copyToMedia` 写入两个
+  URI；随后 `recordSavedOriginal()` 用正常下载同源的键补一条 `DownloadRecord`。没有这一步，
+  成片就是孤儿，之后无法恢复边框选项。已经下载过的照片仍然只走 `saveImageToGallery`。
+  「原图」预设不写新成片：已有成片时等同移除边框，没有时提示没有可保存的边框。
 - **写回**：`updateDownloadBorder(key, borderJson, borderUri)` 原地改记录字段，
-  先追加 journal 再压缩成快照；`getDownloadRecord(key)` / `findDownloadRecordByPhoto()` /
-  `getDownloadRecords()` 给「已下载照片」与边框页使用（列表排除 `missingSince`）。
+  先追加 journal 再压缩成快照；`clearDownloadBorder(key)` 清掉快照与成片 URI。
+  `getDownloadRecord(key)` / `findDownloadRecordByPhoto()` /
+  `getDownloadRecords()` 给「已下载照片」与边框页使用（列表排除 `missingSince`，
+  并返回记录的浅拷贝，避免页面拿到会被原地改的对象）。
+- **移除边框**：`overwriteGalleryAsset(bytes, uri, context)` 只覆盖、不弹框（不存在就失败）；
+  用原图字节覆盖同一张成片，再 `clearDownloadBorder`。**不能删除**图库资产：
+  `MediaAssetChangeRequest.deleteAssets` 需要 `WRITE_IMAGEVIDEO`，实测返回 201；
+  相册里会留下原图 + 被覆盖成原图的成片，确认框里说明了要用户手动删多余的一张。
 - **系统相册归组**：应用保存的图片由图库自动归到「来自应用」下以应用名命名的来源相册
   （「走走拍拍」）。三方应用不能新建 / 命名系统用户相册——`WRITE_IMAGEVIDEO` 是受控权限，
   应由系统归组，不要申请也不要自建。
