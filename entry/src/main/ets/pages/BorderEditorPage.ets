@@ -65,8 +65,7 @@ enum BorderToggle {
 
 /** 调整面板高度（vp）：面板是页面内的一块，不覆盖预览，预览区自动缩到它上方。 */
 const ADJUST_PANEL_HEIGHT = 336;
-/** 滑块行的滑杆宽度与取值列宽（vp）：粗调用短滑杆就够，别占满一行。 */
-const SLIDER_WIDTH = 150;
+/** 滑块行取值列的宽度（vp）；滑杆吃满标签与取值之间的剩余宽度。 */
 const SLIDER_VALUE_WIDTH = 44;
 
 /** 纯色底候选。文字颜色按底色亮度自动切换（见 BorderRenderer.borderTextColor）。 */
@@ -728,10 +727,10 @@ export struct BorderEditorPage {
   }
 
   /**
-   * 滑块行：标签在左、短滑杆与取值在右，同一行。
+   * 滑块行：标签、滑杆、取值在同一行。
    *
-   * 边距 / 圆角 / 字号 / 模糊强度都是粗调，不需要满宽滑杆（满宽留给精细操作）：
-   * 固定 150vp 的滑杆贴在行尾，和开关行的节奏一致，一屏也能多放几行。
+   * 滑杆紧跟在标签后面、吃满剩余宽度——固定 150vp 时标签与滑杆之间会空出一大截，
+   * 既不好看也浪费可拖动的行程。
    */
   @Builder
   SliderRow(label: ResourceStr, kind: BorderSlider) {
@@ -739,7 +738,6 @@ export struct BorderEditorPage {
       Text(label)
         .fontSize(FontSize.Body)
         .fontColor($r('app.color.text_primary'))
-        .layoutWeight(1)
         .maxLines(1)
       Slider({
         value: this.sliderValue(kind),
@@ -747,7 +745,8 @@ export struct BorderEditorPage {
         max: this.sliderMax(kind),
         step: this.sliderStep(kind)
       })
-        .width(SLIDER_WIDTH)
+        .layoutWeight(1)
+        .margin({ left: 12, right: 12 })
         .selectedColor($r('app.color.primary'))
         .trackColor($r('app.color.divider'))
         .onChange((v: number) => { this.setSlider(kind, v); })
