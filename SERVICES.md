@@ -219,7 +219,7 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 | `services/BorderRenderer.ets` | 绘制：底色 → 圆角照片（含投影）→ 说明文字；预览与导出共用 |
 | `services/BorderComposer.ets` | 离屏合成（`OffscreenCanvas` + `LengthMetricsUnit.PX`）、模糊铺底、JPEG 编码 |
 | `services/PhotoShootingInfo.ets` | 从原始 JPEG 读 EXIF（厂商 / 机型 / 光圈 / 快门 / ISO / 焦距 / 拍摄时间），单项失败不影响其它项 |
-| `utils/CameraBrand.ets` | 品牌识别与标题拼接纯逻辑：`NIKON CORPORATION` + `NIKON Z 8` → `Nikon Z8`，型号优先于厂商（宾得的厂商是理光） |
+| `utils/CameraBrand.ets` | 品牌识别与标题拆分纯逻辑：`NIKON CORPORATION` + `NIKON Z 8` → 品牌 `Nikon` / 型号 `Z8`，型号优先于厂商（宾得的厂商是理光） |
 | `services/BrandLogoStore.ets` | 品牌 Logo 素材与变体（尼康字标/黄标、徕卡字标/红标）+ 单色遮罩按文字颜色着色，缓存按「品牌 + 变体 + 颜色」 |
 | `utils/PhotoExifText.ets` | 参数格式化纯逻辑：`18/10 → f/1.8`、`0.005 → 1/200s`、`500/10 → 50mm`、EXIF 日期截到分钟 |
 | `CameraService.saveImageToGallery()` | 处理后的图片写系统相册：临时文件 → `showAssetsCreationDialog` → 复制 → 删临时文件 |
@@ -231,7 +231,8 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 **几何口径**（`model/BorderLayout.ets`，全部相对照片短边 `u = min(w, h)`）：
 
 - 边距 `margin = u × marginRatio`（0 ~ 0.30）；照片在画布内居中，纵向上边距 = margin。
-- 字号：品牌机型 `0.032u × textScale`、参数 / 日期 `0.024u × textScale`。
+- 标题 = 品牌名 + 机型（各自开关，默认只开机型）：`Nikon Z8` / `Z8` / `Nikon`，
+  字号 `0.032u × textScale`；参数 / 日期 `0.024u × textScale`。
 - 文字内缩 `pad = max(margin, 0.03u)`：白边 / 黑边默认边距 0，靠它撑出文字留白。
 - 画册样式左右双栏：机型左栏、参数 + 日期右栏；拍立得 / 模糊单栏，按 `align` 对齐。
 - 说明区高度由**实际行数**决定（`captionGap + Σ行高 + bottomPad`），关掉所有文字后不再留白。

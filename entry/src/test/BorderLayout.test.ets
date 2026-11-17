@@ -15,7 +15,9 @@ import {
 /** 构造带说明文字的元数据，模拟一台有 EXIF 的相机。 */
 function meta(): BorderPhotoMeta {
   const m = new BorderPhotoMeta();
-  m.model = 'NIKON Z 72';
+  m.brandName = 'Nikon';
+  m.modelName = 'Z 72';
+  m.model = 'Nikon Z 72';
   m.params = '50mm f/1.8 1/1600s ISO64';
   m.date = '2026-01-10 15:56';
   m.baseName = 'DSC_1006';
@@ -46,11 +48,32 @@ export default function borderLayoutTest() {
       const l = landscape();
       expect(l.split).assertTrue();
       expect(l.leftRows.length).assertEqual(1);
-      expect(l.leftRows[0].text).assertEqual('NIKON Z 72');
+      // 品牌名默认关：标题只显示机型
+      expect(l.leftRows[0].text).assertEqual('Z 72');
       expect(l.rightRows.length).assertEqual(2);
       expect(l.rightRows[0].text).assertEqual('50mm f/1.8 1/1600s ISO64');
       expect(l.rightRows[1].text).assertEqual('2026-01-10 15:56');
       expect(l.leftX < l.rightX).assertTrue();
+    });
+
+    it('品牌名与机型分开开关', 0, () => {
+      const m = meta();
+      const opt = borderOptionsFor(BorderPreset.White);
+      let l = computeBorderLayout(3000, 2000, opt, m);
+      expect(l.leftRows.length).assertEqual(1);
+      expect(l.leftRows[0].text).assertEqual('Z 72');
+
+      opt.showBrandName = true;
+      l = computeBorderLayout(3000, 2000, opt, m);
+      expect(l.leftRows[0].text).assertEqual('Nikon Z 72');
+
+      opt.showModel = false;
+      l = computeBorderLayout(3000, 2000, opt, m);
+      expect(l.leftRows[0].text).assertEqual('Nikon');
+
+      opt.showBrandName = false;
+      l = computeBorderLayout(3000, 2000, opt, m);
+      expect(l.leftRows.length).assertEqual(0);
     });
 
     it('关掉某几行说明文字时对应行消失', 0, () => {

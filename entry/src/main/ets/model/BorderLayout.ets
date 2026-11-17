@@ -127,11 +127,27 @@ export function borderTextColor(opt: BorderOptions): string {
   return luma > 0.55 ? '#1B1C1E' : '#F4F5F7';
 }
 
+/**
+ * 说明文字里的标题：品牌名与机型分别开关，拼成一行（`Nikon Z8`）。
+ * 两段都关或都为空时不产生标题行。
+ */
+export function borderCaptionTitle(opt: BorderOptions, meta: BorderPhotoMeta): string {
+  const parts: string[] = [];
+  if (opt.showBrandName && meta.brandName !== '') {
+    parts.push(meta.brandName);
+  }
+  if (opt.showModel && meta.modelName !== '') {
+    parts.push(meta.modelName);
+  }
+  return parts.join(' ');
+}
+
 function makeRows(opt: BorderOptions, meta: BorderPhotoMeta,
   titleSize: number, metaSize: number): BorderTextRow[] {
   const rows: BorderTextRow[] = [];
-  if (opt.showModel && meta.model !== '') {
-    rows.push(new BorderTextRow(meta.model, titleSize, '600', 1.35));
+  const title = borderCaptionTitle(opt, meta);
+  if (title !== '') {
+    rows.push(new BorderTextRow(title, titleSize, '600', 1.35));
   }
   if (opt.showParams && meta.params !== '') {
     rows.push(new BorderTextRow(meta.params, metaSize, '400', 1.5));
@@ -187,18 +203,19 @@ export function computeBorderLayout(photoW: number, photoH: number,
   const pad = Math.max(margin, u * TEXT_PAD_RATIO);
   const allRows = borderHasCaption(opt) ? makeRows(opt, meta, layout.titleSize, layout.metaSize) : [];
 
+  const titleText = borderCaptionTitle(opt, meta);
   if (layout.split) {
-    // 机型单独一栏；参数与日期放右栏。没有机型时右栏独占。
-    const modelRow: BorderTextRow[] = [];
+    // 标题（品牌名 + 机型）单独一栏；参数与日期放右栏。没有标题时右栏独占。
+    const titleRows: BorderTextRow[] = [];
     const infoRows: BorderTextRow[] = [];
     for (let i = 0; i < allRows.length; i++) {
-      if (i === 0 && opt.showModel && meta.model !== '') {
-        modelRow.push(allRows[i]);
+      if (i === 0 && titleText !== '') {
+        titleRows.push(allRows[i]);
       } else {
         infoRows.push(allRows[i]);
       }
     }
-    layout.leftRows = opt.showModel ? modelRow : [];
+    layout.leftRows = titleRows;
     layout.rightRows = infoRows;
   } else {
     layout.leftRows = allRows;
@@ -212,8 +229,8 @@ export function computeBorderLayout(photoW: number, photoH: number,
   const logoOn = opt.showBrandLogo && meta.logoAvailable && logoAspect > 0;
   const logoGap = u * LOGO_GAP_RATIO * opt.textScale;
   const logoInlineGap = u * LOGO_INLINE_GAP_RATIO * opt.textScale;
-  // 双栏时 Logo 与机型同一行：行高就是机型那一行的高度
-  const titleRowH = layout.leftRows.length > 0 && opt.showModel && meta.model !== ''
+  // 双栏时 Logo 与标题同一行：行高就是标题那一行的高度
+  const titleRowH = layout.leftRows.length > 0
     ? layout.leftRows[0].size * layout.leftRows[0].lineRatio : 0;
   let logoH = (logoAspect > 0 && logoAspect <= 1.3 ? u * LOGO_ICON_RATIO : u * LOGO_RATIO)
     * opt.textScale;

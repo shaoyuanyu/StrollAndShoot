@@ -46,8 +46,12 @@ export enum BorderRatio {
 /** 导入照片时可用的说明文字（只做展示，不参与下载记录）。 */
 @ObservedV2
 export class BorderPhotoMeta {
-  /** 品牌 + 型号的展示串，例如 Nikon Z8（见 utils/CameraBrand）。 */
+  /** 品牌 + 型号的展示串，例如 Nikon Z8（页面副标题用，见 utils/CameraBrand）。 */
   @Trace model: string = '';
+  /** 品牌展示名，例如 Nikon；说明文字里的「品牌名」开关控制它是否出现。 */
+  @Trace brandName: string = '';
+  /** 去掉品牌前缀后的型号，例如 Z8；说明文字里的「机型」开关控制它是否出现。 */
+  @Trace modelName: string = '';
   /** 识别出的品牌，用于取品牌 Logo。 */
   @Trace brand: CameraBrand = CameraBrand.Unknown;
   /** 该品牌是否有内置 Logo 素材：没有时不显示「品牌 Logo」开关。 */
@@ -74,7 +78,10 @@ export class BorderOptions {
   @Trace blurRadius: number = 26;
   /** 字号倍数（0.7 ~ 1.5）。 */
   @Trace textScale: number = 1;
+  /** 机型（型号本身，如 Z8）。默认显示。 */
   @Trace showModel: boolean = true;
+  /** 品牌名（如 Nikon）。默认不显示，品牌靠 Logo 表达。 */
+  @Trace showBrandName: boolean = false;
   @Trace showParams: boolean = true;
   @Trace showDate: boolean = true;
   /** 品牌 Logo：识别出品牌且有素材时才会画。 */
@@ -94,6 +101,7 @@ export function borderOptionsFor(preset: BorderPreset): BorderOptions {
   if (preset === BorderPreset.Original) {
     opt.marginRatio = 0;
     opt.showModel = false;
+    opt.showBrandName = false;
     opt.showParams = false;
     opt.showDate = false;
     opt.showBrandLogo = false;
@@ -128,7 +136,7 @@ export function borderOptionsFor(preset: BorderPreset): BorderOptions {
 
 /** 是否有说明文字。 */
 export function borderHasCaption(opt: BorderOptions): boolean {
-  return opt.showModel || opt.showParams || opt.showDate;
+  return opt.showModel || opt.showBrandName || opt.showParams || opt.showDate;
 }
 
 /** 边框底色是否走「照片自身模糊铺底」。只有 Blur 预设会用到。 */

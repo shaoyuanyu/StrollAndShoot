@@ -217,26 +217,46 @@ export function cleanCameraModel(model: string, brand: CameraBrand,
   return m.replace(/\s+/g, ' ').trim();
 }
 
+/** 品牌名与型号拆开后的标题零件：说明文字里可以分别开关。 */
+export class CameraTitleParts {
+  /** 品牌展示名（`Nikon`、`Sigma`…）；认不出品牌时可能是空串。 */
+  brand: string = '';
+  /** 去掉品牌前缀后的型号（`Z8`、`EOS R5`…）。 */
+  model: string = '';
+  /** 品牌 + 型号的完整写法，页面副标题用它。 */
+  full: string = '';
+}
+
 /**
- * 拼出说明文字里的标题：`Nikon Z8`。
+ * 把 EXIF 的厂商 / 型号拆成「品牌名 + 型号」两段，供说明文字分别开关。
  *
- * - 品牌认不出就用清洗后的厂商名（`Sigma fp L`），都没有就只剩清洗后的型号；
- * - 型号里已经带品牌（`Canon EOS R5`）时不会重复成 `Canon Canon EOS R5`。
+ * - 品牌认不出就用清洗后的厂商名（`Sigma`），型号里若自带这个前缀会剥掉；
+ * - 型号里已经带品牌（`Canon EOS R5`）时不会再重复成 `Canon Canon EOS R5`。
  */
-export function formatCameraTitle(make: string, model: string, fallbackModel: string = ''): string {
+export function parseCameraTitle(make: string, model: string,
+  fallbackModel: string = ''): CameraTitleParts {
+  const out = new CameraTitleParts();
   const brand = detectCameraBrand(make, model, fallbackModel);
   const brandName = cameraBrandDisplay(brand);
   const display = brandName !== '' ? brandName : prettyMakeName(make);
   const rawModel = model.trim() !== '' ? model : fallbackModel;
   const tail = cleanCameraModel(rawModel, brand, display);
+  out.brand = display;
+  out.model = tail;
   if (display === '') {
-    return tail;
+    out.full = tail;
+  } else if (tail === '') {
+    out.full = display;
+  } else if (tail.toLowerCase().startsWith(display.toLowerCase())) {
+    out.brand = '';
+    out.full = tail;
+  } else {
+    out.full = `${display} ${tail}`;
   }
-  if (tail === '') {
-    return display;
-  }
-  if (tail.toLowerCase().startsWith(display.toLowerCase())) {
-    return tail;
-  }
-  return `${display} ${tail}`;
+  return out;
+}
+
+/** 拼出说明文字里的标题：`Nikon Z8`（= 品牌名 + 型号）。 */
+export function formatCameraTitle(make: string, model: string, fallbackModel: string = ''): string {
+  return parseCameraTitle(make, model, fallbackModel).full;
 }

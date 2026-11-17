@@ -5,6 +5,7 @@ import {
   cleanCameraModel,
   detectCameraBrand,
   formatCameraTitle,
+  parseCameraTitle,
   prettyMakeName
 } from '../main/ets/utils/CameraBrand';
 
@@ -64,6 +65,18 @@ export default function cameraBrandTest() {
       expect(prettyMakeName('Mock')).assertEqual('');
       expect(formatCameraTitle('SIGMA', 'SIGMA fp L')).assertEqual('Sigma fp L');
       expect(cleanCameraModel('SIGMA fp L', CameraBrand.Unknown, 'Sigma')).assertEqual('fp L');
+    });
+
+    it('品牌名与型号拆成两段', 0, () => {
+      const n = parseCameraTitle('NIKON CORPORATION', 'NIKON Z 8');
+      expect(n.brand).assertEqual('Nikon');
+      expect(n.model).assertEqual('Z8');
+      expect(n.full).assertEqual('Nikon Z8');
+
+      const s = parseCameraTitle('SIGMA', 'SIGMA fp L');
+      expect(s.brand).assertEqual('Sigma');
+      expect(s.model).assertEqual('fp L');
+      expect(s.full).assertEqual('Sigma fp L');
     });
 
     it('品牌展示名与单字母并写', 0, () => {

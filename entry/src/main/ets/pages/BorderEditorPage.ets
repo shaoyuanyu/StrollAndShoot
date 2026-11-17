@@ -33,7 +33,7 @@ import {
   borderOptionsFor,
   borderUsesBlur
 } from '../model/BorderSpec';
-import { CameraBrand, detectCameraBrand, formatCameraTitle } from '../utils/CameraBrand';
+import { CameraBrand, detectCameraBrand, parseCameraTitle } from '../utils/CameraBrand';
 import { BrandLogoStore } from '../services/BrandLogoStore';
 import { PageHeader } from '../components/PageHeader';
 import { ControlHeight, FontSize, Radius } from '../utils/UiTokens';
@@ -57,10 +57,11 @@ enum BorderSlider {
 
 /** 说明文字的四个开关。@Builder 只传这个枚举，开关状态在构建期直接读 options。 */
 enum BorderToggle {
-  Model = 0,
-  Params = 1,
-  Date = 2,
-  Logo = 3
+  Brand = 0,
+  Model = 1,
+  Params = 2,
+  Date = 3,
+  Logo = 4
 }
 
 /** 调整面板高度（vp）：面板是页面内的一块，不覆盖预览，预览区自动缩到它上方。 */
@@ -242,9 +243,12 @@ export struct BorderEditorPage {
     const make = info !== null && info.make !== '' ? info.make : this.svc.deviceManufacturer;
     const rawModel = info !== null && info.model !== '' ? info.model : this.svc.cameraName;
     const brand = detectCameraBrand(make, rawModel);
+    const parts = parseCameraTitle(make, rawModel);
     meta.brand = brand;
     meta.logoAvailable = BrandLogoStore.hasLogo(brand);
-    meta.model = formatCameraTitle(make, rawModel);
+    meta.brandName = parts.brand;
+    meta.modelName = parts.model;
+    meta.model = parts.full;
     if (info !== null) {
       meta.params = info.formatParams();
       if (info.dateTime !== '') {
@@ -916,6 +920,9 @@ export struct BorderEditorPage {
   }
 
   private toggleValue(kind: BorderToggle): boolean {
+    if (kind === BorderToggle.Brand) {
+      return this.options.showBrandName;
+    }
     if (kind === BorderToggle.Params) {
       return this.options.showParams;
     }
@@ -930,7 +937,9 @@ export struct BorderEditorPage {
 
   private setToggle(kind: BorderToggle, v: boolean): void {
     const o = this.options;
-    if (kind === BorderToggle.Params) {
+    if (kind === BorderToggle.Brand) {
+      o.showBrandName = v;
+    } else if (kind === BorderToggle.Params) {
       o.showParams = v;
     } else if (kind === BorderToggle.Date) {
       o.showDate = v;
@@ -1085,6 +1094,8 @@ export struct BorderEditorPage {
               this.options.preset !== BorderPreset.Black) {
               this.SegmentRow($r('app.string.border_align'), false)
             }
+            // 品牌名与机型分开开关：品牌名默认关，品牌靠 Logo 表达
+            this.ToggleRow($r('app.string.border_info_brand'), BorderToggle.Brand)
             this.ToggleRow($r('app.string.border_info_model'), BorderToggle.Model)
             this.ToggleRow($r('app.string.border_info_params'), BorderToggle.Params)
             this.ToggleRow($r('app.string.border_info_date'), BorderToggle.Date)

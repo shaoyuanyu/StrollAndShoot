@@ -2705,6 +2705,10 @@
       "value": "Camera model"
     },
     {
+      "name": "border_info_brand",
+      "value": "Brand"
+    },
+    {
       "name": "border_info_params",
       "value": "Shooting info"
     },

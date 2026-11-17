@@ -2705,6 +2705,10 @@
       "value": "機型"
     },
     {
+      "name": "border_info_brand",
+      "value": "品牌名"
+    },
+    {
       "name": "border_info_params",
       "value": "拍攝參數"
     },
