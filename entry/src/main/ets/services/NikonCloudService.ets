@@ -93,6 +93,7 @@ const ERR_NAME_EMPTY = '请输入名称';
 const ERR_RENAME = '重命名失败，请重试';
 const ERR_BOOK = '方案册操作失败，请重试';
 const ERR_REPLACE = '替换槽位失败，请重试';
+const ERR_ALREADY_ON_CAMERA = '该方案已在相机上';
 const ERR_ACCESS_CODE = '暂时取不到访问码，请稍后重试';
 
 /** 公开方案保存成本地方案时，服务端的 createdBy=2（公开方案）。 */
@@ -2324,7 +2325,10 @@ export class NikonCloudService {
     slotRecipeId: string, releaseSource: boolean): Promise<boolean> {
     if (this.actionBusy) return false;
     this.actionError = '';
-    if (this.hasRecipeInCamera(camera, recipe)) return true;
+    if (this.hasRecipeInCamera(camera, recipe)) {
+      this.actionError = ERR_ALREADY_ON_CAMERA;
+      return false;
+    }
     const slotIndex = camera.recipeIds.indexOf(slotRecipeId);
     if (slotIndex < 0) {
       this.actionError = ERR_REPLACE;
