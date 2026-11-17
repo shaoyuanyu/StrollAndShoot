@@ -5,6 +5,7 @@ import gpsFormatTest from './GpsFormat.test';
 import gpsMockTrackTest from './GpsMockTrack.test';
 import galleryZoomTest from './GalleryZoom.test';
 import photoFrameTest from './PhotoFrame.test';
+import doubleTapTest from './DoubleTap.test';
 import persistenceTest from './Persistence.test';
 import ptpSchedulerTest from './PtpScheduler.test';
 import usbAttachUtilTest from './UsbAttachUtil.test';
@@ -25,6 +26,7 @@ export default function testsuite() {
   gpsMockTrackTest();
   galleryZoomTest();
   photoFrameTest();
+  doubleTapTest();
   persistenceTest();
   ptpSchedulerTest();
   usbAttachUtilTest();

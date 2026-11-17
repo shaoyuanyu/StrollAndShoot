@@ -24,6 +24,7 @@ import {
 } from '../CustomTransition/PhotoMorph';
 import { RectInfoInPx } from '../utils/ComponentAttrUtils';
 import { PhotoFrame, PhotoFrameSize } from '../utils/PhotoFrame';
+import { DoubleTap } from '../utils/DoubleTap';
 import { WindowUtils } from '../utils/WindowUtils';
 import { ControlHeight, FontSize, IconSize, Radius } from '../utils/UiTokens';
 import { formatCaptureTime } from '../utils/DateTimeText';
@@ -925,6 +926,14 @@ export struct PhotoViewerScreen {
   private swipeActive: boolean = false;
   /** 这一笔触摸里出现过多指（捏合）：抬手时不要再当成单击/上滑。 */
   private multiTouchSeen: boolean = false;
+  /** 单击显隐标题栏/操作栏的防抖定时器；双击的第二击会把它撤销。 */
+  private chromeTapTimerId: number = -1;
+  /** 上一次「单击抬手」的时间与落点（vp，相对主 Swiper），用于双击判据。 */
+  private lastTapUpAt: number = 0;
+  private lastTapUpX: number = 0;
+  private lastTapUpY: number = 0;
+  /** 这一笔按下已判定为双击的第二击：抬手时不要再排队显隐。 */
+  private suppressTapToggle: boolean = false;
   /** MainScreen 传入：保存成功后同步画廊的已下载绿点。 */
   private notifyDownloadSaved: (() => void) | undefined = undefined;
   /** 显隐动画序号：淡出回调晚到时不误把刚唤出的控件收掉。 */
@@ -1061,6 +1070,7 @@ export struct PhotoViewerScreen {
     this.destroyed = true;
     this.cancelStableTimer();
     this.cancelChromeTimer();
+    this.cancelChromeTapToggle();
     this.stopRectAnimation();
     this.cancelPopRetry();
     this.endThumbSettle();
@@ -1321,6 +1331,50 @@ export struct PhotoViewerScreen {
   }
 
   /**
+   * 单击照片显隐控件：等过双击窗口再执行。
+   *
+   * 双击放大/复原在触摸层就是两次完整点击（每次抬手都会走 `onTouch` Up）。
+   * 以前第一下抬手就翻一次标题栏/操作栏、第二下又翻回来：观感是闪一下，
+   * 有时还会停在收起状态。这里把显隐推迟到 `DoubleTap.TOGGLE_DELAY_MS`；
+   * 双击的第二击按下时由 `acceptSecondTapDown()` 撤销这次排队。
+   */
+  private scheduleChromeToggle(x: number, y: number): void {
+    this.cancelChromeTapToggle();
+    this.lastTapUpAt = Date.now();
+    this.lastTapUpX = x;
+    this.lastTapUpY = y;
+    this.chromeTapTimerId = setTimeout(() => {
+      this.chromeTapTimerId = -1;
+      this.lastTapUpAt = 0;
+      this.toggleOverlay();
+    }, DoubleTap.TOGGLE_DELAY_MS);
+  }
+
+  private cancelChromeTapToggle(): void {
+    if (this.chromeTapTimerId >= 0) {
+      clearTimeout(this.chromeTapTimerId);
+      this.chromeTapTimerId = -1;
+    }
+  }
+
+  /**
+   * 第二击按下：命中双击判据（`DoubleTap.isSecondTap`）就撤销第一击排队的
+   * 控件显隐，并让这一击抬手时也不再排队。返回值存进 `suppressTapToggle`。
+   *
+   * 判据与官方 TapGesture 的多击规则一致：上一指抬起 → 下一指按下 ≤ 300ms、
+   * 两次点击落点距离 ≤ 60vp；缩放本身仍由 `ZoomableImage` 的 TapGesture 处理。
+   */
+  private acceptSecondTapDown(x: number, y: number): boolean {
+    if (!DoubleTap.isSecondTap(this.lastTapUpAt, this.lastTapUpX, this.lastTapUpY,
+      Date.now(), x, y)) {
+      return false;
+    }
+    this.cancelChromeTapToggle();
+    this.lastTapUpAt = 0;
+    return true;
+  }
+
+  /**
    * 照片区域的被动触摸采样：上滑打开详情面板。
    *
    * 用 `onTouch` 而不是再加一个 PanGesture：照片/缩略图/Swiper 已经有自己的
@@ -1338,6 +1392,8 @@ export struct PhotoViewerScreen {
         this.swipeActive = false;
         return;
       }
+      // 双击的第二击：撤销第一击排队的控件显隐（缩放由 ZoomableImage 处理）
+      this.suppressTapToggle = this.acceptSecondTapDown(t.x, t.y);
       this.swipeDownX = t.x;
       this.swipeDownY = t.y;
       this.swipeUpDy = 0;
@@ -1359,6 +1415,7 @@ export struct PhotoViewerScreen {
       // 手势被系统取消（来电、三指、与捏合冲突）时只复位，不能当成单击，
       // 否则一次被取消的触摸也会把标题栏/缩略图条收起来。
       this.swipeActive = false;
+      this.suppressTapToggle = false;
       return;
     }
     if (event.type === TouchType.Up) {
@@ -1366,14 +1423,21 @@ export struct PhotoViewerScreen {
         // 捏合结束的那次抬手不能触发控件显隐/详情
         this.multiTouchSeen = false;
         this.swipeActive = false;
+        this.suppressTapToggle = false;
         return;
       }
       const dx = t !== null ? t.x - this.swipeDownX : 0;
       const dy = t !== null ? t.y - this.swipeDownY : 0;
+      const suppressTap = this.suppressTapToggle;
+      this.suppressTapToggle = false;
       if (this.swipeActive) {
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
-          // 单击照片：显示 / 隐藏标题栏与缩略图条
-          this.toggleOverlay();
+          // 单击照片：显示 / 隐藏标题栏与缩略图条。
+          // 双击的第二击已经撤销了第一击的排队，这里直接跳过。
+          if (!suppressTap) {
+            this.scheduleChromeToggle(t !== null ? t.x : this.swipeDownX,
+              t !== null ? t.y : this.swipeDownY);
+          }
         } else if (!this.isZoomed && this.swipeUpDy <= -DETAILS_SWIPE_UP_VP &&
                    Math.abs(dx) < DETAILS_SWIPE_UP_VP * 1.5) {
           // 上滑打开详情面板
@@ -2889,6 +2953,8 @@ export struct PhotoViewerScreen {
    */
   private handleBack(): void {
     this.cancelPopRetry();
+    // 已经要退出这一页了，别让「单击显隐」的防抖在转场里再翻一次控件
+    this.cancelChromeTapToggle();
     this.popScrollRequested = false;
     this.popScrollSettled = 0;
     const curHandle = this.currentHandle();
