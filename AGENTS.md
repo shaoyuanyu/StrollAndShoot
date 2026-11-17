@@ -749,6 +749,7 @@ HarmonyOS 开发者知识库 MCP（工具名前缀 `mcp__harmonyos_developer_kno
 | `services/NikonCloudService.ets` | 尼康云创（仅调试）：Keycloak 登录、色彩方案/相机接口与离线演示 |
 | `services/NikonCredentialStore.ets` | 尼康云创「保存密码」：Asset Store Kit 加密存储账号密码 |
 | `services/AppLog.ets` | 内存环形缓冲 + `app_log.txt` 追加写 + hilog |
+| `services/BorderComposer.ets` + `model/BorderLayout.ets` | 照片后处理（边框）：布局计算、离屏合成、模糊铺底与导出 |
 | `services/SavedCameraStore.ets` | 多相机配对记录、旧单相机身份迁移、当前/上次连接选择 |
 | `services/UsbAttachWatcher.ets` | USB 相机插入监听：前台提示扫描、后台通知 |
 | `pages/PtpHost.ets` | USB/PTP 会话层 |

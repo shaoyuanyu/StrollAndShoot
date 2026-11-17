@@ -2126,6 +2126,56 @@ export class CameraService {
     return galleryUris;
   }
 
+  /**
+   * 把处理后的图片（边框合成结果等）保存到系统相册。
+   *
+   * 与 `moveToGallery` 的区别：这里没有下载记录，只做「临时文件 → 相册」的
+   * 一次性写入，文件名由调用方给定（不再加相机名前缀）。临时文件无论成败都删。
+   */
+  async saveImageToGallery(bytes: ArrayBuffer, title: string,
+    context: common.UIAbilityContext): Promise<boolean> {
+    const tmpPath = `${context.cacheDir}/processed_${Date.now()}.jpg`;
+    const tmpUri = fileUri.getUriFromPath(tmpPath);
+    try {
+      const file = fileIo.openSync(tmpPath, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE);
+      try {
+        await fileIo.write(file.fd, bytes);
+      } finally {
+        fileIo.closeSync(file);
+      }
+      const phAccessHelper = photoAccessHelper.getPhotoAccessHelper(context);
+      const config: photoAccessHelper.PhotoCreationConfig = {
+        title: title,
+        fileNameExtension: 'jpg',
+        photoType: photoAccessHelper.PhotoType.IMAGE
+      };
+      const desFileUris = await phAccessHelper.showAssetsCreationDialog([tmpUri], [config]);
+      if (desFileUris.length === 0) {
+        this.log.add('用户取消保存处理后图片');
+        return false;
+      }
+      const src = fileIo.openSync(tmpUri, fileIo.OpenMode.READ_ONLY);
+      const des = fileIo.openSync(desFileUris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE);
+      try {
+        await fileIo.copyFile(src.fd, des.fd);
+      } finally {
+        fileIo.closeSync(src);
+        fileIo.closeSync(des);
+      }
+      this.log.add(`保存处理后图片: ${title}.jpg`);
+      return true;
+    } catch (err) {
+      this.log.add(`保存处理后图片失败: ${JSON.stringify(err)}`);
+      return false;
+    } finally {
+      try {
+        fileIo.unlink(tmpPath);
+      } catch (_e) {
+        // best effort
+      }
+    }
+  }
+
   private sanitizeCameraName(name: string): string {
     if (!name) return '';
     return name.replace(/[\\/:*?"<>| ]/g, '_').substring(0, 32);

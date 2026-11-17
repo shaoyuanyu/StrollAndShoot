@@ -2623,6 +2623,150 @@
     {
       "name": "nikon_cloud_logout_message",
       "value": "登出後需要重新登入尼康帳號。"
+    },
+    {
+      "name": "border_title",
+      "value": "邊框"
+    },
+    {
+      "name": "border_action_save",
+      "value": "儲存"
+    },
+    {
+      "name": "border_action_saving",
+      "value": "儲存中"
+    },
+    {
+      "name": "border_preset_original",
+      "value": "原圖"
+    },
+    {
+      "name": "border_preset_white",
+      "value": "白邊"
+    },
+    {
+      "name": "border_preset_black",
+      "value": "黑邊"
+    },
+    {
+      "name": "border_preset_polaroid",
+      "value": "拍立得"
+    },
+    {
+      "name": "border_preset_blur",
+      "value": "模糊"
+    },
+    {
+      "name": "border_adjust",
+      "value": "調整"
+    },
+    {
+      "name": "border_adjust_title",
+      "value": "調整邊框"
+    },
+    {
+      "name": "border_margin",
+      "value": "邊距"
+    },
+    {
+      "name": "border_radius",
+      "value": "圓角"
+    },
+    {
+      "name": "border_color",
+      "value": "底色"
+    },
+    {
+      "name": "border_ratio",
+      "value": "比例"
+    },
+    {
+      "name": "border_ratio_auto",
+      "value": "原始"
+    },
+    {
+      "name": "border_ratio_square",
+      "value": "1:1"
+    },
+    {
+      "name": "border_ratio_45",
+      "value": "4:5"
+    },
+    {
+      "name": "border_ratio_169",
+      "value": "16:9"
+    },
+    {
+      "name": "border_info",
+      "value": "說明文字"
+    },
+    {
+      "name": "border_info_model",
+      "value": "機型"
+    },
+    {
+      "name": "border_info_params",
+      "value": "拍攝參數"
+    },
+    {
+      "name": "border_info_date",
+      "value": "日期"
+    },
+    {
+      "name": "border_align",
+      "value": "對齊"
+    },
+    {
+      "name": "border_align_left",
+      "value": "左"
+    },
+    {
+      "name": "border_align_center",
+      "value": "居中"
+    },
+    {
+      "name": "border_align_right",
+      "value": "右"
+    },
+    {
+      "name": "border_text_scale",
+      "value": "字級"
+    },
+    {
+      "name": "border_blur_strength",
+      "value": "模糊強度"
+    },
+    {
+      "name": "border_reset",
+      "value": "恢復該樣式預設值"
+    },
+    {
+      "name": "border_loading",
+      "value": "正在準備照片…"
+    },
+    {
+      "name": "border_load_failed",
+      "value": "照片載入失敗"
+    },
+    {
+      "name": "border_retry",
+      "value": "重試"
+    },
+    {
+      "name": "border_saved",
+      "value": "已儲存到相簿"
+    },
+    {
+      "name": "border_save_failed",
+      "value": "儲存失敗"
+    },
+    {
+      "name": "border_save_cancelled",
+      "value": "已取消儲存"
+    },
+    {
+      "name": "viewer_action_border",
+      "value": "邊框"
     }
   ]
 }

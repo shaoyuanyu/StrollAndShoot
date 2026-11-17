@@ -1974,6 +1974,29 @@ export struct PhotoViewerScreen {
   }
 
   /**
+   * 打开边框编辑页（照片后处理的第一项）。
+   *
+   * 与保存一样，扫描中拒绝：USB 管道正被目录遍历 / 缩略图占着，这时取原图
+   * 大概率失败。这里不暂停预览器的邻近预加载队列——编辑页会用 FOREGROUND
+   * 优先级取图，返回后队列由下一次交互重新调度。
+   */
+  private openBorderEditor(): void {
+    const photo = this.currentPhoto();
+    if (photo === null) {
+      return;
+    }
+    if (this.svc.scanning) {
+      this.toast($r('app.string.viewer_save_scanning'));
+      return;
+    }
+    const param: Record<string, Object> = {};
+    param['handle'] = photo.handle;
+    param['filename'] = photo.filename;
+    param['captureDate'] = photo.captureDate !== undefined ? photo.captureDate : '';
+    this.pageInfos.pushPath({ name: 'BorderEditorPage', param: param });
+  }
+
+  /**
    * 顶部标题栏。
    *
    * 挂在 NavDestination 的 `.title()` 里（见 build），这是通用组件唯一能拿到
@@ -2223,10 +2246,26 @@ export struct PhotoViewerScreen {
           .fontColor($r('app.color.viewer_chrome_text_secondary'))
           .maxLines(1)
       }
-      .width('33.33%')
+      .width('25%')
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .onClick(() => { this.saveCurrentPhoto(); })
+
+      // 边框（照片后处理入口）
+      Column({ space: 2 }) {
+        SymbolGlyph($r('sys.symbol.text_below_photo_rectangle_portrait'))
+          .fontSize(IconSize.Large)
+          .fontColor([$r('app.color.viewer_chrome_text')])
+          .width(IconSize.Large).height(IconSize.Large)
+        Text($r('app.string.viewer_action_border'))
+          .fontSize(FontSize.Micro)
+          .fontColor($r('app.color.viewer_chrome_text_secondary'))
+          .maxLines(1)
+      }
+      .width('25%')
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .onClick(() => { this.openBorderEditor(); })
 
       // 收藏 / 已收藏
       Column({ space: 2 }) {
@@ -2246,7 +2285,7 @@ export struct PhotoViewerScreen {
           .fontColor($r('app.color.viewer_chrome_text_secondary'))
           .maxLines(1)
       }
-      .width('33.33%')
+      .width('25%')
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .onClick(() => { this.toggleFavorite(); })
@@ -2272,7 +2311,7 @@ export struct PhotoViewerScreen {
           .fontColor($r('app.color.viewer_chrome_text_secondary'))
           .maxLines(1)
       }
-      .width('33.33%')
+      .width('25%')
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .onClick(() => { this.shareCurrentPhoto(); })

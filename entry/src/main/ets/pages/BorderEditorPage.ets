@@ -1,0 +1,864 @@
+/**
+ * 边框编辑页。
+ *
+ * 交互：顶栏「保存」导出到相册；下方预设条切换构图；「调整」打开半模态面板，
+ * 改边距 / 圆角 / 底色 / 比例 / 说明文字 / 字号 / 模糊强度。
+ *
+ * 渲染：Canvas 预览与导出共用 `BorderRenderer`，预览只是把画布按可用区域
+ * 等比缩小（`setTransform(scale)`），几何与导出完全同构。
+ *
+ * 数据：照片来自 `CameraService.loadFullPhoto`（已经按 EXIF 摆正、最长边 3072），
+ * 参数从原始 JPEG 的 EXIF 读（`PhotoShootingInfo`），读不到就只显示机型与日期。
+ */
+import { image } from '@kit.ImageKit';
+import { common } from '@kit.AbilityKit';
+import { CameraService } from '../services/CameraService';
+import { PhotoShootingInfo } from '../services/PhotoShootingInfo';
+import { ShootingInfo } from '../utils/PhotoExifText';
+import { BorderComposer } from '../services/BorderComposer';
+import { BorderLayout, computeBorderLayout } from '../model/BorderLayout';
+import { drawBorderFrame } from '../services/BorderRenderer';
+import {
+  BorderAlign,
+  BorderOptions,
+  BorderPhotoMeta,
+  BorderPreset,
+  BorderRatio,
+  borderOptionsFor,
+  borderUsesBlur
+} from '../model/BorderSpec';
+import { PageHeader } from '../components/PageHeader';
+import { ControlHeight, FontSize, Radius } from '../utils/UiTokens';
+
+const TAG = 'BorderEditor';
+/** 预设列表的顺序 = 底部条的顺序。 */
+const PRESETS: BorderPreset[] = [
+  BorderPreset.Original,
+  BorderPreset.White,
+  BorderPreset.Black,
+  BorderPreset.Polaroid,
+  BorderPreset.Blur
+];
+/** 纯色底候选。文字颜色按底色亮度自动切换（见 BorderRenderer.borderTextColor）。 */
+const BG_COLORS: string[] = ['#FFFFFF', '#F6F1E7', '#111111', '#2E3238'];
+const RATIOS: BorderRatio[] = [
+  BorderRatio.Auto,
+  BorderRatio.Square,
+  BorderRatio.Portrait45,
+  BorderRatio.Wide169
+];
+
+@Builder
+export function BorderEditorPageBuilder() {
+  BorderEditorPage();
+}
+
+/** PTP 的 YYYYMMDDThhmmss → 2026-01-10 15:56；解析失败返回空串。 */
+function formatPtpDate(raw: string): string {
+  if (raw.length < 15) {
+    return '';
+  }
+  const y = raw.substring(0, 4);
+  const mo = raw.substring(4, 6);
+  const d = raw.substring(6, 8);
+  const h = raw.substring(9, 11);
+  const mi = raw.substring(11, 13);
+  if (y === '' || mo === '' || d === '' || h === '' || mi === '') {
+    return '';
+  }
+  return `${y}-${mo}-${d} ${h}:${mi}`;
+}
+
+function baseNameOf(filename: string): string {
+  const dot = filename.lastIndexOf('.');
+  return dot > 0 ? filename.substring(0, dot) : filename;
+}
+
+@ComponentV2
+export struct BorderEditorPage {
+  private pageInfos: NavPathStack = new NavPathStack();
+  private svc: CameraService = CameraService.getInstance();
+  private settings: RenderingContextSettings = new RenderingContextSettings(true);
+  private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
+
+  private photo: image.PixelMap | null = null;
+  private blurred: image.PixelMap | null = null;
+  private handle: number = -1;
+  private filename: string = '';
+  private captureDate: string = '';
+  private drawTimer: number = -1;
+  private blurTimer: number = -1;
+  private blurSeq: number = 0;
+  private destroyed: boolean = false;
+
+  @Local options: BorderOptions = borderOptionsFor(BorderPreset.White);
+  @Local meta: BorderPhotoMeta = new BorderPhotoMeta();
+  @Local layout: BorderLayout = new BorderLayout();
+  @Local loading: boolean = true;
+  @Local loadFailed: boolean = false;
+  @Local saving: boolean = false;
+  @Local adjustOpen: boolean = false;
+  @Local photoW: number = 0;
+  @Local photoH: number = 0;
+  @Local areaW: number = 0;
+  @Local areaH: number = 0;
+
+  // ========== 生命周期 ==========
+
+  aboutToDisappear(): void {
+    this.destroyed = true;
+    if (this.drawTimer >= 0) {
+      clearTimeout(this.drawTimer);
+      this.drawTimer = -1;
+    }
+    if (this.blurTimer >= 0) {
+      clearTimeout(this.blurTimer);
+      this.blurTimer = -1;
+    }
+    if (this.photo !== null) {
+      this.photo.release();
+      this.photo = null;
+    }
+    if (this.blurred !== null) {
+      this.blurred.release();
+      this.blurred = null;
+    }
+  }
+
+  // ========== 加载 ==========
+
+  private async load(): Promise<void> {
+    this.loading = true;
+    this.loadFailed = false;
+    try {
+      const res = await this.svc.loadFullPhoto(this.handle);
+      if (this.destroyed) {
+        if (res !== null) {
+          res.pixelMap.release();
+        }
+        return;
+      }
+      if (res === null) {
+        this.loading = false;
+        this.loadFailed = true;
+        return;
+      }
+      this.photo = res.pixelMap;
+      this.photoW = res.displayW;
+      this.photoH = res.displayH;
+      await this.loadMeta();
+      if (this.destroyed) {
+        return;
+      }
+      this.rebuildLayout();
+      this.loading = false;
+      this.scheduleDraw(0);
+      this.scheduleBlur(0);
+    } catch (_e) {
+      if (!this.destroyed) {
+        this.loading = false;
+        this.loadFailed = true;
+      }
+    }
+  }
+
+  /** 机型 / 参数 / 日期：EXIF 优先，PTP 元数据兜底。 */
+  private async loadMeta(): Promise<void> {
+    const meta = new BorderPhotoMeta();
+    meta.baseName = baseNameOf(this.filename);
+    meta.date = formatPtpDate(this.captureDate);
+    let info: ShootingInfo | null = null;
+    try {
+      const bytes = await this.svc.getOriginalBytes(this.handle);
+      if (bytes !== null) {
+        info = await PhotoShootingInfo.read(bytes);
+      }
+    } catch (_e) {
+      info = null;
+    }
+    if (info !== null) {
+      meta.model = info.model !== '' ? info.model : this.svc.cameraName;
+      meta.params = info.formatParams();
+      if (info.dateTime !== '') {
+        meta.date = info.dateTime;
+      }
+    } else {
+      meta.model = this.svc.cameraName;
+    }
+    if (this.destroyed) {
+      return;
+    }
+    this.meta = meta;
+  }
+
+  // ========== 布局与绘制 ==========
+
+  private rebuildLayout(): void {
+    if (this.photoW <= 0 || this.photoH <= 0) {
+      return;
+    }
+    this.layout = computeBorderLayout(this.photoW, this.photoH, this.options, this.meta);
+    this.scheduleDraw(32);
+  }
+
+  /** 预览缩放比：把画布等比放进可用区域。 */
+  private previewScale(): number {
+    if (this.layout.canvasW <= 0 || this.layout.canvasH <= 0) {
+      return 0;
+    }
+    if (this.areaW <= 0 || this.areaH <= 0) {
+      return 0;
+    }
+    return Math.min(this.areaW / this.layout.canvasW, this.areaH / this.layout.canvasH);
+  }
+
+  private previewW(): number {
+    const s = this.previewScale();
+    return s > 0 ? Math.max(1, this.layout.canvasW * s) : 1;
+  }
+
+  private previewH(): number {
+    const s = this.previewScale();
+    return s > 0 ? Math.max(1, this.layout.canvasH * s) : 1;
+  }
+
+  private scheduleDraw(delay: number): void {
+    if (this.drawTimer >= 0) {
+      clearTimeout(this.drawTimer);
+    }
+    this.drawTimer = setTimeout(() => {
+      this.drawTimer = -1;
+      this.draw();
+    }, delay);
+  }
+
+  private draw(): void {
+    if (this.destroyed || this.photo === null || this.layout.canvasW <= 0) {
+      return;
+    }
+    const s = this.previewScale();
+    if (s <= 0) {
+      return;
+    }
+    const ctx = this.ctx;
+    // 几何按 s 预乘到 vp，字体单位给 vp：不要用 setTransform 缩放画布，
+    // Canvas 的字号不跟几何变换走，混用会让说明文字按错误量纲渲染。
+    ctx.clearRect(0, 0, this.previewW(), this.previewH());
+    drawBorderFrame(ctx, this.layout, this.options, this.photo, this.blurred, s, 'vp');
+  }
+
+  /** 模糊铺底：按短边降采样后模糊，参数改动做 120ms 防抖。 */
+  private scheduleBlur(delay: number): void {
+    if (this.blurTimer >= 0) {
+      clearTimeout(this.blurTimer);
+      this.blurTimer = -1;
+    }
+    if (!borderUsesBlur(this.options) || this.photo === null) {
+      if (this.blurred !== null) {
+        this.blurred.release();
+        this.blurred = null;
+      }
+      this.scheduleDraw(16);
+      return;
+    }
+    const seq = ++this.blurSeq;
+    this.blurTimer = setTimeout(() => {
+      this.blurTimer = -1;
+      this.buildBlur(seq);
+    }, delay);
+  }
+
+  private async buildBlur(seq: number): Promise<void> {
+    const photo = this.photo;
+    if (photo === null) {
+      return;
+    }
+    const blurred = await BorderComposer.makeBlurredBackdrop(photo,
+      Math.min(this.photoW, this.photoH), this.options.blurRadius);
+    if (this.destroyed || seq !== this.blurSeq) {
+      if (blurred !== null) {
+        blurred.release();
+      }
+      return;
+    }
+    if (this.blurred !== null) {
+      this.blurred.release();
+    }
+    this.blurred = blurred;
+    this.scheduleDraw(16);
+  }
+
+  // ========== 选项变更 ==========
+
+  private applyPreset(preset: BorderPreset): void {
+    if (this.options.preset === preset) {
+      return;
+    }
+    this.options = borderOptionsFor(preset);
+    this.rebuildLayout();
+    this.scheduleBlur(0);
+  }
+
+  private touched(options: BorderOptions, delay: number): void {
+    this.options = options;
+    this.rebuildLayout();
+    this.scheduleBlur(delay);
+  }
+
+  private setMargin(v: number): void {
+    const o = this.options;
+    o.marginRatio = v;
+    this.touched(o, 160);
+  }
+
+  private setRadius(v: number): void {
+    const o = this.options;
+    o.radiusRatio = v;
+    this.touched(o, 400);
+  }
+
+  private setTextScale(v: number): void {
+    const o = this.options;
+    o.textScale = v;
+    this.touched(o, 400);
+  }
+
+  private setBlur(v: number): void {
+    const o = this.options;
+    o.blurRadius = v;
+    this.touched(o, 120);
+  }
+
+  private setColor(color: string): void {
+    const o = this.options;
+    o.backgroundColor = color;
+    this.touched(o, 400);
+  }
+
+  private setRatio(r: BorderRatio): void {
+    const o = this.options;
+    o.ratio = r;
+    this.touched(o, 400);
+  }
+
+  private setAlign(a: BorderAlign): void {
+    const o = this.options;
+    o.align = a;
+    this.touched(o, 400);
+  }
+
+  private resetOptions(): void {
+    this.options = borderOptionsFor(this.options.preset);
+    this.rebuildLayout();
+    this.scheduleBlur(0);
+  }
+
+  // ========== 导出 ==========
+
+  private saveTitle(): string {
+    const base = this.meta.baseName !== '' ? this.meta.baseName : `photo_${this.handle}`;
+    const model = this.svc.cameraName.replace(/[\\/:*?"<>| ]/g, '_');
+    return model !== '' ? `${model}_${base}_border` : `${base}_border`;
+  }
+
+  private toast(message: ResourceStr): void {
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: message, duration: 2400 });
+    } catch (_e) {
+      // 页面正在退出时 toast 不可用
+    }
+  }
+
+  private async save(): Promise<void> {
+    if (this.saving || this.loading || this.photo === null) {
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!ctx) {
+      this.toast($r('app.string.border_save_failed'));
+      return;
+    }
+    this.saving = true;
+    let composed: image.PixelMap | null = null;
+    try {
+      const layout = computeBorderLayout(this.photoW, this.photoH, this.options, this.meta);
+      composed = await BorderComposer.compose(this.photo, layout, this.options, this.blurred);
+      const bytes = await BorderComposer.encodeJpeg(composed);
+      const ok = await this.svc.saveImageToGallery(bytes, this.saveTitle(), ctx);
+      if (this.destroyed) {
+        return;
+      }
+      this.toast(ok ? $r('app.string.border_saved') : $r('app.string.border_save_cancelled'));
+    } catch (err) {
+      this.svc.getLog().add(`[${TAG}] 导出失败: ${JSON.stringify(err)}`);
+      if (!this.destroyed) {
+        this.toast($r('app.string.border_save_failed'));
+      }
+    } finally {
+      if (composed !== null) {
+        composed.release();
+      }
+      if (!this.destroyed) {
+        this.saving = false;
+      }
+    }
+  }
+
+  // ========== 文案 ==========
+
+  private presetLabel(p: BorderPreset): ResourceStr {
+    if (p === BorderPreset.Original) {
+      return $r('app.string.border_preset_original');
+    }
+    if (p === BorderPreset.Black) {
+      return $r('app.string.border_preset_black');
+    }
+    if (p === BorderPreset.Polaroid) {
+      return $r('app.string.border_preset_polaroid');
+    }
+    if (p === BorderPreset.Blur) {
+      return $r('app.string.border_preset_blur');
+    }
+    return $r('app.string.border_preset_white');
+  }
+
+  private ratioLabel(r: BorderRatio): ResourceStr {
+    if (r === BorderRatio.Square) {
+      return $r('app.string.border_ratio_square');
+    }
+    if (r === BorderRatio.Portrait45) {
+      return $r('app.string.border_ratio_45');
+    }
+    if (r === BorderRatio.Wide169) {
+      return $r('app.string.border_ratio_169');
+    }
+    return $r('app.string.border_ratio_auto');
+  }
+
+  private alignLabel(a: BorderAlign): ResourceStr {
+    if (a === BorderAlign.Center) {
+      return $r('app.string.border_align_center');
+    }
+    if (a === BorderAlign.Right) {
+      return $r('app.string.border_align_right');
+    }
+    return $r('app.string.border_align_left');
+  }
+
+  private percentText(v: number): string {
+    return `${Math.round(v * 100)}%`;
+  }
+
+  // ========== 预设缩略图 ==========
+
+  @Builder
+  PresetSwatch(p: BorderPreset) {
+    Stack() {
+      if (p === BorderPreset.White || p === BorderPreset.Black) {
+        Column() {
+          Row().width('100%').height(30)
+            .backgroundColor('#94A3B2')
+          Row().width('100%').height(14)
+            .backgroundColor(p === BorderPreset.White ? '#FFFFFF' : '#111111')
+        }
+        .width(44)
+        .height(44)
+        .borderRadius(6)
+        .clip(true)
+      } else if (p === BorderPreset.Polaroid) {
+        Column() {
+          Row().width('100%').height(24)
+            .backgroundColor('#94A3B2')
+            .borderRadius(2)
+        }
+        .width(36)
+        .height(30)
+        .padding(4)
+        .backgroundColor('#FBFAF6')
+        .justifyContent(FlexAlign.Start)
+        .borderRadius(3)
+      } else if (p === BorderPreset.Blur) {
+        Stack() {
+          Row()
+            .width(38)
+            .height(28)
+            .backgroundColor('#94A3B2')
+            .borderRadius(3)
+        }
+        .width(44)
+        .height(44)
+        .borderRadius(6)
+        .linearGradient({
+          angle: 135,
+          colors: [['#8A9AA8', 0], ['#C7CFD6', 0.5], ['#6F7C88', 1]]
+        })
+      } else {
+        Row()
+          .width(44)
+          .height(44)
+          .borderRadius(6)
+          .backgroundColor('#94A3B2')
+      }
+    }
+    .width(48)
+    .height(48)
+    .borderRadius(8)
+    .borderWidth(1)
+    .borderColor($r('app.color.divider'))
+    .clip(true)
+  }
+
+  @Builder
+  PresetTile(p: BorderPreset) {
+    Column({ space: 6 }) {
+      this.PresetSwatch(p)
+      Text(this.presetLabel(p))
+        .fontSize(FontSize.Micro)
+        .fontColor(this.options.preset === p
+          ? $r('app.color.primary')
+          : $r('app.color.text_secondary'))
+        .maxLines(1)
+    }
+    .padding({ left: 6, right: 6, top: 6, bottom: 6 })
+    .borderRadius(Radius.Chip)
+    .backgroundColor(this.options.preset === p
+      ? $r('app.color.primary_soft')
+      : Color.Transparent)
+    .onClick(() => { this.applyPreset(p); })
+  }
+
+  // ========== 调整面板 ==========
+
+  private sheetOptions(): SheetOptions {
+    const opts: SheetOptions = {
+      height: SheetSize.MEDIUM,
+      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+      preferType: SheetType.BOTTOM,
+      dragBar: true,
+      showClose: false,
+      backgroundColor: $r('app.color.bg_surface')
+    };
+    return opts;
+  }
+
+  @Builder
+  SectionTitle(text: ResourceStr) {
+    Text(text)
+      .fontSize(FontSize.Section)
+      .fontWeight(FontWeight.Medium)
+      .fontColor($r('app.color.text_secondary'))
+      .width('100%')
+      .margin({ top: 14, bottom: 6 })
+  }
+
+  @Builder
+  ToggleRow(label: ResourceStr, isOn: boolean, onToggle: (v: boolean) => void) {
+    Row() {
+      Text(label)
+        .fontSize(FontSize.Body)
+        .fontColor($r('app.color.text_primary'))
+        .layoutWeight(1)
+      Toggle({ type: ToggleType.Switch, isOn: isOn })
+        .selectedColor($r('app.color.primary'))
+        .onChange((v: boolean) => { onToggle(v); })
+    }
+    .width('100%')
+    .height(44)
+  }
+
+  @Builder
+  AdjustSheet() {
+    Column() {
+      Text($r('app.string.border_adjust_title'))
+        .fontSize(FontSize.PageTitle)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.text_primary'))
+        .width('100%')
+
+      Scroll() {
+        Column() {
+          // 边距
+          Row() {
+            Text($r('app.string.border_margin'))
+              .fontSize(FontSize.Body)
+              .fontColor($r('app.color.text_primary'))
+              .layoutWeight(1)
+            Text(this.percentText(this.options.marginRatio))
+              .fontSize(FontSize.Caption)
+              .fontColor($r('app.color.text_secondary'))
+          }
+          .width('100%')
+
+          Slider({ value: this.options.marginRatio, min: 0, max: 0.3, step: 0.01 })
+            .width('100%')
+            .selectedColor($r('app.color.primary'))
+            .trackColor($r('app.color.divider'))
+            .onChange((v: number) => { this.setMargin(v); })
+
+          // 圆角
+          Row() {
+            Text($r('app.string.border_radius'))
+              .fontSize(FontSize.Body)
+              .fontColor($r('app.color.text_primary'))
+              .layoutWeight(1)
+            Text(this.percentText(this.options.radiusRatio))
+              .fontSize(FontSize.Caption)
+              .fontColor($r('app.color.text_secondary'))
+          }
+          .width('100%')
+
+          Slider({ value: this.options.radiusRatio, min: 0, max: 0.04, step: 0.002 })
+            .width('100%')
+            .selectedColor($r('app.color.primary'))
+            .trackColor($r('app.color.divider'))
+            .onChange((v: number) => { this.setRadius(v); })
+
+          // 底色（模糊样式由照片自身铺底，底色不参与渲染，直接不显示）
+          if (!borderUsesBlur(this.options)) {
+            this.SectionTitle($r('app.string.border_color'))
+            Row({ space: 14 }) {
+              Repeat(BG_COLORS).each((item: RepeatItem<string>) => {
+                Row()
+                  .width(34)
+                  .height(34)
+                  .borderRadius(17)
+                  .backgroundColor(item.item)
+                  .borderWidth(this.options.backgroundColor === item.item ? 2 : 1)
+                  .borderColor(this.options.backgroundColor === item.item
+                    ? $r('app.color.primary')
+                    : $r('app.color.divider'))
+                  .onClick(() => { this.setColor(item.item); })
+              })
+            }
+            .width('100%')
+          }
+
+          // 比例
+          this.SectionTitle($r('app.string.border_ratio'))
+          Row({ space: 8 }) {
+            Repeat(RATIOS).each((item: RepeatItem<BorderRatio>) => {
+              Text(this.ratioLabel(item.item))
+                .fontSize(FontSize.Caption)
+                .fontColor(this.options.ratio === item.item
+                  ? $r('app.color.primary')
+                  : $r('app.color.text_secondary'))
+                .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+                .borderRadius(Radius.Chip)
+                .backgroundColor(this.options.ratio === item.item
+                  ? $r('app.color.primary_soft')
+                  : $r('app.color.bg_page'))
+                .onClick(() => { this.setRatio(item.item); })
+            })
+          }
+          .width('100%')
+
+          // 说明文字
+          this.SectionTitle($r('app.string.border_info'))
+          this.ToggleRow($r('app.string.border_info_model'), this.options.showModel,
+            (v: boolean) => {
+              this.options.showModel = v;
+              this.touched(this.options, 400);
+            })
+          this.ToggleRow($r('app.string.border_info_params'), this.options.showParams,
+            (v: boolean) => {
+              this.options.showParams = v;
+              this.touched(this.options, 400);
+            })
+          this.ToggleRow($r('app.string.border_info_date'), this.options.showDate,
+            (v: boolean) => {
+              this.options.showDate = v;
+              this.touched(this.options, 400);
+            })
+
+          // 对齐（画册样式固定左右双栏，这里只影响单栏样式）
+          if (this.options.preset !== BorderPreset.White &&
+            this.options.preset !== BorderPreset.Black) {
+            this.SectionTitle($r('app.string.border_align'))
+            Row({ space: 8 }) {
+              Repeat([BorderAlign.Left, BorderAlign.Center, BorderAlign.Right])
+                .each((item: RepeatItem<BorderAlign>) => {
+                  Text(this.alignLabel(item.item))
+                    .fontSize(FontSize.Caption)
+                    .fontColor(this.options.align === item.item
+                      ? $r('app.color.primary')
+                      : $r('app.color.text_secondary'))
+                    .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+                    .borderRadius(Radius.Chip)
+                    .backgroundColor(this.options.align === item.item
+                      ? $r('app.color.primary_soft')
+                      : $r('app.color.bg_page'))
+                    .onClick(() => { this.setAlign(item.item); })
+                })
+            }
+            .width('100%')
+          }
+
+          // 字号
+          Row() {
+            Text($r('app.string.border_text_scale'))
+              .fontSize(FontSize.Body)
+              .fontColor($r('app.color.text_primary'))
+              .layoutWeight(1)
+            Text(`${this.options.textScale.toFixed(2)}×`)
+              .fontSize(FontSize.Caption)
+              .fontColor($r('app.color.text_secondary'))
+          }
+          .width('100%')
+          .margin({ top: 12 })
+
+          Slider({ value: this.options.textScale, min: 0.7, max: 1.5, step: 0.05 })
+            .width('100%')
+            .selectedColor($r('app.color.primary'))
+            .trackColor($r('app.color.divider'))
+            .onChange((v: number) => { this.setTextScale(v); })
+
+          // 模糊强度（仅背景模糊）
+          if (borderUsesBlur(this.options)) {
+            Row() {
+              Text($r('app.string.border_blur_strength'))
+                .fontSize(FontSize.Body)
+                .fontColor($r('app.color.text_primary'))
+                .layoutWeight(1)
+              Text(`${Math.round(this.options.blurRadius)}`)
+                .fontSize(FontSize.Caption)
+                .fontColor($r('app.color.text_secondary'))
+            }
+            .width('100%')
+            .margin({ top: 12 })
+
+            Slider({ value: this.options.blurRadius, min: 4, max: 80, step: 2 })
+              .width('100%')
+              .selectedColor($r('app.color.primary'))
+              .trackColor($r('app.color.divider'))
+              .onChange((v: number) => { this.setBlur(v); })
+          }
+
+          Button($r('app.string.border_reset'))
+            .width('100%')
+            .height(44)
+            .margin({ top: 20, bottom: 28 })
+            .fontSize(FontSize.Body)
+            .fontColor($r('app.color.text_secondary'))
+            .backgroundColor($r('app.color.bg_page'))
+            .onClick(() => { this.resetOptions(); })
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: 20, right: 20, top: 8 })
+  }
+
+  // ========== 主布局 ==========
+
+  build() {
+    NavDestination() {
+      Column() {
+        PageHeader({
+          title: $r('app.string.border_title'),
+          subtitle: this.meta.model,
+          actionText: this.saving
+            ? $r('app.string.border_action_saving')
+            : $r('app.string.border_action_save'),
+          onBack: () => { this.pageInfos.pop(); },
+          onAction: () => { this.save(); }
+        })
+
+        // 预览区
+        Stack() {
+          Canvas(this.ctx)
+            .width(this.previewW())
+            .height(this.previewH())
+            .onReady(() => { this.draw(); })
+            .shadow({ radius: 20, color: 'rgba(0, 0, 0, 0.16)', offsetY: 6 })
+
+          if (this.loading) {
+            Column({ space: 12 }) {
+              LoadingProgress()
+                .width(36)
+                .height(36)
+                .color($r('app.color.primary'))
+              Text($r('app.string.border_loading'))
+                .fontSize(FontSize.Caption)
+                .fontColor($r('app.color.text_secondary'))
+            }
+          } else if (this.loadFailed) {
+            Column({ space: 12 }) {
+              Text($r('app.string.border_load_failed'))
+                .fontSize(FontSize.Body)
+                .fontColor($r('app.color.text_secondary'))
+              Button($r('app.string.border_retry'))
+                .height(36)
+                .fontSize(FontSize.Caption)
+                .backgroundColor($r('app.color.primary_soft'))
+                .fontColor($r('app.color.primary'))
+                .onClick(() => { this.load(); })
+            }
+          }
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .onAreaChange((_old: Area, now: Area) => {
+          const w = Number(now.width);
+          const h = Number(now.height);
+          if (Math.abs(w - this.areaW) > 0.5 || Math.abs(h - this.areaH) > 0.5) {
+            this.areaW = Math.max(1, w - 32);
+            this.areaH = Math.max(1, h - 16);
+            this.scheduleDraw(16);
+          }
+        })
+
+        // 预设条
+        Scroll() {
+          Row({ space: 6 }) {
+            Repeat(PRESETS).each((item: RepeatItem<BorderPreset>) => {
+              this.PresetTile(item.item)
+            })
+          }
+          .padding({ left: 16, right: 16 })
+        }
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
+        .width('100%')
+
+        // 调整
+        Row() {
+          Button($r('app.string.border_adjust'))
+            .width('100%')
+            .height(ControlHeight.Pill)
+            .fontSize(FontSize.Body)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+            .backgroundColor($r('app.color.bg_surface'))
+            .onClick(() => { this.adjustOpen = true; })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 10, bottom: 24 })
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor($r('app.color.bg_page'))
+    }
+    .hideTitleBar(true)
+    .backgroundColor($r('app.color.bg_page'))
+    .bindSheet($$this.adjustOpen, this.AdjustSheet(), this.sheetOptions())
+    .onReady((context: NavDestinationContext) => {
+      this.pageInfos = context.pathStack;
+      const param = context.pathInfo?.param as Record<string, Object> | undefined;
+      if (param !== undefined && param !== null) {
+        const handle = param['handle'] as number;
+        const filename = param['filename'] as string;
+        const captureDate = param['captureDate'] as string;
+        this.handle = handle !== undefined ? handle : -1;
+        this.filename = filename !== undefined ? filename : '';
+        this.captureDate = captureDate !== undefined ? captureDate : '';
+      }
+      this.load();
+    })
+  }
+}

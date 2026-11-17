@@ -2623,6 +2623,150 @@
     {
       "name": "nikon_cloud_logout_message",
       "value": "You will need to sign in to your Nikon account again."
+    },
+    {
+      "name": "border_title",
+      "value": "Frame"
+    },
+    {
+      "name": "border_action_save",
+      "value": "Save"
+    },
+    {
+      "name": "border_action_saving",
+      "value": "Saving"
+    },
+    {
+      "name": "border_preset_original",
+      "value": "Original"
+    },
+    {
+      "name": "border_preset_white",
+      "value": "White"
+    },
+    {
+      "name": "border_preset_black",
+      "value": "Black"
+    },
+    {
+      "name": "border_preset_polaroid",
+      "value": "Polaroid"
+    },
+    {
+      "name": "border_preset_blur",
+      "value": "Blur"
+    },
+    {
+      "name": "border_adjust",
+      "value": "Adjust"
+    },
+    {
+      "name": "border_adjust_title",
+      "value": "Adjust frame"
+    },
+    {
+      "name": "border_margin",
+      "value": "Margin"
+    },
+    {
+      "name": "border_radius",
+      "value": "Corner radius"
+    },
+    {
+      "name": "border_color",
+      "value": "Background"
+    },
+    {
+      "name": "border_ratio",
+      "value": "Aspect ratio"
+    },
+    {
+      "name": "border_ratio_auto",
+      "value": "Auto"
+    },
+    {
+      "name": "border_ratio_square",
+      "value": "1:1"
+    },
+    {
+      "name": "border_ratio_45",
+      "value": "4:5"
+    },
+    {
+      "name": "border_ratio_169",
+      "value": "16:9"
+    },
+    {
+      "name": "border_info",
+      "value": "Caption"
+    },
+    {
+      "name": "border_info_model",
+      "value": "Camera model"
+    },
+    {
+      "name": "border_info_params",
+      "value": "Shooting info"
+    },
+    {
+      "name": "border_info_date",
+      "value": "Date"
+    },
+    {
+      "name": "border_align",
+      "value": "Alignment"
+    },
+    {
+      "name": "border_align_left",
+      "value": "Left"
+    },
+    {
+      "name": "border_align_center",
+      "value": "Center"
+    },
+    {
+      "name": "border_align_right",
+      "value": "Right"
+    },
+    {
+      "name": "border_text_scale",
+      "value": "Text size"
+    },
+    {
+      "name": "border_blur_strength",
+      "value": "Blur strength"
+    },
+    {
+      "name": "border_reset",
+      "value": "Reset to preset defaults"
+    },
+    {
+      "name": "border_loading",
+      "value": "Preparing photo…"
+    },
+    {
+      "name": "border_load_failed",
+      "value": "Could not load photo"
+    },
+    {
+      "name": "border_retry",
+      "value": "Retry"
+    },
+    {
+      "name": "border_saved",
+      "value": "Saved to Photos"
+    },
+    {
+      "name": "border_save_failed",
+      "value": "Save failed"
+    },
+    {
+      "name": "border_save_cancelled",
+      "value": "Save cancelled"
+    },
+    {
+      "name": "viewer_action_border",
+      "value": "Frame"
     }
   ]
 }
