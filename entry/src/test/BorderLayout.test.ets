@@ -3,7 +3,6 @@ import {
   BorderAlign,
   BorderPhotoMeta,
   BorderPreset,
-  BorderRatio,
   borderOptionsFor,
   borderUsesSplitCaption
 } from '../main/ets/model/BorderSpec';
@@ -144,20 +143,6 @@ export default function borderLayoutTest() {
       const bottom = l.canvasH - l.photoY - l.photoH;
       expect(bottom > l.margin).assertTrue();
       expect(l.align).assertEqual(BorderAlign.Center);
-    });
-
-    it('固定比例：1:1 补高，16:9 补宽', 0, () => {
-      const square = borderOptionsFor(BorderPreset.Album);
-      square.ratio = BorderRatio.Square;
-      const l1 = computeBorderLayout(3000, 2000, square, meta());
-      expect(Math.abs(l1.canvasW - l1.canvasH) <= 1).assertTrue();
-      // 照片在更宽的画布里水平居中
-      expect(Math.abs(l1.photoX - (l1.canvasW - 3000) / 2) <= 1).assertTrue();
-
-      const wide = borderOptionsFor(BorderPreset.Album);
-      wide.ratio = BorderRatio.Wide169;
-      const l2 = computeBorderLayout(3000, 2000, wide, meta());
-      expect(Math.abs(l2.canvasW / l2.canvasH - 16 / 9) < 0.01).assertTrue();
     });
 
     it('字号随倍数缩放', 0, () => {

@@ -2673,26 +2673,6 @@
       "value": "底色"
     },
     {
-      "name": "border_ratio",
-      "value": "比例"
-    },
-    {
-      "name": "border_ratio_auto",
-      "value": "原始"
-    },
-    {
-      "name": "border_ratio_square",
-      "value": "1:1"
-    },
-    {
-      "name": "border_ratio_45",
-      "value": "4:5"
-    },
-    {
-      "name": "border_ratio_169",
-      "value": "16:9"
-    },
-    {
       "name": "border_info",
       "value": "說明文字"
     },

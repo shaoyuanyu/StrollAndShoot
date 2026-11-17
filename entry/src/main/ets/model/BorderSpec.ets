@@ -45,14 +45,6 @@ export enum BorderAlign {
   Right = 'right'
 }
 
-/** 画布比例。Auto 跟随照片 + 边距；其余按固定比例补边。 */
-export enum BorderRatio {
-  Auto = 'auto',
-  Square = '1:1',
-  Portrait45 = '4:5',
-  Wide169 = '16:9'
-}
-
 /** 导入照片时可用的说明文字（只做展示，不参与下载记录）。 */
 @ObservedV2
 export class BorderPhotoMeta {
@@ -101,7 +93,6 @@ export class BorderOptions {
   @Trace align: BorderAlign = BorderAlign.Left;
   /** 投影；拍立得与背景模糊默认打开。 */
   @Trace shadow: boolean = false;
-  @Trace ratio: BorderRatio = BorderRatio.Auto;
 }
 
 /** 预设的默认选项。底色一律回到 `BorderOptions` 的默认白（预设不管颜色）。 */

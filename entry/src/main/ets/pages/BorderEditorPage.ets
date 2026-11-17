@@ -3,7 +3,7 @@
  *
  * 交互：顶栏「保存」导出到相册；下方预设条切换构图；「调整」在页面底部展开
  * 调整面板（**不遮挡照片**，预览区跟着缩到面板上方），改边距 / 圆角 / 底色 /
- * 比例 / 说明文字 / 字号 / 模糊强度。
+ * 说明文字 / 字号 / 模糊强度。画布比例不做在这里：裁剪、旋转等属于后续的图片编辑功能。
  *
  * 渲染：Canvas 预览与导出共用 `BorderRenderer`，预览只是把画布按可用区域
  * 等比缩小（`setTransform(scale)`），几何与导出完全同构。
@@ -29,7 +29,6 @@ import {
   BorderOptions,
   BorderPhotoMeta,
   BorderPreset,
-  BorderRatio,
   borderOptionsFor,
   borderUsesBlur,
   borderUsesSplitCaption
@@ -73,19 +72,7 @@ const SLIDER_VALUE_WIDTH = 44;
 
 /** 纯色底候选。文字颜色按底色亮度自动切换（见 BorderRenderer.borderTextColor）。 */
 const BG_COLORS: string[] = ['#FFFFFF', '#F6F1E7', '#111111', '#2E3238'];
-const RATIOS: BorderRatio[] = [
-  BorderRatio.Auto,
-  BorderRatio.Square,
-  BorderRatio.Portrait45,
-  BorderRatio.Wide169
-];
-/** 比例 / 对齐用官方分段按钮，选项文字与顺序和上面的数组一一对应。 */
-const RATIO_ITEMS: SegmentButtonV2Items = new SegmentButtonV2Items([
-  { text: $r('app.string.border_ratio_auto') },
-  { text: $r('app.string.border_ratio_square') },
-  { text: $r('app.string.border_ratio_45') },
-  { text: $r('app.string.border_ratio_169') }
-]);
+/** 对齐用官方分段按钮，选项文字与顺序和下面的数组一一对应。 */
 const ALIGNS: BorderAlign[] = [BorderAlign.Left, BorderAlign.Center, BorderAlign.Right];
 const ALIGN_ITEMS: SegmentButtonV2Items = new SegmentButtonV2Items([
   { text: $r('app.string.border_align_left') },
@@ -548,15 +535,6 @@ export struct BorderEditorPage {
     this.touched(o, 400);
   }
 
-  private setRatio(r: BorderRatio): void {
-    if (this.options.ratio === r) {
-      return;
-    }
-    const o = this.options;
-    o.ratio = r;
-    this.touched(o, 400);
-  }
-
   private setAlign(a: BorderAlign): void {
     if (this.options.align === a) {
       return;
@@ -564,15 +542,6 @@ export struct BorderEditorPage {
     const o = this.options;
     o.align = a;
     this.touched(o, 400);
-  }
-
-  private ratioIndex(): number {
-    for (let i = 0; i < RATIOS.length; i++) {
-      if (RATIOS[i] === this.options.ratio) {
-        return i;
-      }
-    }
-    return 0;
   }
 
   private alignIndex(): number {
@@ -767,19 +736,15 @@ export struct BorderEditorPage {
     .height(44)
   }
 
-  /** 比例 / 对齐：标签与分段按钮同一行，和滑块、开关行同一节奏。 */
+  /** 对齐：标签与分段按钮同一行，和滑块、开关行同一节奏。 */
   @Builder
-  SegmentRow(label: ResourceStr, isRatio: boolean) {
+  AlignRow() {
     Row() {
-      Text(label)
+      Text($r('app.string.border_align'))
         .fontSize(FontSize.Body)
         .fontColor($r('app.color.text_primary'))
       Column() {
-        if (isRatio) {
-          this.RatioPicker()
-        } else {
-          this.AlignPicker()
-        }
+        this.AlignPicker()
       }
       .layoutWeight(1)
       .margin({ left: 12 })
@@ -960,43 +925,6 @@ export struct BorderEditorPage {
     this.touched(o, 400);
   }
 
-  /** 比例分段按钮。 */
-  @Builder
-  RatioPicker() {
-    TabSegmentButtonV2({
-      items: RATIO_ITEMS,
-      selectedIndex: this.ratioIndex(),
-      $selectedIndex: (index: number) => {
-        const r = RATIOS[index];
-        if (r !== undefined) {
-          this.setRatio(r);
-        }
-      },
-      itemFontSize: LengthMetrics.fp(FontSize.Section),
-      itemSelectedFontSize: LengthMetrics.fp(FontSize.Section),
-      itemFontWeight: FontWeight.Regular,
-      itemSelectedFontWeight: FontWeight.Medium,
-      itemFontColor: ColorMetrics.resourceColor($r('app.color.text_secondary')),
-      itemSelectedFontColor: ColorMetrics.resourceColor($r('app.color.primary')),
-      itemPadding: {
-        top: LengthMetrics.vp(0),
-        bottom: LengthMetrics.vp(0),
-        start: LengthMetrics.vp(4),
-        end: LengthMetrics.vp(4)
-      },
-      itemMinHeight: LengthMetrics.vp(32),
-      itemBorderRadius: LengthMetrics.vp(16),
-      buttonMinHeight: LengthMetrics.vp(40),
-      buttonPadding: LengthMetrics.vp(4),
-      buttonBorderRadius: LengthMetrics.vp(20),
-      // 轨道要比面板底色深一档，选中胶囊用面板底色，才有「浮起来」的层次
-      buttonBackgroundColor: ColorMetrics.resourceColor($r('app.color.control_track')),
-      itemSelectedBackgroundColor: ColorMetrics.resourceColor($r('app.color.bg_surface')),
-      enableStateAnimation: true
-    })
-      .width('100%')
-  }
-
   /** 对齐分段按钮（只有单栏样式用得到）。 */
   @Builder
   AlignPicker() {
@@ -1083,8 +1011,7 @@ export struct BorderEditorPage {
               .textAlign(TextAlign.Center)
               .margin({ top: 48, bottom: 24 })
           } else {
-            // 比例 / 边距 / 圆角
-            this.SegmentRow($r('app.string.border_ratio'), true)
+            // 边距 / 圆角
             this.SliderRow($r('app.string.border_margin'), BorderSlider.Margin)
             this.SliderRow($r('app.string.border_radius'), BorderSlider.Radius)
 
@@ -1100,7 +1027,7 @@ export struct BorderEditorPage {
             this.SliderRow($r('app.string.border_text_scale'), BorderSlider.TextScale)
             // 对齐只影响单栏样式，画册样式固定左右双栏
             if (!borderUsesSplitCaption(this.options)) {
-              this.SegmentRow($r('app.string.border_align'), false)
+              this.AlignRow()
             }
             // 品牌名与机型分开开关：品牌名默认关，品牌靠 Logo 表达
             this.ToggleRow($r('app.string.border_info_brand'), BorderToggle.Brand)

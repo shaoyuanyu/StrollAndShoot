@@ -247,7 +247,6 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
   宽度按素材宽高比换算，单栏上限 `0.5u`、双栏上限左栏宽的 45%。
 - Logo 的宽高比来自当前变体的 PixelMap（`getImageInfoSync`），布局必须拿到它才占位：
   编辑页先 `await applyLogo()` 再算布局，切换变体后重算一次。
-- 固定比例（1:1 / 4:5 / 16:9）只补画布，不裁照片：内容不够宽就补高，不够高就补宽。
 - 背景模糊把照片缩到短边 640 再 `effectKit.createEffect(pm).blur(r)`，`r = u × blurRadius / 1000 × 缩放比`；
   铺底会被拉满画布，不需要原图分辨率。
 

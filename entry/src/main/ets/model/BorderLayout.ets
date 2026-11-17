@@ -12,7 +12,6 @@ import {
   BorderOptions,
   BorderPhotoMeta,
   BorderPreset,
-  BorderRatio,
   borderHasCaption,
   borderUsesBlur,
   borderUsesSplitCaption
@@ -88,19 +87,6 @@ export class BorderLayout {
   leftTextWidth: number = 0;
   titleSize: number = 0;
   metaSize: number = 0;
-}
-
-function ratioValue(ratio: BorderRatio): number {
-  if (ratio === BorderRatio.Square) {
-    return 1;
-  }
-  if (ratio === BorderRatio.Portrait45) {
-    return 4 / 5;
-  }
-  if (ratio === BorderRatio.Wide169) {
-    return 16 / 9;
-  }
-  return 0;
 }
 
 /** 解析 `#RRGGBB`；异常值按白色处理。 */
@@ -286,22 +272,13 @@ export function computeBorderLayout(photoW: number, photoH: number,
   layout.photoH = safeH;
   layout.captionTop = margin + safeH + captionGap;
 
-  let canvasW = safeW + margin * 2;
-  let canvasH = safeH + margin + captionH;
-
-  // 固定比例：保持内容完整，把差额补到较「短」的那一边。
-  const r = ratioValue(opt.ratio);
-  if (r > 0) {
-    if (canvasW / canvasH > r) {
-      canvasH = canvasW / r;
-    } else {
-      canvasW = canvasH * r;
-    }
-  }
+  const canvasW = safeW + margin * 2;
+  const canvasH = safeH + margin + captionH;
 
   layout.canvasW = Math.round(canvasW);
   layout.canvasH = Math.round(canvasH);
-  // 补边后照片保持居中；纵向仍贴住上边距，多出来的空间落在说明文字下方。
+  // 画布宽 = 照片宽 + 左右边距，照片天然居中；这里仍按取整后的画布算一次，
+  // 保证 photoX 与 canvasW 同源（边距是小数时不会差 1px）。
   layout.photoX = Math.round((layout.canvasW - safeW) / 2);
 
   const leftX = layout.photoX + pad;
