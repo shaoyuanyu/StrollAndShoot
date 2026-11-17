@@ -1139,26 +1139,37 @@ export struct BorderEditorPage {
               }
             }
 
-            // ===== 恢复默认：不抢戏的文字按钮 =====
-            Divider()
-              .width('100%')
-              .strokeWidth(0.5)
-              .color($r('app.color.divider'))
-              .margin({ top: 20, bottom: 2 })
-            Button($r('app.string.border_reset'))
-              .width('100%')
+            // ===== 恢复默认：轻量文字链接，不是通栏假按钮 =====
+            // 通栏 + 分隔线 + 居中的灰字整条铺满，看起来像一行「被禁用的设置项」；
+            // 收成一枚居中的「图标 + 文字」链接，视觉重量和这行操作相称。
+            Row() {
+              Button() {
+                Row({ space: 6 }) {
+                  SymbolGlyph($r('sys.symbol.arrow_counterclockwise'))
+                    .fontSize(IconSize.Body)
+                    .fontColor([$r('app.color.text_secondary')])
+                  Text($r('app.string.border_reset'))
+                    .fontSize(FontSize.Section)
+                    .fontColor($r('app.color.text_secondary'))
+                }
+              }
               .height(40)
-              .fontSize(FontSize.Body)
-              .fontColor($r('app.color.text_secondary'))
+              .padding({ left: 12, right: 12 })
               .backgroundColor(Color.Transparent)
-              .margin({ bottom: 6 })
               .onClick(() => { this.resetOptions(); })
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.Center)
+            .margin({ top: 8, bottom: 4 })
           }
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
-        .padding({ top: 4 })
+        .padding({ left: 20, right: 20, top: 4, bottom: 20 })
       }
+      // 滚动条要在面板的最右缘：横向内边距放在内容里，Scroll 本身铺满整行。
+      // 以前内边距在外层 Column 上，滚动条被推到离边缘 20vp 的地方，很扎眼。
+      .width('100%')
       .layoutWeight(1)
       // 面板内容比一屏长，滚动时给一条细滚动条提示还有内容（默认那条太粗，压窄压淡）
       .scrollBar(BarState.Auto)
@@ -1167,7 +1178,7 @@ export struct BorderEditorPage {
     }
     .width('100%')
     .height(ADJUST_PANEL_HEIGHT)
-    .padding({ left: 20, right: 20, top: 4, bottom: 20 })
+    .padding({ top: 4 })
     .backgroundColor($r('app.color.bg_surface'))
     .borderRadius({ topLeft: Radius.Card, topRight: Radius.Card })
     .translate({ y: this.adjustDragY })
