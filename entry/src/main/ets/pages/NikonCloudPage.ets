@@ -64,6 +64,8 @@ export struct NikonCloudPage {
   @Local loginMode: number = 0;
   @Local detailOpen: boolean = false;
   @Local detailRecipe: NikonRecipe | null = null;
+  /** 'library' | 'saved' | 'camera'，决定详情底部能做什么。 */
+  @Local detailSource: string = 'library';
   @Local libraryLimit: number = LIBRARY_PAGE_SIZE;
 
   private readonly titleMaterial: uiMaterial.ImmersiveMaterial =
@@ -210,9 +212,132 @@ export struct NikonCloudPage {
     this.svc.setMockMode(index === 2);
   }
 
-  private onOpenDetail(recipe: NikonRecipe): void {
+  private onOpenDetail(recipe: NikonRecipe, source: string): void {
     this.detailRecipe = recipe;
+    this.detailSource = source;
     this.detailOpen = true;
+  }
+
+  /** 公开方案保存成本地方案；保存后「已保存」页会刷新。 */
+  private async onSaveRecipe(recipe: NikonRecipe): Promise<void> {
+    const ok = await this.svc.saveReleaseRecipe(recipe);
+    if (ok) {
+      this.toast($r('app.string.nikon_cloud_saved_recipe'));
+    } else if (this.svc.actionError !== '') {
+      this.toast(this.svc.actionError);
+    }
+  }
+
+  private confirmDeleteSaved(recipe: NikonRecipe): void {
+    const saved = this.svc.findSavedCopy(recipe);
+    if (saved === null) return;
+    this.getUIContext().showAlertDialog({
+      title: $r('app.string.nikon_cloud_delete_saved_title'),
+      message: $r('app.string.nikon_cloud_delete_saved_message', saved.name),
+      autoCancel: true,
+      primaryButton: {
+        value: $r('app.string.common_cancel'),
+        action: () => {}
+      },
+      secondaryButton: {
+        value: $r('app.string.common_delete'),
+        fontColor: $r('app.color.button_danger'),
+        action: async () => {
+          const ok = await this.svc.deleteSavedRecipe(saved.id);
+          if (ok) {
+            this.detailOpen = false;
+            this.activeTab = 1;
+            this.toast($r('app.string.nikon_cloud_saved_deleted'));
+          } else if (this.svc.actionError !== '') {
+            this.toast(this.svc.actionError);
+          }
+        }
+      }
+    });
+  }
+
+  private useReleaseEndpoint(recipe: NikonRecipe): boolean {
+    if (this.detailSource === 'saved') return false;
+    if (recipe.dataStatus === 4) return false;
+    return recipe.resourceId === undefined || recipe.resourceId === '';
+  }
+
+  private isSaved(recipe: NikonRecipe): boolean {
+    return this.svc.findSavedCopy(recipe) !== null;
+  }
+
+  private async onImportToCamera(recipe: NikonRecipe, camera: NikonCamera): Promise<void> {
+    const ok = await this.svc.addRecipeToCamera(recipe, camera, this.useReleaseEndpoint(recipe));
+    if (ok) {
+      this.toast($r('app.string.nikon_cloud_import_pending'));
+    } else if (this.svc.actionError !== '') {
+      this.toast(this.svc.actionError);
+    }
+  }
+
+  private async onMoveSlot(recipe: NikonRecipe, delta: number): Promise<void> {
+    const ok = await this.svc.moveCameraRecipe(recipe.id, delta);
+    if (!ok && this.svc.actionError !== '') {
+      this.toast(this.svc.actionError);
+    }
+  }
+
+  private cameraMenu(recipe: NikonRecipe): MenuElement[] {
+    const items: MenuElement[] = [];
+    const cameras = this.svc.cameras;
+    if (cameras.length === 0) {
+      items.push({
+        value: $r('app.string.nikon_cloud_import_no_camera'),
+        enabled: false,
+        action: () => {}
+      });
+      return items;
+    }
+    for (const camera of cameras) {
+      if (this.svc.hasRecipeInCamera(camera, recipe)) {
+        items.push({
+          value: $r('app.string.nikon_cloud_camera_menu_present', camera.name),
+          enabled: false,
+          action: () => {}
+        });
+      } else if (this.svc.cameraFreeSlots(camera) === 0) {
+        items.push({
+          value: $r('app.string.nikon_cloud_camera_menu_full', camera.name),
+          enabled: false,
+          action: () => {}
+        });
+      } else {
+        items.push({
+          value: $r('app.string.nikon_cloud_camera_menu_item',
+            camera.name, this.svc.cameraFreeSlots(camera)),
+          enabled: true,
+          action: () => { this.onImportToCamera(recipe, camera); }
+        });
+      }
+    }
+    return items;
+  }
+
+  private hasImportableCamera(recipe: NikonRecipe): boolean {
+    for (const camera of this.svc.cameras) {
+      if (!this.svc.hasRecipeInCamera(camera, recipe) && this.svc.cameraFreeSlots(camera) > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private slotIndexOf(recipe: NikonRecipe): number {
+    const camera = this.svc.cameras.find((item: NikonCamera) =>
+      item.deviceId === this.svc.selectedCameraId);
+    if (camera === undefined) return -1;
+    return camera.recipeIds.indexOf(recipe.id);
+  }
+
+  private selectedCameraFilledCount(): number {
+    const camera = this.svc.cameras.find((item: NikonCamera) =>
+      item.deviceId === this.svc.selectedCameraId);
+    return camera === undefined ? 0 : camera.recipeIds.length;
   }
 
   private onAskRemove(recipe: NikonRecipe): void {
@@ -229,8 +354,8 @@ export struct NikonCloudPage {
         fontColor: $r('app.color.button_danger'),
         action: async () => {
           const ok = await this.svc.removeCameraRecipe(recipe.id);
-          if (!ok && this.svc.camerasError !== '') {
-            this.toast(this.svc.camerasError);
+          if (!ok && this.svc.actionError !== '') {
+            this.toast(this.svc.actionError);
           }
         }
       }
@@ -260,6 +385,12 @@ export struct NikonCloudPage {
     if (camera.firmwareVersion !== '') return camera.firmwareVersion;
     const home = this.homeCameraFor(camera);
     return home === null ? '' : home.firmwareVersion;
+  }
+
+  private cameraLatestFirmware(camera: NikonCamera): string {
+    if (camera.firmwareLatest !== '') return camera.firmwareLatest;
+    const home = this.homeCameraFor(camera);
+    return home === null ? '' : home.firmwareLatest;
   }
 
   private cameraConnection(camera: NikonCamera): string {
@@ -520,7 +651,7 @@ export struct NikonCloudPage {
         GridItem() {
           NikonRecipeHero({
             recipe: this.svc.recipes[0],
-            onTap: (recipe: NikonRecipe) => { this.onOpenDetail(recipe); }
+            onTap: (recipe: NikonRecipe) => { this.onOpenDetail(recipe, 'library'); }
           })
         }
         .columnStart(0).columnEnd(1)
@@ -530,7 +661,7 @@ export struct NikonCloudPage {
             GridItem() {
               NikonRecipeCard({
                 recipe: ri.item,
-                onTap: (recipe: NikonRecipe) => { this.onOpenDetail(recipe); }
+                onTap: (recipe: NikonRecipe) => { this.onOpenDetail(recipe, 'library'); }
               })
             }
           })
@@ -659,7 +790,7 @@ export struct NikonCloudPage {
             GridItem() {
               NikonRecipeCard({
                 recipe: ri.item,
-                onTap: (recipe: NikonRecipe) => { this.onOpenDetail(recipe); }
+                onTap: (recipe: NikonRecipe) => { this.onOpenDetail(recipe, 'saved'); }
               })
             }
           })
@@ -689,6 +820,7 @@ export struct NikonCloudPage {
           NikonCameraRow({
             camera: ri.item,
             firmwareOverride: this.cameraFirmware(ri.item),
+            firmwareLatest: this.cameraLatestFirmware(ri.item),
             connectionOverride: this.cameraConnection(ri.item),
             selected: ri.item.deviceId === this.svc.selectedCameraId,
             last: ri.index === this.cameraList().length - 1,
@@ -708,7 +840,7 @@ export struct NikonCloudPage {
     Column() {
       NikonCameraSlotCard({
         slot: this.slotAt(index),
-        onOpen: (recipe: NikonRecipe) => { this.onOpenDetail(recipe); },
+        onOpen: (recipe: NikonRecipe) => { this.onOpenDetail(recipe, 'camera'); },
         onRemove: (recipe: NikonRecipe) => { this.onAskRemove(recipe); }
       })
     }
@@ -949,7 +1081,7 @@ export struct NikonCloudPage {
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
-    .height('100%')
+    .layoutWeight(1)
     .backgroundColor(GlassEffect.isEnabled()
       ? Color.Transparent
       : $r('app.color.bg_surface'))
@@ -957,10 +1089,88 @@ export struct NikonCloudPage {
     .align(Alignment.Top)
   }
 
+  /**
+   * 详情底部操作：
+   * - 灵感库：保存到我的方案 / 导入到相机
+   * - 已保存：删除已保存 / 导入到相机
+   * - 相机：上移 / 下移 / 导入到另一台相机
+   */
+  @Builder
+  DetailActions(recipe: NikonRecipe) {
+    Row({ space: 8 }) {
+      if (this.detailSource === 'camera') {
+        Button($r('app.string.nikon_cloud_move_up'))
+          .height(40)
+          .fontSize(FontSize.Caption)
+          .fontColor($r('app.color.text_primary'))
+          .backgroundColor($r('app.color.bg_page'))
+          .borderRadius(pillRadius(40))
+          .enabled(!this.svc.actionBusy && this.slotIndexOf(recipe) > 0)
+          .onClick(() => { this.onMoveSlot(recipe, -1); })
+
+        Button($r('app.string.nikon_cloud_move_down'))
+          .height(40)
+          .fontSize(FontSize.Caption)
+          .fontColor($r('app.color.text_primary'))
+          .backgroundColor($r('app.color.bg_page'))
+          .borderRadius(pillRadius(40))
+          .enabled(!this.svc.actionBusy &&
+            this.slotIndexOf(recipe) >= 0 &&
+            this.slotIndexOf(recipe) < this.selectedCameraFilledCount() - 1)
+          .onClick(() => { this.onMoveSlot(recipe, 1); })
+      } else if (this.detailSource === 'saved') {
+        Button($r('app.string.nikon_cloud_delete_saved'))
+          .height(40)
+          .fontSize(FontSize.Caption)
+          .fontColor($r('app.color.button_danger'))
+          .backgroundColor($r('app.color.primary_soft'))
+          .borderRadius(pillRadius(40))
+          .layoutWeight(1)
+          .enabled(!this.svc.actionBusy)
+          .onClick(() => { this.confirmDeleteSaved(recipe); })
+      } else {
+        Button(this.isSaved(recipe)
+          ? $r('app.string.nikon_cloud_saved_recipe')
+          : $r('app.string.nikon_cloud_save_recipe'))
+          .height(40)
+          .fontSize(FontSize.Caption)
+          .fontColor(this.isSaved(recipe)
+            ? $r('app.color.text_tertiary') : $r('app.color.primary'))
+          .backgroundColor(this.isSaved(recipe)
+            ? $r('app.color.bg_page') : $r('app.color.primary_soft'))
+          .borderRadius(pillRadius(40))
+          .layoutWeight(1)
+          .enabled(!this.svc.actionBusy && !this.isSaved(recipe))
+          .onClick(() => { this.onSaveRecipe(recipe); })
+      }
+
+      Button($r('app.string.nikon_cloud_import_to_camera'))
+        .height(40)
+        .fontSize(FontSize.Caption)
+        .fontColor($r('app.color.text_on_primary'))
+        .backgroundColor($r('app.color.primary'))
+        .borderRadius(pillRadius(40))
+        .layoutWeight(1)
+        .enabled(!this.svc.actionBusy && this.hasImportableCamera(recipe))
+        .bindMenu(this.cameraMenu(recipe))
+    }
+    .width('100%')
+    .padding({ left: 20, right: 20, top: 12, bottom: 16 })
+    .backgroundColor(GlassEffect.isEnabled()
+      ? Color.Transparent
+      : $r('app.color.bg_surface'))
+    .border({ width: { top: 0.5 }, color: $r('app.color.divider') })
+  }
+
   @Builder
   DetailSheet() {
     if (this.detailRecipe !== null) {
-      this.DetailContent(this.detailRecipe)
+      Column() {
+        this.DetailContent(this.detailRecipe)
+        this.DetailActions(this.detailRecipe)
+      }
+      .width('100%')
+      .height('100%')
     }
   }
 

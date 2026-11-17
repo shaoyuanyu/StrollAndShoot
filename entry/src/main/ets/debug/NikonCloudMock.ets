@@ -148,7 +148,7 @@ export class NikonCloudMock {
         imageUrl: '',
         connectionState: '0',
         firmwareVersion: '1.20',
-        firmwareLatest: '1.20',
+        firmwareLatest: '1.30',
         purchaseDate: '2024-09-01',
         registrationDate: '2024-09-02',
         lastConnection: '2026-11-08 21:15',

@@ -322,10 +322,17 @@ interface PhotoEntry {
 | 已保存方案 | `POST .../cwp.../bff/recipe`，body `{filter:{tag_id:null},country,lang_code}` | `access_token` 头 | `localRecipes[]`（本账号 11 条）、`books[]`、`cameras[]`、`error_code` |
 | 相机 + 槽位 | `POST .../cwp.../bff/recipe/camera`，body `{country}` | `access_token` 头 | `camera[]`、`recipe[]`、`sync[]` |
 | 可用相机/首页 | `POST .../cwp.../bff/home`，body `{lang_code,country}`（**不要带 `check_registered_nic`**，否则只返回 `registered_nic`） | `access_token` 头 | `camera[]`（firmware/connection_state/recipe） |
-| 移除相机槽位 | `DELETE https://api.user.ir.imagingcloud.nikon.com.cn/camera/{guid}/{deviceId}/{recipeId}` | `Authorization: Bearer` | 2xx 成功 |
+| 保存公开方案 | `POST .../ir.../localrecipe/{guid}`，body `{name,createdBy:2,resourceId:公开方案ID}` | `Authorization: Bearer` | 2xx 成功；413 = 本地方案已达 999 条 |
+| 删除已保存方案 | `PUT .../ir.../localrecipe/{guid}`，body `{recipeIds:[...]}` | `Authorization: Bearer` | 2xx 成功 |
+| 公开方案导入相机 | `POST .../ir.../release/camera/{guid}/{deviceId}`，body `{recipeIds:[公开方案ID]}` | `Authorization: Bearer` | 2xx 成功；413 = 无空槽 |
+| 本地方案导入相机 | `POST .../ir.../camera/{guid}/{deviceId}`，body `{recipeIds:[本地方案ID]}` | `Authorization: Bearer` | 2xx 成功；413 = 无空槽 |
+| 调整相机槽位顺序 | `PATCH .../ir.../camera/{guid}/{deviceId}`，body `{recipes:[{slotNo,recipeId},...]}` | `Authorization: Bearer` | 2xx 成功；只传非空槽 |
+| 移除相机槽位 | `DELETE .../ir.../camera/{guid}/{deviceId}/{recipeId}`；公开方案直导失败时回退 `DELETE .../release/camera/...` | `Authorization: Bearer` | 2xx 成功 |
 | 账号信息 | `GET https://api.user.ir.imagingcloud.nikon.com.cn/info/userinfo` | `Authorization: Bearer` | `guid`、`countryCode`、`languageCode` |
 
 - CWP 的鉴权头名是 **`access_token`**（不是 `Authorization`）；IR 用标准 Bearer。两套不要混。
+- **色彩方案的四类写操作**（2026-11-17 从网页 JS 逆出并落地）：保存公开方案是 `POST /localrecipe/{guid}`（创建本地副本，不是收藏一条公开 ID）；删除已保存是 `PUT /localrecipe/{guid}`；导入相机是 `POST /release/camera`（公开）或 `POST /camera`（本地）；排序是 `PATCH /camera`。这些**全部只改尼康服务器状态**，相机联网后自己拉取，App 不直推相机。
+- `/bff/home` 的 `camera[].firmware.version_latest` 与 `version` 不同时，相机行显示「可更新至 x.y」；App 只展示提示，固件由相机联网后自行下载安装。
 - 相机页响应里的 `recipe` 是槽位方案的池子，`camera[].recipeIds` 按顺序指向它；服务在内存里拼成 9 个 `NikonCameraSlot`，缺项回退到灵感库同 id 方案。
 - 响应字段兼容 `dataStatus/data_status`、`modifyDate/modifying_date`、`deviceId/device_id`、`serial_no/serialNo` 等；服务端字段变化时只改 `mapRecipe/mapCamera`。
 - **`img` 有两种形态**：灵感库与已保存返回 `{url}`，相机页的 `recipe[].img` 直接是 URL 字符串；`mapRecipe` 两种都处理。

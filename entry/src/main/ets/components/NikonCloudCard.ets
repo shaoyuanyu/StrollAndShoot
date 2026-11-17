@@ -180,6 +180,7 @@ export struct NikonCameraRow {
   @Param camera: NikonCamera = EMPTY_CAMERA;
   /** 槽位接口不带固件/连接状态时，用首页相机数据补齐。 */
   @Param firmwareOverride: string = '';
+  @Param firmwareLatest: string = '';
   @Param connectionOverride: string = '';
   @Param selected: boolean = false;
   @Param last: boolean = false;
@@ -195,6 +196,18 @@ export struct NikonCameraRow {
     return this.firmwareOverride !== ''
       ? this.firmwareOverride
       : this.camera.firmwareVersion;
+  }
+
+  private latestFirmwareValue(): string {
+    return this.firmwareLatest !== ''
+      ? this.firmwareLatest
+      : this.camera.firmwareLatest;
+  }
+
+  private hasFirmwareUpdate(): boolean {
+    const latest = this.latestFirmwareValue();
+    const current = this.firmwareValue();
+    return latest !== '' && current !== '' && latest !== current;
   }
 
   private connected(): boolean {
@@ -294,6 +307,17 @@ export struct NikonCameraRow {
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
+
+        if (this.hasFirmwareUpdate()) {
+          Text($r('app.string.nikon_cloud_firmware_update_available',
+            this.latestFirmwareValue()))
+            .fontSize(FontSize.Caption)
+            .lineHeight(LineHeight.Caption)
+            .fontColor($r('app.color.primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+        }
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)

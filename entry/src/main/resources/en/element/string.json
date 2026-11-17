@@ -2623,6 +2623,66 @@
     {
       "name": "nikon_cloud_logout_message",
       "value": "You will need to sign in to your Nikon account again."
+    },
+    {
+      "name": "nikon_cloud_save_recipe",
+      "value": "Save to My Recipes"
+    },
+    {
+      "name": "nikon_cloud_saved_recipe",
+      "value": "Saved"
+    },
+    {
+      "name": "nikon_cloud_saved_deleted",
+      "value": "Removed from Saved"
+    },
+    {
+      "name": "nikon_cloud_delete_saved",
+      "value": "Delete Saved"
+    },
+    {
+      "name": "nikon_cloud_delete_saved_title",
+      "value": "Delete Saved Recipe"
+    },
+    {
+      "name": "nikon_cloud_delete_saved_message",
+      "value": "Remove “%1$s” from Saved Recipes? Recipes already on the camera are not affected."
+    },
+    {
+      "name": "nikon_cloud_import_to_camera",
+      "value": "Import to Camera"
+    },
+    {
+      "name": "nikon_cloud_import_pending",
+      "value": "Marked. It will sync when the camera connects to Wi-Fi."
+    },
+    {
+      "name": "nikon_cloud_import_no_camera",
+      "value": "No available camera"
+    },
+    {
+      "name": "nikon_cloud_camera_menu_item",
+      "value": "%1$s (%2$d / 9)"
+    },
+    {
+      "name": "nikon_cloud_camera_menu_full",
+      "value": "%1$s (full)"
+    },
+    {
+      "name": "nikon_cloud_camera_menu_present",
+      "value": "%1$s (on camera)"
+    },
+    {
+      "name": "nikon_cloud_move_up",
+      "value": "Move up"
+    },
+    {
+      "name": "nikon_cloud_move_down",
+      "value": "Move down"
+    },
+    {
+      "name": "nikon_cloud_firmware_update_available",
+      "value": "Update available: %1$s"
     }
   ]
 }

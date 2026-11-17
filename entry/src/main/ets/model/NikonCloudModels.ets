@@ -32,6 +32,10 @@ export interface NikonRecipe {
   dateText: string;
   /** 0 未知，2 Nikon 公共方案，3 已注册相机，4 已保存，5 其他。 */
   dataStatus: number;
+  /** 已保存副本指向的公开方案 ID；公开方案本身为空。 */
+  resourceId?: string;
+  /** 服务端 createdBy：0 云创、1 NIS、2 公开方案。 */
+  createdBy?: number;
   pictureControlName: string;
   /** 用于图片加载失败时的渐变占位色。 */
   colors: string[];
@@ -128,6 +132,10 @@ export interface NikonRecipeRaw {
   modifyDate?: string;
   data_status?: number;
   dataStatus?: number;
+  resource_id?: string;
+  resourceId?: string;
+  created_by?: number;
+  createdBy?: number;
   picture_controll_name?: string;
   pictureControlName?: string;
   picture_controll_based?: string;

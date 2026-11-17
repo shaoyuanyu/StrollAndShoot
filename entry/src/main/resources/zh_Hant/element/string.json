@@ -2623,6 +2623,66 @@
     {
       "name": "nikon_cloud_logout_message",
       "value": "登出後需要重新登入尼康帳號。"
+    },
+    {
+      "name": "nikon_cloud_save_recipe",
+      "value": "儲存到我的方案"
+    },
+    {
+      "name": "nikon_cloud_saved_recipe",
+      "value": "已儲存"
+    },
+    {
+      "name": "nikon_cloud_saved_deleted",
+      "value": "已從「已儲存」刪除"
+    },
+    {
+      "name": "nikon_cloud_delete_saved",
+      "value": "刪除已儲存"
+    },
+    {
+      "name": "nikon_cloud_delete_saved_title",
+      "value": "刪除已儲存方案"
+    },
+    {
+      "name": "nikon_cloud_delete_saved_message",
+      "value": "從「已儲存」中刪除「%1$s」？相機上已同步的方案不受影響。"
+    },
+    {
+      "name": "nikon_cloud_import_to_camera",
+      "value": "匯入到相機"
+    },
+    {
+      "name": "nikon_cloud_import_pending",
+      "value": "已標記，相機連線後會自動同步"
+    },
+    {
+      "name": "nikon_cloud_import_no_camera",
+      "value": "沒有可用的相機"
+    },
+    {
+      "name": "nikon_cloud_camera_menu_item",
+      "value": "%1$s（%2$d / 9）"
+    },
+    {
+      "name": "nikon_cloud_camera_menu_full",
+      "value": "%1$s（已滿）"
+    },
+    {
+      "name": "nikon_cloud_camera_menu_present",
+      "value": "%1$s（已在相機）"
+    },
+    {
+      "name": "nikon_cloud_move_up",
+      "value": "上移"
+    },
+    {
+      "name": "nikon_cloud_move_down",
+      "value": "下移"
+    },
+    {
+      "name": "nikon_cloud_firmware_update_available",
+      "value": "可更新至 %1$s"
     }
   ]
 }
