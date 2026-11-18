@@ -1,5 +1,6 @@
 import { pasteboard } from '@kit.BasicServicesKit';
 import { common } from '@kit.AbilityKit';
+import { image } from '@kit.ImageKit';
 import { SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
 
 import { CameraLinkMode } from '../model/CameraLinkMode';
@@ -407,10 +408,48 @@ export struct MainScreen {
   }
 
   /** 打开「走走拍拍」里的一张照片：走照片预览器的 saved 模式。 */
-  private openAlbumWork(key: string): void {
+  private openAlbumWork(key: string, thumbUri: string): void {
     const param: Record<string, Object> = {};
     param['downloadKey'] = key;
+    // 与相机画廊同一套 push 共享元素：点中的格子矩形 + 当前显示的小图。
+    const rect = ComponentAttrUtils.getRectInfoById(
+      this.getUIContext(), `album_thumb_${key}`);
+    if (rect !== null) {
+      param['cardItemInfo'] = JSON.stringify(rect);
+    }
+    param['cardThumbUri'] = thumbUri;
+    const aspect = this.thumbAspect(thumbUri);
+    if (aspect > 0) {
+      param['cardAspect'] = aspect;
+    }
+    param['savedPositionLookup'] = (targetKey: string): string => {
+      const r = ComponentAttrUtils.getRectInfoById(
+        this.getUIContext(), `album_thumb_${targetKey}`);
+      return r !== null ? JSON.stringify(r) : '';
+    };
     this.pageInfos.pushPath({ name: 'PhotoViewerScreen', param: param });
+  }
+
+  /** 读 480px 小图的宽高比；读不到返回 0，预览器会退化成直接出现。 */
+  private thumbAspect(uri: string): number {
+    if (uri === '') {
+      return 0;
+    }
+    let src: image.ImageSource | null = null;
+    try {
+      src = image.createImageSource(uri);
+      const info = src.getImageInfoSync();
+      if (info.size.width > 0 && info.size.height > 0) {
+        return info.size.width / info.size.height;
+      }
+    } catch (_e) {
+      // ignore
+    } finally {
+      if (src !== null) {
+        try { src.release(); } catch (_e2) { /* ignore */ }
+      }
+    }
+    return 0;
   }
 
   /** 重新数一遍相册照片；数量变了才让网格重建，避免扫描每帧都刷相册。 */
@@ -1268,7 +1307,9 @@ export struct MainScreen {
             galleryScrollHandle: this.galleryScrollHandle,
             selectAllVersion: this.selectAllVersion,
             downloadVersion: this.downloadVersion,
-            onAlbumOpen: (key: string) => { this.openAlbumWork(key); },
+            onAlbumOpen: (key: string, thumbUri: string) => {
+              this.openAlbumWork(key, thumbUri);
+            },
             onThumbClick: (_displayGroups: DisplayGroup[], index: number) => {
               const handle = _displayGroups[index].displayPhoto.handle;
               // Build handles array from visual order

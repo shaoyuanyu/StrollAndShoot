@@ -106,6 +106,8 @@ const SAVED_ACTION_ITEM_WIDTH = 64;
 const ACTION_BAR_OVERLAY_HEIGHT = ACTION_BAR_HEIGHT + 8;
 /** 上滑打开详情面板的最小竖直位移（vp）。 */
 const DETAILS_SWIPE_UP_VP = 40;
+/** 「原图 / 边框」页签行高度（40 按钮 + 上下 4/8 padding）：saved 一镜到底的顶部内缩。 */
+const SAVED_SEGMENT_HEIGHT = 52;
 
 const SAVED_TAB_ITEMS: SegmentButtonV2Items = new SegmentButtonV2Items([
   { text: $r('app.string.work_original') },
@@ -511,6 +513,12 @@ export struct PhotoViewerScreen {
   @Local savedRefreshVersion: number = 0;
   /** 首次 onShown 紧跟在 onReady 后：记录已经初始化过，不要再整份重取一次。 */
   private savedFirstShow: boolean = true;
+  /** saved 一镜到底的起点小图（480px 边框版或原图版）。 */
+  @Local savedMorphUri: string = '';
+  private savedMorphAspect: number = 1;
+  private savedPositionLookup: ((key: string) => string) | undefined = undefined;
+  /** saved 返回时已经算好的目标格子矩形。 */
+  private savedPopTarget: MorphRect | null = null;
   /** 转场期间共享层显示的照片（push 用缩略图；pop 用当前已解码的位图）。 */
   private morphPm: image.PixelMap | null = null;
   /** 返回动画的终点（当前照片在画廊里的矩形），由 handleBack / startPopRect 计算。 */
@@ -2786,12 +2794,22 @@ export struct PhotoViewerScreen {
 
   /** 当前照片的显示宽高比（按已解码原图 / 缩略图的定向尺寸）。 */
   private currentAspect(): number {
+    if (this.savedMode) {
+      return this.savedMorphAspect > 0 ? this.savedMorphAspect : 1;
+    }
     const h = this.currentHandle();
     if (h < 0) {
       return 1;
     }
     const st = this.stateFor(h);
     return MorphGeometry.aspectOf(st.photoW, st.photoH);
+  }
+
+  /** saved 模式的落点：标题栏下如果有「原图/边框」行，再让出 52vp。 */
+  private savedContainRect(): MorphRect {
+    const topExtra = this.currentSavedHasBorder() ? SAVED_SEGMENT_HEIGHT : 0;
+    return MorphGeometry.containRect(
+      this.currentAspect(), this.bottomChromeHeight(), topExtra);
   }
 
   /**
@@ -2841,7 +2859,9 @@ export struct PhotoViewerScreen {
       return;
     }
     const ui = this.getUIContext();
-    const end: MorphRect = MorphGeometry.containRect(this.currentAspect(), this.bottomChromeHeight());
+    const end: MorphRect = this.savedMode
+      ? this.savedContainRect()
+      : MorphGeometry.containRect(this.currentAspect(), this.bottomChromeHeight());
     this.startRectAnimation(this.currentMorphRect(), end, PUSH_MS, MORPH_CURVE, () => {
       // 与共享层同一帧换手：矩形比例已等于照片比例，Cover/Contain 完全重合
       this.morph.visible = false;
@@ -2863,6 +2883,10 @@ export struct PhotoViewerScreen {
 
   /** 收回：显示矩形 → 当前照片缩略图的矩形，背景同时透出画廊。 */
   private playPop(proxy: NavigationTransitionProxy | null): void {
+    if (this.savedMode) {
+      this.playSavedPop(proxy);
+      return;
+    }
     if (!this.morph.visible) {
       if (proxy) { proxy.finishTransition(); }
       return;
@@ -2874,6 +2898,30 @@ export struct PhotoViewerScreen {
     this.popProxyRef = proxy;
     this.popRetryLeft = POP_TARGET_RETRIES;
     this.startPopRect();
+  }
+
+  /**
+   * saved 返回：共享层从当前照片的显示矩形收回点中的网格格子。
+   *
+   * 目标矩形在 `handleSavedBack` 里已经算好；这里只负责把共享层从当前位置
+   * 收回，并同时淡出控件。拿不到目标格子（已经滚出可视区）时直接 pop。
+   */
+  private playSavedPop(proxy: NavigationTransitionProxy | null): void {
+    this.getUIContext().animateTo({ duration: CHROME_OUT_MS, curve: Curve.EaseOut }, () => {
+      this.chromeAlpha = 0;
+    });
+    const target = this.savedPopTarget;
+    if (!this.morph.visible || target === null) {
+      if (proxy) { proxy.finishTransition(); }
+      return;
+    }
+    this.getUIContext().animateTo({ duration: BACKDROP_OUT_MS, curve: Curve.EaseIn }, () => {
+      this.morph.backdrop = 0;
+    });
+    this.startRectAnimation(this.currentMorphRect(), target, POP_MS, MORPH_CURVE, () => {
+      this.morph.visible = false;
+      if (proxy) { proxy.finishTransition(); }
+    }, 'saved-pop');
   }
 
   private cancelPopRetry(): void {
@@ -3000,8 +3048,7 @@ export struct PhotoViewerScreen {
    */
   private handleBack(): void {
     if (this.savedMode) {
-      // saved 模式没有共享元素收回，直接 pop 即可。
-      this.pageInfos.pop();
+      this.handleSavedBack();
       return;
     }
     this.cancelPopRetry();
@@ -3023,6 +3070,83 @@ export struct PhotoViewerScreen {
       this.morph.visible = true;
       this.photoAlpha = 0;
     }
+    this.pageInfos.pop();
+  }
+
+  /** 读当前 saved 照片的 480px 小图 URI（有边框优先边框版）。 */
+  private async savedPreviewUri(record: DownloadRecord): Promise<string> {
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!ctx) {
+      return '';
+    }
+    if (PhotoWorkService.hasBorder(record)) {
+      return BorderThumbCache.getInstance().cachedUri(record, ctx);
+    }
+    return SavedThumbCache.getInstance().cachedUri(record, ctx);
+  }
+
+  /** 小图宽高比；读不到返回 0。 */
+  private savedAspectOfUri(uri: string): number {
+    if (uri === '') {
+      return 0;
+    }
+    let src: image.ImageSource | null = null;
+    try {
+      src = image.createImageSource(uri);
+      const info = src.getImageInfoSync();
+      if (info.size.width > 0 && info.size.height > 0) {
+        return info.size.width / info.size.height;
+      }
+    } catch (_e) {
+      // ignore
+    } finally {
+      if (src !== null) {
+        try { src.release(); } catch (_e2) { /* ignore */ }
+      }
+    }
+    return 0;
+  }
+
+  /**
+   * saved 返回：先找到当前照片对应的网格格子，把共享层摆到当前显示区域，
+   * 再 pop 让 `playSavedPop` 收回。找不到格子 / 小图时直接 pop。
+   */
+  private async handleSavedBack(): Promise<void> {
+    const record = this.currentSavedRecord();
+    if (record === null) {
+      this.pageInfos.pop();
+      return;
+    }
+    let rect: RectInfoInPx | null = null;
+    if (this.savedPositionLookup !== undefined) {
+      const text = this.savedPositionLookup(record.key);
+      if (text !== '') {
+        try { rect = JSON.parse(text) as RectInfoInPx; } catch (_e) { rect = null; }
+      }
+    }
+    if (rect === null && record.key === this.savedKey) {
+      rect = this.cardItemInfo;
+    }
+    if (rect === null || !MorphGeometry.isValid(MorphGeometry.fromPx(rect))) {
+      this.pageInfos.pop();
+      return;
+    }
+    const uri = await this.savedPreviewUri(record);
+    if (this.destroyed) {
+      return;
+    }
+    if (uri === '') {
+      this.pageInfos.pop();
+      return;
+    }
+    const aspect = this.savedAspectOfUri(uri);
+    this.savedMorphUri = uri;
+    this.savedMorphAspect = aspect > 0 ? aspect : 1;
+    this.savedPopTarget = MorphGeometry.fromPx(rect);
+    this.morph.apply(this.savedContainRect());
+    this.morph.visible = true;
+    this.chromeAlpha = 1;
+    this.photoAlpha = 0;
     this.pageInfos.pop();
   }
 
@@ -3215,10 +3339,8 @@ export struct PhotoViewerScreen {
     NavDestination() {
       Stack({ alignContent: Alignment.TopStart }) {
         // 转场背板：从画廊颜色压到页面底色（深色为纯黑；pop 时反向透出画廊）。
-        // 「走走拍拍」没有一镜到底，页面底色由 NavDestination 自己给。
-        if (!this.savedMode) {
-          MorphBackdrop({ alpha: this.morph.backdrop })
-        }
+        // 相机与「走走拍拍」的 push/pop 都靠它，共享层是唯一可见的照片。
+        MorphBackdrop({ alpha: this.morph.backdrop })
 
         // ===== Regular content (visible after the shared photo lands) =====
         Column() {
@@ -3226,7 +3348,11 @@ export struct PhotoViewerScreen {
           // 只有标题栏 / 底部 TabBar 两个区域能拿到系统沉浸光感材质。
           // 这里保留同高的顶部留白，图片区域与 PhotoMorph 的几何保持同一口径。
           if (this.savedMode && this.currentSavedHasBorder()) {
-            this.SavedSegment()
+            Column() {
+              this.SavedSegment()
+            }
+            .width('100%')
+            .opacity(this.chromeAlpha * this.overlayAlpha)
           }
 
           // ===== Main + Thumb Swipers =====
@@ -3394,8 +3520,12 @@ export struct PhotoViewerScreen {
         .hitTestBehavior(HitTestMode.Transparent)
 
         // ===== 共享照片层（转场期间唯一可见的照片，最后绘制在最上层）=====
-        if (!this.savedMode && this.morph.visible) {
-          PhotoMorphLayer({ pixelMap: this.morphPm, state: this.morph })
+        if (this.morph.visible) {
+          PhotoMorphLayer({
+            pixelMap: this.morphPm,
+            imageUri: this.savedMode ? this.savedMorphUri : '',
+            state: this.morph
+          })
         }
       }
       .width('100%').height('100%')
@@ -3410,8 +3540,8 @@ export struct PhotoViewerScreen {
     })
     .hideBackButton(true)
     // 转场期间必须透明：下层画廊要靠它透出来；页面背板由 MorphBackdrop 负责。
-    // 「走走拍拍」没有转场，直接用页面底色。
-    .backgroundColor(this.savedMode ? $r('app.color.bg_page') : Color.Transparent)
+    // 相机和 saved 都走一镜到底，页面自己不能再铺不透明底色。
+    .backgroundColor(Color.Transparent)
     .onReady((context: NavDestinationContext) => {
       this.pageInfos = context.pathStack;
       this.pageId = this.pageInfos.getAllPathName().length - 1;
@@ -3420,13 +3550,10 @@ export struct PhotoViewerScreen {
       const param = context.pathInfo?.param as Record<string, Object>;
       const savedKey = param['downloadKey'] as string | undefined;
       if (savedKey !== undefined && savedKey !== '') {
-        // 「走走拍拍」照片：同一台预览器，数据源换成下载记录；不初始化相机/PTP/转场。
+        // 「走走拍拍」照片：同一台预览器，数据源换成下载记录；不初始化相机/PTP。
+        // 但 push/pop 仍复用相机侧的一镜到底：格子矩形 + 480px 小图。
         this.savedKey = savedKey;
         this.savedMode = true;
-        this.morph.visible = false;
-        this.morph.backdrop = 1;
-        this.photoAlpha = 1;
-        this.chromeAlpha = 1;
         this.savedRecords = AlbumGroupUtil.flatten(this.svc.getDownloadRecords());
         let savedIndex = 0;
         for (let i = 0; i < this.savedRecords.length; i++) {
@@ -3439,7 +3566,54 @@ export struct PhotoViewerScreen {
         this.thumbIdx = savedIndex;
         this.rebuildDisplayArrays();
         this.syncSavedTab(savedIndex);
-        this.svc.getLog().add(`[PhotoViewer] saved mode: ${this.savedRecords.length} 张, index=${savedIndex}`);
+
+        const savedCardInfo = param['cardItemInfo'] as string | undefined;
+        if (savedCardInfo !== undefined && savedCardInfo !== '') {
+          try { this.cardItemInfo = JSON.parse(savedCardInfo) as RectInfoInPx; } catch (_e) {}
+        }
+        const savedThumbUri = param['cardThumbUri'] as string | undefined;
+        if (savedThumbUri !== undefined) {
+          this.savedMorphUri = savedThumbUri;
+        }
+        const savedAspect = param['cardAspect'] as number | undefined;
+        if (savedAspect !== undefined && savedAspect > 0) {
+          this.savedMorphAspect = savedAspect;
+        }
+        this.savedPositionLookup = param['savedPositionLookup'] as
+          ((targetKey: string) => string) | undefined;
+
+        const savedStartRect = MorphGeometry.fromPx(this.cardItemInfo);
+        if (this.savedMorphUri !== '' && MorphGeometry.isValid(savedStartRect)) {
+          this.morph.apply(savedStartRect);
+          this.morph.visible = true;
+          this.photoAlpha = 0;
+          this.chromeAlpha = 0;
+        } else {
+          this.morph.visible = false;
+          this.morph.backdrop = 1;
+          this.photoAlpha = 1;
+          this.chromeAlpha = 1;
+        }
+        CustomTransition.getInstance().registerNavParam(this.pageId,
+          (isPush: boolean, isExit: boolean, transitionProxy: NavigationTransitionProxy) => {
+            if (isPush) {
+              this.playPush(transitionProxy);
+            } else {
+              this.playPop(transitionProxy);
+            }
+          }, 500);
+        // 兜底：自定义转场回调没来（系统直接跳过）时，不能让照片和控件一直透明。
+        setTimeout(() => {
+          if (this.savedMode && this.morph.visible) {
+            this.morph.visible = false;
+            this.morph.backdrop = 1;
+            this.photoAlpha = 1;
+            this.chromeAlpha = 1;
+          }
+        }, 900);
+        this.svc.getLog().add(
+          `[PhotoViewer] saved mode: ${this.savedRecords.length} 张, index=${savedIndex}, ` +
+          `morph=${this.morph.visible}`);
         return;
       }
       const handle = param['handle'] as number;
@@ -3516,17 +3690,11 @@ export struct PhotoViewerScreen {
       }
     })
     .onBackPressed(() => {
-      if (this.savedMode) {
-        this.pageInfos.pop();
-        return true;
-      }
       this.handleBack();
       return true;
     })
     .onDisAppear(() => {
-      if (!this.savedMode) {
-        CustomTransition.getInstance().unRegisterNavParam(this.pageId);
-      }
+      CustomTransition.getInstance().unRegisterNavParam(this.pageId);
     })
   }
 }

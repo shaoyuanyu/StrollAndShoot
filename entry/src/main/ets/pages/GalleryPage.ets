@@ -101,8 +101,9 @@ export struct GalleryPage {
   @Event onDownloadSelected: (handles: number[]) => void = (_h: number[]) => {};
   @Event onCancelDownload: () => void = () => {};
   @Event onSelectModeChange: (v: boolean) => void = (_v: boolean) => {};
-  /** 「走走拍拍」里点开一张照片（下载记录 key）。 */
-  @Event onAlbumOpen: (key: string) => void = (_key: string) => {};
+  /** 「走走拍拍」里点开一张照片（下载记录 key + 当前显示的小图 URI）。 */
+  @Event onAlbumOpen: (key: string, thumbUri: string) => void =
+    (_key: string, _thumbUri: string) => {};
   /** 把「已选数量 / 可选项总数」上报给标题栏，标题与全选按钮都依赖它。 */
   @Event onSelectionStats: (selected: number, selectable: number) => void =
     (_s: number, _t: number) => {};
@@ -881,7 +882,7 @@ export struct GalleryPage {
           SavedPhotosGrid({
             refreshVersion: this.albumRefreshVersion,
             columnCount: this.galleryColumnCount,
-            onOpen: (key: string) => { this.onAlbumOpen(key); }
+            onOpen: (key: string, thumbUri: string) => { this.onAlbumOpen(key, thumbUri); }
           })
         }
         .width('100%')

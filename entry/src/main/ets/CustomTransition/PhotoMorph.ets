@@ -91,10 +91,11 @@ export class MorphGeometry {
    *   传 0 表示整块图片区域参与居中（旧行为）；预览器会传入实际占用的
    *   高度，让照片在「可见区域」里居中，而不是被底部控件盖住一截。
    */
-  static containRect(aspect: number, bottomChrome: number = 0): MorphRect {
+  static containRect(aspect: number, bottomChrome: number = 0, topExtra: number = 0): MorphRect {
     const width = WindowUtils.windowWidthPx > 0 ? px2vp(WindowUtils.windowWidthPx) : 0;
-    const areaTop = MorphGeometry.imageAreaTop();
-    const areaHeight = Math.max(0, MorphGeometry.imageAreaHeight() - Math.max(0, bottomChrome));
+    const areaTop = MorphGeometry.imageAreaTop() + Math.max(0, topExtra);
+    const areaHeight = Math.max(0,
+      MorphGeometry.imageAreaHeight() - Math.max(0, topExtra) - Math.max(0, bottomChrome));
     if (width <= 0 || areaHeight <= 0 || !(aspect > 0)) {
       return new MorphRect(0, areaTop, width, areaHeight);
     }
@@ -150,12 +151,21 @@ export struct MorphBackdrop {
 @ComponentV2
 export struct PhotoMorphLayer {
   @Param pixelMap: image.PixelMap | null = null;
+  /** 共享层也可以直接显示一张磁盘小图（「走走拍拍」的 480px 缩略图）。 */
+  @Param imageUri: string = '';
   @Param state: PhotoMorphState = new PhotoMorphState();
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       if (this.pixelMap !== null) {
         Image(this.pixelMap)
+          .draggable(false)
+          .objectFit(ImageFit.Cover)
+          .width(this.state.width)
+          .height(this.state.height)
+          .position({ x: this.state.left, y: this.state.top })
+      } else if (this.imageUri !== '') {
+        Image(this.imageUri)
           .draggable(false)
           .objectFit(ImageFit.Cover)
           .width(this.state.width)

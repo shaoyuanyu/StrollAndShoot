@@ -60,8 +60,11 @@ function hasBorder(record: DownloadRecord): boolean {
 export struct SavedPhotosGrid {
   @Param refreshVersion: number = 0;
   @Param columnCount: number = -1;
-  @Event onOpen: (key: string) => void = (_key: string) => {};
+  @Event onOpen: (key: string, thumbUri: string) => void =
+    (_key: string, _thumbUri: string) => {};
   @Local svc: CameraService = CameraService.getInstance();
+  /** 每个格子当前显示的小图 URI，供进入预览器的一镜到底做共享层。 */
+  private thumbUris: Map<string, string> = new Map();
 
   @Local flatItems: AlbumFlatItem[] = [];
   @Local appliedColumns: number = 0;
@@ -163,11 +166,21 @@ export struct SavedPhotosGrid {
     // 尺寸、直角、贴边与相机侧画廊完全一致；自定义组件不能直接挂通用属性，
     // 外面包一层 Stack 只为承载 layoutWeight / aspectRatio / onClick。
     Stack() {
-      AlbumThumb({ record: record })
+      AlbumThumb({
+        record: record,
+        onThumbReady: (uri: string) => {
+          if (uri !== '') {
+            this.thumbUris.set(record.key, uri);
+          }
+        }
+      })
     }
     .layoutWeight(1)
     .aspectRatio(1)
-    .onClick(() => { this.onOpen(record.key); })
+    .id('album_thumb_' + record.key)
+    .onClick(() => {
+      this.onOpen(record.key, this.thumbUris.get(record.key) ?? '');
+    })
   }
 
   @Builder
@@ -300,6 +313,7 @@ struct AlbumThumb {
   @Local thumbUri: string = '';
   /** 缓存查询/生成是否已有结果：成功前先显示占位色块，避免原图→小图闪一下。 */
   @Local cacheSettled: boolean = false;
+  @Event onThumbReady: (uri: string) => void = (_uri: string) => {};
   private destroyed: boolean = false;
 
   aboutToAppear(): void {
@@ -325,11 +339,13 @@ struct AlbumThumb {
       if (cached !== '') {
         this.borderUri = cached;
         this.cacheSettled = true;
+        this.onThumbReady(cached);
         return;
       }
       const uri = await cache.ensure(this.record, ctx);
       if (!this.destroyed && uri !== '') {
         this.borderUri = uri;
+        this.onThumbReady(uri);
       }
       if (!this.destroyed) {
         this.cacheSettled = true;
@@ -345,11 +361,13 @@ struct AlbumThumb {
     if (cached !== '') {
       this.thumbUri = cached;
       this.cacheSettled = true;
+      this.onThumbReady(cached);
       return;
     }
     const uri = await thumbs.ensure(this.record, ctx);
     if (!this.destroyed && uri !== '') {
       this.thumbUri = uri;
+      this.onThumbReady(uri);
     }
     if (!this.destroyed) {
       this.cacheSettled = true;

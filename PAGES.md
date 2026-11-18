@@ -2031,9 +2031,19 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 
 - **页面归属**：不再有 `PhotoWorkPage` 这个独立 NavDestination。相册点开后
   `MainScreen` push 的仍是 `PhotoViewerScreen`，参数是 `downloadKey`；预览器的
-  `onReady` 进入 saved 模式，跳过相机/PTP/一镜到底初始化，但**不另起一套壳**：
-  标题栏、主 Swiper、底部缩略图条、底部操作栏都复用相机侧那一套，每一页的正文才是
-  `SavedPhotoPage`。返回、`onBackPressed`、`onShown` 刷新都由预览器统一处理。
+  `onReady` 进入 saved 模式，跳过相机/PTP 初始化，但**不另起一套壳**：
+  标题栏、主 Swiper、底部缩略图条、底部操作栏、一镜到底转场都复用相机侧那一套，
+  每一页的正文才是 `SavedPhotoPage`。返回、`onBackPressed`、`onShown` 刷新都由
+  预览器统一处理。
+- **一镜到底（2026-11-18 补齐）**：网格 `AlbumCell` 挂 `id('album_thumb_<key>')`，
+  `AlbumThumb` 把当前显示的 480px 小图 URI 上报给网格；点开时 `openAlbumWork` 用
+  `getRectInfoById` 取格子 px 矩形、小图 URI 与宽高比（`ImageSource.getImageInfoSync`）
+  一起塞进 NavPathStack。预览器 saved 分支按同样方式注册 `CustomTransition`：
+  `PhotoMorphLayer` 通过 `imageUri` 直接显示 480px 小图，落点用
+  `savedContainRect()`（有页签时 `containRect(..., topExtra=52vp)`）。返回时
+  `savedPositionLookup` 按 key 查当前格子矩形，`playSavedPop` 收回同一格。
+  **saved 页不能再铺不透明背景**，否则共享层下面看不到画廊；背板统一交给
+  `MorphBackdrop`，页签行也要跟 `chromeAlpha` 一起淡入。
 - **翻页与缩略图条**：saved 模式的列表顺序 = 网格的视觉顺序
   （`AlbumGroupUtil.flatten()`：日期倒序、组内时间倒序、未知日期最后），所以点网格第 N 张，
   预览器就停在第 N 张，左右滑动的顺序与网格一致。主 Swiper 与底部缩略图条双向联动；
