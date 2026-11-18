@@ -1961,7 +1961,17 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   `BorderWorkRenderer.renderPreview(record, ctx, 1600)` 实时渲染，显示 `Image(PixelMap)`，
   渲染期间显示转圈。
 - **原图**：`Image(record.localPath)`，系统相册 URI 与应用沙箱 URI 都由 Image 直接加载。
-- **操作行**：编辑边框（没有边框时是「添加边框」）→ 回 `BorderEditorPage`；分享 →
+- **底部操作栏（2026-11-18 改为系统悬浮页签）**：不再是一排药丸按钮，而是一个 56vp 高的
+  空 `Tabs` 当材质背板（`barOverlap(true)` + `barPosition: End` +
+  `barFloatingStyle.systemMaterial`，`ImmersiveStyle.REGULAR`），胶囊里是「图标在上、
+  文字在下」的操作项：编辑 / 添加边框（主色）、分享、保存到相册（没有边框时这一项不出现，
+  胶囊自动收窄）。分享与保存的处理期间，对应操作项原地换成 `LoadingProgress`
+  （`busyAction`），页面中部不再单独放转圈。
+  - 胶囊宽度必须显式给：`barFloatingStyle.barWidth` 按「每项 64vp + 左右各 12vp」算，
+    再夹到屏宽以内；默认宽度约 168vp，三项会被裁掉。
+  - 底边距由外层 `padding-bottom = 导航手势条避让区 + 8vp` 提供，胶囊与主界面底部页签
+    同一基线；不能写死 10，否则会压在手势条上。
+- **操作行行为**：编辑边框（没有边框时是「添加边框」）→ 回 `BorderEditorPage`；分享 →
   `systemShare`，原图直接读字节，边框先渲染 JPEG；保存到相册 → 只处理边框版本
   （已有 `borderUri` 就覆盖，否则走系统确认框；成功后写 `borderUri`）。
 - **边框版本不落盘**：详情页每次进入按参数渲染，返回编辑页改完参数后由 `onShown` 重新渲染。

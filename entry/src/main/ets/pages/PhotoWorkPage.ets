@@ -6,18 +6,25 @@
  */
 import { image } from '@kit.ImageKit';
 import { common } from '@kit.AbilityKit';
-import { ColorMetrics, LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
+import { ColorMetrics, LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2, uiMaterial } from '@kit.ArkUI';
 import { CameraService } from '../services/CameraService';
 import { BorderWorkRenderer } from '../services/BorderWorkRenderer';
 import { PhotoWorkService } from '../services/PhotoWorkService';
 import { DownloadRecord } from '../model/PhotoEntry';
 import { PageHeader } from '../components/PageHeader';
 import { WindowUtils } from '../utils/WindowUtils';
-import { FontSize, IconSize, Radius } from '../utils/UiTokens';
+import { GlassEffect } from '../utils/GlassEffect';
+import { ControlHeight, FontSize, IconSize, Radius, pillRadius } from '../utils/UiTokens';
 
 const TAB_ORIGINAL = 0;
 const TAB_BORDER = 1;
 const PREVIEW_MAX_EDGE = 1600;
+/** 底部操作栏高度：与主界面底部页签一致（56vp）。 */
+const ACTION_BAR_HEIGHT = ControlHeight.Bar;
+/** 操作栏浮层高度：多留 8vp 给悬浮胶囊的阴影，避免被 Tabs 边界裁掉。 */
+const ACTION_BAR_OVERLAY_HEIGHT = ACTION_BAR_HEIGHT + 8;
+/** 单个操作项宽度：比预览器的 56vp 稍宽——「保存到相册」五个字，64vp 才不挤。 */
+const ACTION_BAR_ITEM_WIDTH = 64;
 
 const WORK_ITEMS: SegmentButtonV2Items = new SegmentButtonV2Items([
   { text: $r('app.string.work_original') },
@@ -44,6 +51,8 @@ export struct PhotoWorkPage {
   @Local borderPms: image.PixelMap[] = [];
   @Local borderLoading: boolean = false;
   @Local busy: boolean = false;
+  /** 正在执行的操作（share / save），对应操作项原地显示进度圈。 */
+  @Local busyAction: string = '';
 
   aboutToDisappear(): void {
     this.destroyed = true;
@@ -151,6 +160,7 @@ export struct PhotoWorkPage {
       return;
     }
     this.busy = true;
+    this.busyAction = 'share';
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
       if (!ctx) {
@@ -164,6 +174,7 @@ export struct PhotoWorkPage {
     } finally {
       if (!this.destroyed) {
         this.busy = false;
+        this.busyAction = '';
       }
     }
   }
@@ -174,6 +185,7 @@ export struct PhotoWorkPage {
       return;
     }
     this.busy = true;
+    this.busyAction = 'save';
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
       if (!ctx) {
@@ -189,6 +201,7 @@ export struct PhotoWorkPage {
     } finally {
       if (!this.destroyed) {
         this.busy = false;
+        this.busyAction = '';
       }
     }
   }
@@ -231,52 +244,148 @@ export struct PhotoWorkPage {
       .width('100%')
   }
 
+  /** 操作项数量：没有边框时「保存到相册」不存在，胶囊跟着收窄。 */
+  private actionCount(): number {
+    return this.hasBorder() ? 3 : 2;
+  }
+
+  /**
+   * 悬浮胶囊宽度。
+   *
+   * `barFloatingStyle` 的胶囊按页签内容撑开，默认宽度约 168vp，三项放不下会把
+   * 最后一项裁掉；这里按「每项 64vp + 左右各 12vp 内边距」显式给宽度，再夹到
+   * 屏幕宽度以内。
+   */
+  private actionBarWidth(): number {
+    const screenW = WindowUtils.windowWidthPx > 0 ? px2vp(WindowUtils.windowWidthPx) : 360;
+    return Math.min(ACTION_BAR_ITEM_WIDTH * this.actionCount() + 24, screenW - 24);
+  }
+
+  private actionItemWidth(): number {
+    return (this.actionBarWidth() - 24) / this.actionCount();
+  }
+
+  /**
+   * 底部操作栏。
+   *
+   * 用 Tabs 的底部悬浮页签承载：这是通用按钮在内容区拿到系统沉浸光感材质的
+   * 唯一官方方式（`barOverlap` + `barPosition End` + `barFloatingStyle.systemMaterial`
+   * 三个条件同时满足）。Tabs 只负责提供材质背板，真实内容仍由上面的照片区域
+   * 承担，所以这里放一个空 TabContent。
+   */
   @Builder
-  ActionRow() {
-    Row({ space: 10 }) {
-      Button(this.hasBorder() ? $r('app.string.work_edit') : $r('app.string.work_add_border'))
-        .layoutWeight(1)
-        .height(44)
-        .fontSize(FontSize.Body)
-        .fontColor($r('app.color.primary'))
-        .backgroundColor($r('app.color.primary_soft'))
-        .onClick(() => { this.openEditor(); })
-
-      Button() {
-        Row({ space: 6 }) {
-          SymbolGlyph($r('sys.symbol.share'))
-            .fontSize(IconSize.Body)
-            .fontColor([$r('app.color.text_primary')])
-          Text($r('app.string.work_share'))
-            .fontSize(FontSize.Body)
-            .fontColor($r('app.color.text_primary'))
+  ActionBarHost() {
+    Column() {
+      Tabs({ barPosition: BarPosition.End }) {
+        TabContent() {
         }
+        .tabBar(this.ActionBar())
       }
-      .layoutWeight(1)
-      .height(44)
-      .backgroundColor($r('app.color.bg_surface'))
-      .onClick(() => { this.share(); })
+      .width('100%')
+      .height(ACTION_BAR_OVERLAY_HEIGHT)
+      .scrollable(false)
+      .barOverlap(true)
+      .barFloatingStyle({
+        barBottomMargin: 0,
+        barWidth: {
+          smallBarWidth: this.actionBarWidth(),
+          mediumBarWidth: this.actionBarWidth(),
+          largeBarWidth: this.actionBarWidth()
+        },
+        maskColor: Color.Transparent,
+        // 官方沉浸材质：接管胶囊的背景、模糊与折射。调试开关关闭时换成空材质，
+        // 避免模拟器 GPU 画不出磨砂着色器时整屏乱花。
+        systemMaterial: GlassEffect.material(new uiMaterial.ImmersiveMaterial({
+          style: uiMaterial.ImmersiveStyle.REGULAR,
+          interactive: true
+        }))
+      })
+    }
+    .width('100%')
+    // 胶囊底边贴着导航手势条避让区，和主界面底部页签同一基线
+    .padding({ top: 4, bottom: this.bottomSafeVp() + 8 })
+  }
 
-      if (this.hasBorder()) {
-        Button() {
-          Row({ space: 6 }) {
-            SymbolGlyph($r('sys.symbol.arrow_down_to_line'))
-              .fontSize(IconSize.Body)
+  /** 悬浮页签里的一项：图标在上、文字在下，和主界面「画廊 / 相机 / 设置」同一套规格。 */
+  @Builder
+  ActionBar() {
+    Row() {
+      // 编辑 / 添加边框
+      Column({ space: 2 }) {
+        SymbolGlyph($r('sys.symbol.text_below_photo_rectangle_portrait'))
+          .fontSize(IconSize.Large)
+          .fontColor([$r('app.color.text_primary')])
+          .width(IconSize.Large).height(IconSize.Large)
+        Text(this.hasBorder() ? $r('app.string.work_edit') : $r('app.string.work_add_border'))
+          .fontSize(FontSize.Micro)
+          .fontColor($r('app.color.text_secondary'))
+          .maxLines(1)
+      }
+      .width(this.actionItemWidth())
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .onClick(() => { this.openEditor(); })
+
+      // 分享
+      Column({ space: 2 }) {
+        Stack() {
+          if (this.busyAction === 'share') {
+            LoadingProgress()
+              .width(IconSize.Large)
+              .height(IconSize.Large)
+              .color($r('app.color.text_primary'))
+          } else {
+            SymbolGlyph($r('sys.symbol.share'))
+              .fontSize(IconSize.Large)
               .fontColor([$r('app.color.text_primary')])
-            Text($r('app.string.work_save_border'))
-              .fontSize(FontSize.Body)
-              .fontColor($r('app.color.text_primary'))
-              .maxLines(1)
           }
         }
-        .layoutWeight(1)
-        .height(44)
-        .backgroundColor($r('app.color.bg_surface'))
+        .width(IconSize.Large).height(IconSize.Large)
+
+        Text($r('app.string.work_share'))
+          .fontSize(FontSize.Micro)
+          .fontColor($r('app.color.text_secondary'))
+          .maxLines(1)
+      }
+      .width(this.actionItemWidth())
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .onClick(() => { this.share(); })
+
+      // 保存边框到系统相册
+      if (this.hasBorder()) {
+        Column({ space: 2 }) {
+          Stack() {
+            if (this.busyAction === 'save') {
+              LoadingProgress()
+                .width(IconSize.Large)
+                .height(IconSize.Large)
+                .color($r('app.color.text_primary'))
+            } else {
+              SymbolGlyph($r('sys.symbol.arrow_down_to_line'))
+                .fontSize(IconSize.Large)
+                .fontColor([$r('app.color.text_primary')])
+            }
+          }
+          .width(IconSize.Large).height(IconSize.Large)
+
+          Text($r('app.string.work_save_border'))
+            .fontSize(FontSize.Micro)
+            .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
+        }
+        .width(this.actionItemWidth())
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
         .onClick(() => { this.saveBorder(); })
       }
     }
     .width('100%')
-    .padding({ bottom: this.bottomSafeVp() + 16 })
+    .height('100%')
+    // 调试开关关掉材质时给胶囊留一层纯色底，否则图标直接飘在页面底色上；
+    // 材质开启时必须是透明，不能盖住系统材质。
+    .backgroundColor(GlassEffect.isEnabled() ? Color.Transparent : $r('app.color.bg_surface'))
+    .borderRadius(pillRadius(ACTION_BAR_HEIGHT))
   }
 
   build() {
@@ -333,18 +442,10 @@ export struct PhotoWorkPage {
           }
           .width('100%')
           .layoutWeight(1)
-          .padding({ left: 16, right: 16, top: 4, bottom: 12 })
+          .padding({ left: 16, right: 16, top: 4, bottom: 8 })
           .borderRadius(Radius.Inner)
 
-          if (this.busy) {
-            LoadingProgress()
-              .width(24)
-              .height(24)
-              .color($r('app.color.primary'))
-              .margin({ bottom: 8 })
-          }
-
-          this.ActionRow()
+          this.ActionBarHost()
         }
       }
       .width('100%')
