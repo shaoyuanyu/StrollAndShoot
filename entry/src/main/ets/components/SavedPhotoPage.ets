@@ -317,6 +317,9 @@ export struct SavedPhotoPage {
       // 解码完成前先用系统文件预览兜底：翻页时不会先看到一块空白。
       if (this.shownPm() === null && this.record.localPath !== '') {
         Image(this.record.localPath)
+          // 解码完成前先显示原文件：JPEG 的 EXIF 方向必须显式 AUTO，
+          // 否则竖拍照片在预览器里会先横着闪一下。
+          .orientation(ImageRotateOrientation.AUTO)
           .draggable(false)
           .objectFit(ImageFit.Contain)
           .width('100%')

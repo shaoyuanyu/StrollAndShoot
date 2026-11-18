@@ -1987,6 +1987,12 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   捏合换列、底部 104vp 尾占位。**一张照片只出现一次**；有边框时缩略图就是边框版，
   没有边框才显示原图。点击进照片预览器（`PhotoViewerScreen` 的 `downloadKey` 模式），
   可以左右翻页、拖底部缩略图条跳转，仍然是原图 / 边框两版 + 共享缩放。
+- **EXIF 方向**：网格里的原图是 `Image(record.localPath)`，而 `Image` 默认
+  `ImageRotateOrientation.UP`，会忽略 JPEG 的 EXIF Orientation——真机上竖拍照片
+  会横着显示。必须显式 `.orientation(ImageRotateOrientation.AUTO)`。相机侧缩略图
+  是解码时已旋转的 PixelMap，所以这个问题只在「走走拍拍」的原图缩略图上暴露；
+  边框小图由 `BorderWorkRenderer` 解码时已转正，AUTO 只是兜底。预览器的文件级
+  兜底图与底部缩略图条也加了 AUTO。
 - **边框缩略图**：`services/BorderThumbCache.ets` 按参数渲染最长边 480px 的 JPEG，
   写到 `filesDir/border_thumbs/<文件名>_<hash>.jpg`，网格用 `Image(file://…)` 显示。
   缓存键包含边框 JSON 的哈希，改边框后自动重建；目录最多 240 张，超过后按 mtime 删到 180 张。

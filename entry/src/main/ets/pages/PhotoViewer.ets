@@ -401,12 +401,15 @@ struct SavedThumbCellView {
         Stack() {
           if (this.record.localPath !== '') {
             Image(this.record.localPath)
+              // 缩略图条里的原图：JPEG EXIF 方向显式 AUTO，和网格/相机缩略图一致。
+              .orientation(ImageRotateOrientation.AUTO)
               .draggable(false)
               .objectFit(ImageFit.Cover)
               .width('100%').height('100%')
           }
           if (this.borderUri !== '') {
             Image(this.borderUri)
+              .orientation(ImageRotateOrientation.AUTO)
               .draggable(false)
               .objectFit(ImageFit.Cover)
               .width('100%').height('100%')

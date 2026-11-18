@@ -324,6 +324,9 @@ struct AlbumThumb {
     Stack() {
       if (this.record.localPath !== '') {
         Image(this.record.localPath)
+          // Image 默认按 UP 显示，忽略 JPEG 的 EXIF Orientation；相机照片
+          // 的缩略图是解码后已旋转的 PixelMap，这里必须显式 AUTO 才对得上。
+          .orientation(ImageRotateOrientation.AUTO)
           .width('100%')
           .height('100%')
           .objectFit(ImageFit.Cover)
@@ -341,6 +344,8 @@ struct AlbumThumb {
       }
       if (this.borderUri !== '') {
         Image(this.borderUri)
+          // 边框小图由 BorderWorkRenderer 解码时已转正；AUTO 只是兜底。
+          .orientation(ImageRotateOrientation.AUTO)
           .width('100%')
           .height('100%')
           .objectFit(ImageFit.Cover)
