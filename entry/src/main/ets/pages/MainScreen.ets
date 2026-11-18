@@ -61,6 +61,8 @@ export struct MainScreen {
   @Local cameraStore: SavedCameraStore = SavedCameraStore.getInstance();
   /** 标题栏相机下拉是否展开。 */
   @Local cameraMenuOpen: boolean = false;
+  /** 画廊来源菜单是否展开（受控 bindMenu；整组标题是锚点）。 */
+  @Local galleryMenuOpen: boolean = false;
   /** 标题栏临时加高用的独立开关：先加高再入场，关闭时等动画结束再收回。 */
   @Local cameraMenuSpace: boolean = false;
   /** 正在切换的相机 key；用于行高亮和防连点。 */
@@ -510,40 +512,74 @@ export struct MainScreen {
     }
   }
 
-  /** 画廊标题旁的下拉箭头：切换「相机照片 / 走走拍拍」。 */
+  /**
+   * 画廊标题 + 来源下拉。
+   *
+   * 整组标题（文字 + 箭头）就是菜单锚点：菜单从标题左缘展开，而不是挂在
+   * 末尾 28vp 的小箭头上、看起来像浮在标题中间。点标题任意位置都能展开。
+   */
   @Builder
-  GallerySourceButton() {
-    Button({ type: ButtonType.Circle, stateEffect: true }) {
+  GallerySourceTitle() {
+    Row({ space: 4 }) {
+      Text(this.tabTitle())
+        .fontSize(FontSize.Display)
+        .fontWeight(FontWeight.Bold)
+        .fontFamily(this.titleFontFamily())
+        .fontColor($r('app.color.text_primary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .flexShrink(1)
       SymbolGlyph($r('sys.symbol.chevron_down'))
         .fontSize(16)
-        .fontColor([$r('app.color.text_primary')])
+        .fontColor([$r('app.color.text_secondary')])
+        .rotate({ angle: this.galleryMenuOpen ? 180 : 0 })
+        .animation({ duration: 160, curve: Curve.EaseOut })
+        .flexShrink(0)
     }
-    .width(28)
-    .height(28)
-    .margin({ left: 4 })
-    .backgroundColor(Color.Transparent)
-    .responseRegion({ x: -8, y: -8, width: 44, height: 44 })
-    .bindMenu(this.GallerySourceMenu)
+    .alignItems(VerticalAlign.Center)
+    .onClick(() => { this.galleryMenuOpen = !this.galleryMenuOpen; })
+    // 受控 bindMenu：点击整组标题展开，位置以标题左缘为锚点（BottomLeft）。
+    .bindMenu(this.galleryMenuOpen, this.GallerySourceMenu, {
+      placement: Placement.BottomLeft,
+      // 菜单压在照片网格上：用不透明页面底色，避免系统默认的模糊材质把
+      // 背后的彩色照片透成粉/蓝渐变，文字对比度也更稳。
+      backgroundColor: $r('app.color.bg_surface'),
+      backgroundBlurStyle: BlurStyle.NONE,
+      onDisappear: () => { this.galleryMenuOpen = false; }
+    })
   }
 
   /**
-   * 来源菜单：当前来源在右侧标「当前」。菜单交给系统（bindMenu），标题栏
-   * 不用为它加高，打开时也不铺遮罩，点空白处自然收起。
+   * 来源菜单：图标 + 名称 + 当前项「当前」。
+   *
+   * 之前只有两行文字，菜单卡片被内容撑得很窄，「当前」标签挤在右边；
+   * 现在给菜单固定 200vp 宽度、起始图标，标签就放得下了。
+   * 不加 MenuItemGroup 标题：系统分组头下面会留一大段空白，菜单会突然变高。
+   * 不用 `selectIcon(true)`：系统对勾会跑到图标左边、让两行图标错位。
    */
   @Builder
   GallerySourceMenu() {
     Menu() {
       MenuItem({
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.camera')).fontSize(20),
         content: this.galleryCameraLabel(),
         labelInfo: this.gallerySource === 'camera' ? $r('app.string.common_current') : ''
       })
+        .selected(this.gallerySource === 'camera')
         .onClick(() => { this.switchGallerySource('camera'); })
       MenuItem({
+        symbolStartIcon: new SymbolGlyphModifier(
+          $r('sys.symbol.text_below_photo_rectangle_portrait')).fontSize(20),
         content: $r('app.string.album_title'),
         labelInfo: this.gallerySource === 'album' ? $r('app.string.common_current') : ''
       })
+        .selected(this.gallerySource === 'album')
         .onClick(() => { this.switchGallerySource('album'); })
     }
+    .width(200)
+    .radius(16)
+    .backgroundColor($r('app.color.bg_surface'))
+    .font({ size: FontSize.Body, weight: FontWeight.Medium })
   }
 
   /** 标题栏相机下拉按钮：只负责展开/收起，不带底色，压在照片上自动反色。 */
@@ -1018,34 +1054,36 @@ export struct MainScreen {
     Row() {
       // 型号 + 序列号角标：序列号跟型号右下角齐底、10fp，像机身上的铭牌
       Row({ space: 6 }) {
-        Text(this.tabTitle())
-          .fontSize(FontSize.Display)
-          .fontWeight(FontWeight.Bold)
-          .fontFamily(this.titleFontFamily())
-          // 展开时标题本身就是菜单第一项；点它表示选中当前相机并收起。
-          .onClick(() => { if (this.cameraMenuOpen) this.setCameraMenuOpen(false); })
-          // 相机页标题栏完全透明，标题会压在相机图上：用「白字 + DIFFERENCE 混合」
-          // 让颜色**跟着背后的像素逐像素反色**——背景是页面底色(241)时算出 14
-          // （近黑），压在深色机身上(~32)时算出 223（近白），字跨在交界处时
-          // 笔画两边各自反色。不需要阈值、不需要滚动进度，下拉时自然跟着变。
-          .fontColor(this.visualTab === 1 ? Color.White : $r('app.color.text_primary'))
-          .blendMode(this.visualTab === 1 ? BlendMode.DIFFERENCE : BlendMode.NONE)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .flexShrink(1)
-        if (this.cameraSerialBadge() !== '') {
-          Text(this.cameraSerialBadge())
-            .fontSize(FontSize.Nano)
-            // 角标同样反色，但压 0.7 不透明度，反色后比标题暗一档（保持层级）
-            .fontColor(this.visualTab === 1 ? Color.White : $r('app.color.text_tertiary'))
-            .blendMode(this.visualTab === 1 ? BlendMode.DIFFERENCE : BlendMode.NONE)
-            .opacity(this.visualTab === 1 ? 0.7 : 1)
-            .padding({ bottom: 5 })
-            .flexShrink(0)
-        }
-        // 画廊的来源下拉紧跟在标题后面，和相机页的相机下拉同一位置
         if (this.gallerySourceMenuVisible()) {
-          this.GallerySourceButton()
+          // 画廊有相机照片 / 走走拍拍两个来源：整个标题组是菜单锚点，
+          // 菜单从标题左缘展开，不再挂在末尾的小箭头上。
+          this.GallerySourceTitle()
+        } else {
+          Text(this.tabTitle())
+            .fontSize(FontSize.Display)
+            .fontWeight(FontWeight.Bold)
+            .fontFamily(this.titleFontFamily())
+            // 展开时标题本身就是菜单第一项；点它表示选中当前相机并收起。
+            .onClick(() => { if (this.cameraMenuOpen) this.setCameraMenuOpen(false); })
+            // 相机页标题栏完全透明，标题会压在相机图上：用「白字 + DIFFERENCE 混合」
+            // 让颜色**跟着背后的像素逐像素反色**——背景是页面底色(241)时算出 14
+            // （近黑），压在深色机身上(~32)时算出 223（近白），字跨在交界处时
+            // 笔画两边各自反色。不需要阈值、不需要滚动进度，下拉时自然跟着变。
+            .fontColor(this.visualTab === 1 ? Color.White : $r('app.color.text_primary'))
+            .blendMode(this.visualTab === 1 ? BlendMode.DIFFERENCE : BlendMode.NONE)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
+          if (this.cameraSerialBadge() !== '') {
+            Text(this.cameraSerialBadge())
+              .fontSize(FontSize.Nano)
+              // 角标同样反色，但压 0.7 不透明度，反色后比标题暗一档（保持层级）
+              .fontColor(this.visualTab === 1 ? Color.White : $r('app.color.text_tertiary'))
+              .blendMode(this.visualTab === 1 ? BlendMode.DIFFERENCE : BlendMode.NONE)
+              .opacity(this.visualTab === 1 ? 0.7 : 1)
+              .padding({ bottom: 5 })
+              .flexShrink(0)
+          }
         }
       }
       // 相机页没有右侧操作，标题组不再吃掉整行宽度，下拉按钮才能紧跟在
