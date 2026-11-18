@@ -517,6 +517,7 @@ export struct PhotoViewerScreen {
   @Local savedMorphUri: string = '';
   private savedMorphAspect: number = 1;
   private savedPositionLookup: ((key: string) => string) | undefined = undefined;
+  private savedRequestScroll: ((key: string) => void) | undefined = undefined;
   /** saved 返回时已经算好的目标格子矩形。 */
   private savedPopTarget: MorphRect | null = null;
   /** 转场期间共享层显示的照片（push 用缩略图；pop 用当前已解码的位图）。 */
@@ -3111,21 +3112,46 @@ export struct PhotoViewerScreen {
    * saved 返回：先找到当前照片对应的网格格子，把共享层摆到当前显示区域，
    * 再 pop 让 `playSavedPop` 收回。找不到格子 / 小图时直接 pop。
    */
+  private savedRectOf(key: string): RectInfoInPx | null {
+    if (this.savedPositionLookup === undefined) {
+      return null;
+    }
+    const text = this.savedPositionLookup(key);
+    if (text === '') {
+      return null;
+    }
+    try {
+      const rect = JSON.parse(text) as RectInfoInPx;
+      return MorphGeometry.isValid(MorphGeometry.fromPx(rect)) ? rect : null;
+    } catch (_e) {
+      return null;
+    }
+  }
+
   private async handleSavedBack(): Promise<void> {
     const record = this.currentSavedRecord();
     if (record === null) {
       this.pageInfos.pop();
       return;
     }
-    let rect: RectInfoInPx | null = null;
-    if (this.savedPositionLookup !== undefined) {
-      const text = this.savedPositionLookup(record.key);
-      if (text !== '') {
-        try { rect = JSON.parse(text) as RectInfoInPx; } catch (_e) { rect = null; }
-      }
-    }
+    let rect = this.savedRectOf(record.key);
     if (rect === null && record.key === this.savedKey) {
       rect = this.cardItemInfo;
+    }
+    // 相机侧遇到目标格子不在可视区会先让画廊滚过去；相册网格同样重试几帧。
+    if ((rect === null || !MorphGeometry.isValid(MorphGeometry.fromPx(rect))) &&
+        this.savedRequestScroll !== undefined) {
+      this.savedRequestScroll(record.key);
+      for (let i = 0; i < 10; i++) {
+        await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 20); });
+        if (this.destroyed) {
+          return;
+        }
+        rect = this.savedRectOf(record.key);
+        if (rect !== null) {
+          break;
+        }
+      }
     }
     if (rect === null || !MorphGeometry.isValid(MorphGeometry.fromPx(rect))) {
       this.pageInfos.pop();
@@ -3396,7 +3422,7 @@ export struct PhotoViewerScreen {
             .onContentDidScroll((s: number, i: number, p: number) => { this.onMainContentDidScroll(s, i, p); })
             .onAnimationEnd((i: number) => { this.onMainAnimationEnd(i); })
             .onChange((i: number) => { this.onMainChange(i); })
-            .cachedCount(this.savedMode ? 2 : 6).loop(false).indicator(false)
+            .cachedCount(6).loop(false).indicator(false)
             .curve(Curve.Linear)
             .duration(SNAP_DURATION)
             .width('100%').height('100%')
@@ -3581,6 +3607,8 @@ export struct PhotoViewerScreen {
         }
         this.savedPositionLookup = param['savedPositionLookup'] as
           ((targetKey: string) => string) | undefined;
+        this.savedRequestScroll = param['savedRequestScroll'] as
+          ((targetKey: string) => void) | undefined;
 
         const savedStartRect = MorphGeometry.fromPx(this.cardItemInfo);
         if (this.savedMorphUri !== '' && MorphGeometry.isValid(savedStartRect)) {

@@ -80,6 +80,9 @@ export struct GalleryPage {
   @Param source: string = 'camera';
   /** 已保存照片的刷新计数：从详情页返回、保存/加边框后 +1。 */
   @Param albumRefreshVersion: number = 0;
+  /** 预览器返回时滚到某条已保存记录（与相机的 galleryScrollVersion 同口径）。 */
+  @Param albumScrollVersion: number = 0;
+  @Param albumScrollKey: string = '';
   @Local svc: CameraService = CameraService.getInstance();
   /** 收藏是本地持久化状态；读 keys 让页面订阅变化，收藏后回到画廊角标立即出现。 */
   @Local favStore: FavoritesStore = FavoritesStore.getInstance();
@@ -882,6 +885,8 @@ export struct GalleryPage {
           SavedPhotosGrid({
             refreshVersion: this.albumRefreshVersion,
             columnCount: this.galleryColumnCount,
+            scrollVersion: this.albumScrollVersion,
+            scrollKey: this.albumScrollKey,
             onOpen: (key: string, thumbUri: string) => { this.onAlbumOpen(key, thumbUri); }
           })
         }

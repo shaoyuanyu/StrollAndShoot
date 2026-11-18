@@ -60,6 +60,9 @@ function hasBorder(record: DownloadRecord): boolean {
 export struct SavedPhotosGrid {
   @Param refreshVersion: number = 0;
   @Param columnCount: number = -1;
+  /** 预览器返回时要求把网格滚到某条记录（计数 + key 的既有约定）。 */
+  @Param scrollVersion: number = 0;
+  @Param scrollKey: string = '';
   @Event onOpen: (key: string, thumbUri: string) => void =
     (_key: string, _thumbUri: string) => {};
   @Local svc: CameraService = CameraService.getInstance();
@@ -73,6 +76,7 @@ export struct SavedPhotosGrid {
   @Local empty: boolean = false;
 
   private groups: AlbumGroup[] = [];
+  private listScroller: Scroller = new Scroller();
   /** 上一次构建 flatItems 时的下载注册表版本，用于跳过无意义的整页重建。 */
   private syncedRegistryVersion: number = -1;
   private pinchScale: number = 1.0;
@@ -87,6 +91,33 @@ export struct SavedPhotosGrid {
   @Monitor('refreshVersion')
   onRefreshRequest(): void {
     this.refresh();
+  }
+
+  @Monitor('scrollVersion')
+  onScrollRequest(): void {
+    this.scrollToKey(this.scrollKey);
+  }
+
+  private scrollToKey(key: string): void {
+    if (key === '' || this.flatItems.length === 0) {
+      return;
+    }
+    for (let i = 0; i < this.flatItems.length; i++) {
+      const item = this.flatItems[i];
+      if (item.kind !== 'row') {
+        continue;
+      }
+      for (const record of item.rowRecords) {
+        if (record.key === key) {
+          try {
+            this.listScroller.scrollToIndex(i, false, ScrollAlign.CENTER);
+          } catch (_e) {
+            // 列表还没布局好：下一次 onShown 还会再请求
+          }
+          return;
+        }
+      }
+    }
   }
 
   @Monitor('columnCount')
@@ -208,7 +239,7 @@ export struct SavedPhotosGrid {
         .height('100%')
         .justifyContent(FlexAlign.Center)
       } else {
-        List({ space: this.activeGap() }) {
+        List({ space: this.activeGap(), scroller: this.listScroller }) {
           Repeat<AlbumFlatItem>(this.flatItems)
             .each((ri: RepeatItem<AlbumFlatItem>) => {
               if (ri.item.kind === 'tail') {
@@ -296,8 +327,9 @@ export struct SavedPhotosGrid {
 /**
  * 一张保存照片的缩略图。
  *
- * 有边框时先画原图占位，`BorderThumbCache` 的小图就绪后覆盖上去；文件缓存命中
- * 时几乎立即替换。没有边框时就是原图。Contain 保证边框不会被方形格子裁掉。
+ * 有边框时用 BorderThumbCache 的小图，没有边框时用 SavedThumbCache；
+ * 缓存就绪前只显示占位色块。图片按 `objectFit(Cover)` 居中裁切，与相机画廊的
+ * `ThumbImage` 一致：格子只显示方形裁切，完整边框在点开后的预览器里看。
  */
 @ComponentV2
 struct AlbumThumb {

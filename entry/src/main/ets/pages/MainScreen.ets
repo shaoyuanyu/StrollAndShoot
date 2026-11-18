@@ -93,6 +93,9 @@ export struct MainScreen {
    * 只有注册表真的变了（下载、加/改边框、记录失效）才刷新。
    */
   private albumSyncedRegistryVersion: number = -1;
+  /** 预览器返回时，若目标格子不在可视区，先让相册网格滚过去。 */
+  @Local albumScrollVersion: number = 0;
+  private albumScrollKey: string = '';
   @Local exitSelectModeVersion: number = 0;
   @Local toggleSelectVersion: number = 0;
   /** 多选态：已选数量与可选项总数，由 GalleryPage 上报。 */
@@ -426,6 +429,10 @@ export struct MainScreen {
       const r = ComponentAttrUtils.getRectInfoById(
         this.getUIContext(), `album_thumb_${targetKey}`);
       return r !== null ? JSON.stringify(r) : '';
+    };
+    param['savedRequestScroll'] = (targetKey: string): void => {
+      this.albumScrollKey = targetKey;
+      this.albumScrollVersion++;
     };
     this.pageInfos.pushPath({ name: 'PhotoViewerScreen', param: param });
   }
@@ -1292,6 +1299,8 @@ export struct MainScreen {
             downloadedKeys: this.downloadedKeys,
             source: this.gallerySource,
             albumRefreshVersion: this.albumRefreshVersion,
+            albumScrollVersion: this.albumScrollVersion,
+            albumScrollKey: this.albumScrollKey,
             galleryColumnCount: this.settings.galleryColumnCount,
             displayMode: this.settings.displayMode,
             filterValue: this.galleryFilter,
