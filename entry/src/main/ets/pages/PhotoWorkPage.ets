@@ -44,6 +44,8 @@ export struct PhotoWorkPage {
   private destroyed: boolean = false;
   /** 边框预览的序号：编辑返回后旧渲染不能覆盖新参数。 */
   private borderSeq: number = 0;
+  /** 是否已经按记录内容定过初始页签；onShown 刷新时不能再把用户切走。 */
+  private tabInitialized: boolean = false;
 
   @Local record: DownloadRecord | null = null;
   @Local selected: number = TAB_ORIGINAL;
@@ -84,7 +86,13 @@ export struct PhotoWorkPage {
       this.releaseBorder();
       return;
     }
-    if (!PhotoWorkService.hasBorder(found) && this.selected === TAB_BORDER) {
+    // 第一次进入：有边框就直接看边框版（网格缩略图也是边框版）；
+    // 之后的 onShown 刷新保留用户当前选的页签，只在边框被移除时退回原图。
+    const bordered = PhotoWorkService.hasBorder(found);
+    if (!this.tabInitialized) {
+      this.tabInitialized = true;
+      this.selected = bordered ? TAB_BORDER : TAB_ORIGINAL;
+    } else if (!bordered && this.selected === TAB_BORDER) {
       this.selected = TAB_ORIGINAL;
     }
     this.releaseBorder();
@@ -101,31 +109,46 @@ export struct PhotoWorkPage {
   }
 
   private async loadBorder(): Promise<void> {
-    const record = this.record;
-    if (record === null || this.borderLoading || this.borderPms.length > 0 ||
-        !PhotoWorkService.hasBorder(record)) {
+    if (this.borderLoading) {
       return;
     }
-    const seq = ++this.borderSeq;
     this.borderLoading = true;
     try {
-      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      if (!ctx) {
-        return;
-      }
-      const pm = await BorderWorkRenderer.renderPreview(record, ctx, PREVIEW_MAX_EDGE);
-      if (this.destroyed || this.selected !== TAB_BORDER || seq !== this.borderSeq) {
-        if (pm !== null) {
-          pm.release();
+      // onReady 与 onShown 可能先后各刷新一次：第一次渲染还在跑时第二次刷新
+      // 会推进 borderSeq，旧结果必须丢弃并**重新渲染**，否则边框页永远停在
+      // 「正在加载」。这里用一个串行循环消化掉这种打断。
+      while (!this.destroyed && this.selected === TAB_BORDER) {
+        const record = this.record;
+        if (record === null || !PhotoWorkService.hasBorder(record) ||
+            this.borderPms.length > 0) {
+          return;
         }
+        const seq = ++this.borderSeq;
+        const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+        if (!ctx) {
+          return;
+        }
+        const pm = await BorderWorkRenderer.renderPreview(record, ctx, PREVIEW_MAX_EDGE);
+        if (this.destroyed) {
+          if (pm !== null) {
+            pm.release();
+          }
+          return;
+        }
+        if (seq !== this.borderSeq || this.selected !== TAB_BORDER) {
+          if (pm !== null) {
+            pm.release();
+          }
+          continue;
+        }
+        if (pm === null) {
+          this.toast($r('app.string.work_render_failed'));
+          return;
+        }
+        this.releaseBorder();
+        this.borderPms = [pm];
         return;
       }
-      if (pm === null) {
-        this.toast($r('app.string.work_render_failed'));
-        return;
-      }
-      this.releaseBorder();
-      this.borderPms = [pm];
     } finally {
       this.borderLoading = false;
     }

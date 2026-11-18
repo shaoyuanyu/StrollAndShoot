@@ -1992,6 +1992,11 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **原图 / 边框切换**：`TabSegmentButtonV2`，只在有边框时出现；边框选中后用
   `BorderWorkRenderer.renderPreview(record, ctx, 1600)` 实时渲染，显示 `Image(PixelMap)`，
   渲染期间显示转圈。
+  - **默认页签**：第一次进入时，有边框就直接落在「边框」（与网格缩略图一致），
+    没有边框才显示原图；之后的 `onShown` 刷新保留用户当前页签，只有边框被移除时退回原图。
+  - **渲染不能直接 return**：`onReady` 与 `onShown` 可能先后各刷新一次，第二次刷新会推进
+    `borderSeq`，把第一次渲染的结果判为过期。`loadBorder` 用串行循环丢弃过期结果并重新渲染，
+    否则会永远停在「正在加载」。
 - **原图**：`Image(record.localPath)`，系统相册 URI 与应用沙箱 URI 都由 Image 直接加载。
 - **底部操作栏（2026-11-18 改为系统悬浮页签）**：不再是一排药丸按钮，而是一个 56vp 高的
   空 `Tabs` 当材质背板（`barOverlap(true)` + `barPosition: End` +
