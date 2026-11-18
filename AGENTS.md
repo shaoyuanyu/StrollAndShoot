@@ -763,7 +763,7 @@ HarmonyOS 开发者知识库 MCP（工具名前缀 `mcp__harmonyos_developer_kno
 | `services/BorderWorkRenderer.ets` + `services/PhotoWorkService.ets` | 照片详情：按参数实时渲染边框、原图/边框两版分享与存系统相册（2026-11-18） |
 | `services/BorderThumbCache.ets` + `services/SavedThumbCache.ets` + `components/SavedPhotosGrid.ets` | 画廊「走走拍拍」来源：已保存照片网格、边框版与原图缩略图磁盘缓存（2026-11-18） |
 | `components/ZoomableImage.ets` + `utils/PinchPerf.ets` | 预览器与「走走拍拍」照片详情共用的双击/捏合/拖动缩放层（2026-11-18） |
-| `components/SavedPhotoPage.ets` + `pages/PhotoViewer.ets` | 预览器 saved 模式：与相机侧共用主 Swiper / 缩略图条 / 标题栏 / 操作栏 / 一镜到底，每页渲染原图或实时边框；`PhotoViewerScreen` 负责翻页、页签与分享/存相册（2026-11-18） |
+| `components/SavedPhotoPage.ets` + `pages/PhotoViewer.ets` | 预览器 saved 模式：与相机侧共用主 Swiper / 缩略图条 / 标题栏 / 操作栏 / 一镜到底 / info 详情，每页渲染原图或实时边框；`PhotoViewerScreen` 负责翻页、页签与分享/存相册（2026-11-18） |
 | `services/BrandLogoStore.ets` + `utils/CameraBrand.ets` | 边框的品牌机型（`Nikon Z8`）与品牌 Logo 着色 |
 | `services/SavedCameraStore.ets` | 多相机配对记录、旧单相机身份迁移、当前/上次连接选择 |
 | `services/UsbAttachWatcher.ets` | USB 相机插入监听：前台提示扫描、后台通知 |

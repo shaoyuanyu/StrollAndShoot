@@ -126,6 +126,11 @@
   参数变化后重建；目录最多 400 张，超过后按 mtime 删到 300 张。**不要用方形
   `Image.sourceSize`**：它会按指定宽高解码，4:3 / 3:2 照片会被压扁，`objectFit(Cover)`
   无法恢复。
+- **系统相册里的元数据**：原图保存是原始 JPEG 字节拷贝，EXIF（机型、镜头、曝光、
+  拍摄时间）保留；下载时/保存前由 `ExifGeotagger` 写入 GPS。**边框版是重新合成的
+  JPEG，目前不携带 EXIF**，系统图库看边框成片时读不到机型与拍摄参数；应用内详情
+  仍可从 `DownloadRecord` / 边框快照补出机型与拍摄时间。给边框补 EXIF 需要复制原图
+  元数据并修正方向/画布尺寸，属于未完成项。
 - **导出 / 分享**：`services/PhotoWorkService.ets`：
   - `saveToGallery(key, includeBorder, ctx)` 给预览器下载按钮用：原图在本地时，
     `saveImagesWithOriginal` 一次确认框保存原图 + 边框（或只存原图）并把记录换成相册 URI；

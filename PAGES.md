@@ -2050,8 +2050,13 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   缩略图条固定按 9 格排（记录不足 9 张时两端补占位），缩略图优先显示边框版
   （`BorderThumbCache`），与网格一致。
 - **标题栏**：与相机侧共用 `TitleBar`，不再 `hideTitleBar(true)`。左侧返回、中间
-  `拍摄时间 + i / n`（没有 `captureDate` 时退回文件名），右侧 info 只在相机模式出现；
+  `拍摄时间 + i / n`（没有 `captureDate` 时退回文件名），右侧 info 两种模式都出现；
   单击照片仍然显隐标题栏 / 缩略图条 / 操作栏。
+- **详情面板（2026-11-18 补齐）**：相机与 saved 共用同一个 `bindSheet` 详情页，
+  info 按钮和上滑都能打开。saved 的行来自 `DownloadRecord`：文件名、拍摄时间、
+  原图尺寸（打开前同步读文件头）、文件大小、格式、相机（`cameraMake + cameraModel`，
+  没有就退回 `DownloadRecord.border` 里的品牌/型号）、位置（`GpsRecorder` 按
+  `captureDate` 找最近点，有轨迹时同样可以点进当天轨迹页）。
 - **原图 / 边框页签**：固定在主 Swiper 上方（不随照片翻页），只在「当前这张有边框」时
   出现。边框选中后用 `BorderWorkRenderer.renderPreview(record, ctx, 1600)` 实时渲染，
   显示 `Image(PixelMap)`，渲染期间显示转圈。

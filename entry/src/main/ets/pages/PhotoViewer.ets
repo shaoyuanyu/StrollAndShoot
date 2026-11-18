@@ -31,6 +31,7 @@ import {
   VIEWER_TITLE_BAR_HEIGHT
 } from '../CustomTransition/PhotoMorph';
 import { RectInfoInPx } from '../utils/ComponentAttrUtils';
+import { parseBorderRecord, type BorderMetaData } from '../model/BorderRecord';
 import { WindowUtils } from '../utils/WindowUtils';
 import { ControlHeight, FontSize, IconSize, Radius } from '../utils/UiTokens';
 import { formatCaptureTime } from '../utils/DateTimeText';
@@ -611,6 +612,8 @@ export struct PhotoViewerScreen {
   @Local favStore: FavoritesStore = FavoritesStore.getInstance();
   /** 详情面板是否显示。上滑照片或点标题栏右侧的 info 钮打开。 */
   @Local detailsOpen: boolean = false;
+  /** saved 详情的分辨率：打开面板时异步读原图尺寸。 */
+  @Local savedResolutionText: string = '';
   /** 当前照片匹配到的 GPS 点与单点轨迹（详情面板里的地图）。 */
   @Local photoGps: GpsRecord | null = null;
   @Local photoTrack: GpsDayTrack | null = null;
@@ -1189,10 +1192,10 @@ export struct PhotoViewerScreen {
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
           // 单击照片：显示 / 隐藏标题栏与缩略图条
           this.toggleOverlay();
-        } else if (!this.isZoomed && !this.savedMode &&
+        } else if (!this.isZoomed &&
                    this.swipeUpDy <= -DETAILS_SWIPE_UP_VP &&
                    Math.abs(dx) < DETAILS_SWIPE_UP_VP * 1.5) {
-          // 上滑打开详情面板（「走走拍拍」模式没有相机详情，不响应）
+          // 上滑打开详情面板（相机与「走走拍拍」共用）
           this.openDetails();
         }
       }
@@ -2197,25 +2200,22 @@ export struct PhotoViewerScreen {
         .layoutWeight(1)
         .margin({ left: 12 })
 
-        // 详情：也提供按钮入口，上滑手势不是所有用户都会发现。
-        // 「走走拍拍」没有相机详情面板，右侧留空，把宽度让给标题。
-        if (!this.savedMode) {
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph($r('sys.symbol.info_circle'))
-              .fontSize(IconSize.Nav)
-              .fontColor([$r('app.color.viewer_chrome_text')])
-          }
-          .width(ControlHeight.Pill)
-          .height(ControlHeight.Pill)
-          .backgroundColor($r('app.color.viewer_glass_button'))
-          .systemMaterial(GlassEffect.material(new uiMaterial.ImmersiveMaterial({
-            style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
-            interactive: true,
-            // 材质底色跟随主题：浅色给白底、深色给黑底，避免胶囊与页面背板撞色
-            materialColor: $r('app.color.viewer_material_tint')
-          })))
-          .onClick(() => { this.openDetails(); })
+        // 详情：按钮入口 + 上滑手势，相机与「走走拍拍」共用同一块面板。
+        Button({ type: ButtonType.Circle }) {
+          SymbolGlyph($r('sys.symbol.info_circle'))
+            .fontSize(IconSize.Nav)
+            .fontColor([$r('app.color.viewer_chrome_text')])
         }
+        .width(ControlHeight.Pill)
+        .height(ControlHeight.Pill)
+        .backgroundColor($r('app.color.viewer_glass_button'))
+        .systemMaterial(GlassEffect.material(new uiMaterial.ImmersiveMaterial({
+          style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
+          interactive: true,
+          // 材质底色跟随主题：浅色给白底、深色给黑底，避免胶囊与页面背板撞色
+          materialColor: $r('app.color.viewer_material_tint')
+        })))
+        .onClick(() => { this.openDetails(); })
       }
       .width('100%')
       .height(VIEWER_TITLE_BAR_HEIGHT)
@@ -2469,6 +2469,24 @@ export struct PhotoViewerScreen {
   // ========== 上滑详情面板 ==========
 
   private openDetails(): void {
+    if (this.savedMode) {
+      const record = this.currentSavedRecord();
+      if (record === null) { return; }
+      const capture = record.captureDate !== undefined ? record.captureDate : '';
+      const gps = capture !== '' ? GpsRecorder.getInstance().findClosest(capture) : null;
+      this.photoGps = gps;
+      if (gps !== null && capture.length >= 8) {
+        const day = `${capture.substring(0, 4)}-${capture.substring(4, 6)}-${capture.substring(6, 8)}`;
+        this.photoTrack = GpsTrack.buildDayTrack(day, [gps]);
+      } else {
+        this.photoTrack = null;
+      }
+      // 在打开面板前同步取尺寸：DetailRow 是 @Builder，值参数不会随
+      // 异步 @Local 更新重算，必须先把 text 准备好。
+      this.savedResolutionText = this.readSavedResolutionSync(record);
+      this.detailsOpen = true;
+      return;
+    }
     const p = this.currentPhoto();
     if (p === null) { return; }
     const gps = p.captureDate ? GpsRecorder.getInstance().findClosest(p.captureDate) : null;
@@ -2483,14 +2501,46 @@ export struct PhotoViewerScreen {
     this.detailsOpen = true;
   }
 
+  /** saved 原图尺寸：同步读文件头，失败返回空串。 */
+  private readSavedResolutionSync(record: DownloadRecord): string {
+    if (record.localPath === '') {
+      return '';
+    }
+    let src: image.ImageSource | null = null;
+    let file: fileIo.File | null = null;
+    try {
+      // 保存后的记录是 file://media/...，ImageSource 直接吃 URI 读不到，
+      // 必须先拿 fd；这和 CameraService.readImageBytes 的入口一致。
+      file = fileIo.openSync(record.localPath, fileIo.OpenMode.READ_ONLY);
+      src = image.createImageSource(file.fd);
+      const info = src.getImageInfoSync();
+      if (info.size.width > 0 && info.size.height > 0) {
+        return `${info.size.width} × ${info.size.height}`;
+      }
+    } catch (_e) {
+      // 相册 URI 暂不可读时详情保持空白，不影响面板
+    } finally {
+      if (src !== null) {
+        try { src.release(); } catch (_e2) { /* ignore */ }
+      }
+      if (file !== null) {
+        try { fileIo.closeSync(file); } catch (_e3) { /* ignore */ }
+      }
+    }
+    return '';
+  }
+
   private detailFormatText(): string {
-    const p = this.currentPhoto();
-    if (p === null) { return ''; }
-    const ext = p.filename.substring(p.filename.lastIndexOf('.') + 1).toUpperCase();
+    const filename = this.getCurrentFilename();
+    if (filename === '') { return ''; }
+    const ext = filename.substring(filename.lastIndexOf('.') + 1).toUpperCase();
     return ext !== '' ? ext : '';
   }
 
   private detailResolutionText(): string {
+    if (this.savedMode) {
+      return this.savedResolutionText;
+    }
     const p = this.currentPhoto();
     if (p === null) { return ''; }
     const st = this.renderStates.get(p.handle);
@@ -2513,10 +2563,14 @@ export struct PhotoViewerScreen {
 
   /** 打开当前照片当天在「定位记录」里的轨迹页（地图定位的落点）。 */
   private openPhotoDayTrack(): void {
-    const p = this.currentPhoto();
-    if (p === null || !p.captureDate || p.captureDate.length < 8) { return; }
+    const p = this.savedMode ? null : this.currentPhoto();
+    const saved = this.savedMode ? this.currentSavedRecord() : null;
+    const capture = saved !== null
+      ? (saved.captureDate !== undefined ? saved.captureDate : '')
+      : (p !== null && p.captureDate !== undefined ? p.captureDate : '');
+    if (capture.length < 8) { return; }
     if (!this.currentPhotoHasGps()) { return; }
-    const day = `${p.captureDate.substring(0, 4)}-${p.captureDate.substring(4, 6)}-${p.captureDate.substring(6, 8)}`;
+    const day = `${capture.substring(0, 4)}-${capture.substring(4, 6)}-${capture.substring(6, 8)}`;
     this.detailsOpen = false;
     const stack = this.pageInfos;
     // 等半模态收起再 push，避免新页面和面板动画叠在一起
@@ -2661,17 +2715,50 @@ export struct PhotoViewerScreen {
   }
 
   private getCurrentFilename(): string {
+    if (this.savedMode) {
+      const record = this.currentSavedRecord();
+      return record !== null ? record.filename : '';
+    }
     const p = this.currentPhoto();
     return p !== null ? p.filename : '';
   }
 
   private getCurrentSizeText(): string {
+    if (this.savedMode) {
+      const record = this.currentSavedRecord();
+      return record !== null && record.size > 0 ? formatFileSize(record.size) : '';
+    }
     const p = this.currentPhoto();
     return p !== null && p.size > 0 ? formatFileSize(p.size) : '';
   }
 
-  private getCameraText(): string {
+  private getCameraText(): ResourceStr {
+    if (this.savedMode) {
+      const record = this.currentSavedRecord();
+      if (record === null) {
+        return $r('app.string.viewer_detail_unknown');
+      }
+      const make = record.cameraMake !== undefined ? record.cameraMake.trim() : '';
+      const model = record.cameraModel !== undefined ? record.cameraModel.trim() : '';
+      if (model !== '') {
+        return make !== '' && !model.startsWith(make) ? `${make} ${model}` : model;
+      }
+      const meta = this.savedBorderMeta(record);
+      if (meta !== null) {
+        const name = `${meta.brandName} ${meta.model}`.trim();
+        if (name !== '') { return name; }
+      }
+      return $r('app.string.viewer_detail_unknown');
+    }
     return this.svc.cameraName !== '' ? this.svc.cameraName : this.svc.cameraIdentity;
+  }
+
+  private savedBorderMeta(record: DownloadRecord): BorderMetaData | null {
+    if (record.border === undefined || record.border === '') {
+      return null;
+    }
+    const parsed = parseBorderRecord(record.border);
+    return parsed !== null ? parsed.meta : null;
   }
 
   // ========== 一镜到底转场 ==========
