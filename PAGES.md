@@ -2003,9 +2003,13 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   应用没有 `READ_IMAGEVIDEO`，无法枚举整个「来自应用 → 走走拍拍」相册；记录里的
   `localPath` 是应用自己保存/建记录时的 URI，`missingSince` 非空的记录会被过滤。
   因此「相册为空」的判定是**没有可展示的下载记录**，不是系统图库资产数。
-- **滚动刷新**：`MainScreen` 的 `NavDestination.onShown` 在从详情/编辑页返回时
-  `syncAlbumCount(true)`；`SavedPhotosGrid` 的 `refreshVersion` 变化时重新取记录并重建。
-  记录对象是原地改字段的，网格 key 里编 `gridVersion`，保证改边框后缩略图单元格重建。
+- **滚动刷新**：`MainScreen` 的 `NavDestination.onShown` 在从详情/编辑页返回时调用
+  `syncAlbumCount(true)`，但它只比较 `registryVersion` 与上次刷新时的版本；没变就完全
+  不动网格。**不能无条件让网格重建**：`SavedPhotosGrid` 每次 `refresh()` 都会把
+  `gridVersion` 编进所有单元格 key，导致全部缩略图重读文件，真机上表现就是「每次从预览器
+  返回都卡一下、缩略图重新加载」。只有注册表真的变了（下载、加/改边框、记录失效）才
+  `albumRefreshVersion++`，网格重新取记录并重建。记录对象是原地改字段的，网格 key 里
+  编 `gridVersion`，保证改边框后缩略图单元格重建。
 - **空态**：没有记录时显示「还没有保存的照片」+「从相机下载或加边框后，会出现在这里」
   （`album_empty_title` / `album_empty_hint`）；连接相机且相册为空时来源下拉不出现。
 

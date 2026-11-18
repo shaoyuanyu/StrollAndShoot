@@ -84,6 +84,14 @@ export struct MainScreen {
   @Local albumCount: number = 0;
   /** 相册网格刷新计数：保存、加/改边框、从详情页返回后 +1。 */
   @Local albumRefreshVersion: number = 0;
+  /**
+   * 上一次让网格刷新时的下载注册表版本。
+   *
+   * `onShown` 每次从预览器/编辑页返回都会触发；不能无条件让网格重建——
+   * 那会让所有缩略图换 key、重新读文件，真机上就是返回必卡一下。
+   * 只有注册表真的变了（下载、加/改边框、记录失效）才刷新。
+   */
+  private albumSyncedRegistryVersion: number = -1;
   @Local exitSelectModeVersion: number = 0;
   @Local toggleSelectVersion: number = 0;
   /** 多选态：已选数量与可选项总数，由 GalleryPage 上报。 */
@@ -408,11 +416,19 @@ export struct MainScreen {
   /** 重新数一遍相册照片；数量变了才让网格重建，避免扫描每帧都刷相册。 */
   private syncAlbumCount(forceRefresh: boolean): void {
     const count = this.svc.getDownloadRecordCount();
-    if (count !== this.albumCount) {
+    const registryVersion = this.svc.registryVersion;
+    const countChanged = count !== this.albumCount;
+    const registryChanged = registryVersion !== this.albumSyncedRegistryVersion;
+    if (countChanged) {
       this.albumCount = count;
+    }
+    // `forceRefresh` 只表示「检查注册表有没有变」，不是无条件重建网格。
+    // 从预览器普通返回时 registryVersion 不变，网格保持原样，缩略图不会重读。
+    if (countChanged || (forceRefresh && registryChanged)) {
       this.albumRefreshVersion++;
-    } else if (forceRefresh) {
-      this.albumRefreshVersion++;
+      this.albumSyncedRegistryVersion = registryVersion;
+      this.svc.getLog().add(
+        `[Album] 刷新网格 count=${count} registry=${registryVersion} force=${forceRefresh}`);
     }
     if (!this.svc.connected) {
       this.gallerySource = this.albumCount > 0 ? 'album' : 'camera';
