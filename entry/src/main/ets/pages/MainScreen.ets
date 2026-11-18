@@ -396,11 +396,11 @@ export struct MainScreen {
     }
   }
 
-  /** 打开「走走拍拍」里的一张照片（详情页仍保留原图 / 边框两版）。 */
+  /** 打开「走走拍拍」里的一张照片：走照片预览器的 saved 模式。 */
   private openAlbumWork(key: string): void {
     const param: Record<string, Object> = {};
     param['downloadKey'] = key;
-    this.pageInfos.pushPath({ name: 'PhotoWorkPage', param: param });
+    this.pageInfos.pushPath({ name: 'PhotoViewerScreen', param: param });
   }
 
   /** 重新数一遍相册照片；数量变了才让网格重建，避免扫描每帧都刷相册。 */

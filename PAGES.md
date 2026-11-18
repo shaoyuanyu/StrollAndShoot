@@ -40,7 +40,7 @@ NavDestination，标签页容器。持有标签状态、下载进度、已下载
   有边框时直接显示边框版缩略图（`BorderThumbCache` 按参数渲染 480px 小图写进
   `filesDir/border_thumbs`），没有边框才显示原图。**网格必须和相机侧画廊完全同一套**：
   贴边、方形、`ImageFit.Cover`、无圆角、无额外底色、同一间距；边框版缩略图因此会按方形
-  裁切，完整边框在点开后的详情页看。点开进 `PhotoWorkPage`。
+  裁切，完整边框在点开后的预览器里看。点开进照片预览器的 saved 模式。
   **数据源仍是下载注册表，不是遍历系统图库**：应用没有 `READ_IMAGEVIDEO`，无法枚举整个
   「来自应用 → 走走拍拍」相册；记录里的 `localPath` 是应用自己保存/建记录时的 URI。
   记录被系统图库删掉时由 `missingSince` 过滤掉。**设置里不再有「应用相册」入口，
@@ -1783,7 +1783,11 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 
 ### PhotoViewer.ets
 
-预览器，一个文件里有这些结构：`ZoomState`、`ZoomLayer`、`ZoomableImage`、`MainImageView`、`ThumbCellView`、`PhotoViewerScreen`。
+预览器，同时承载相机照片与「走走拍拍」保存照片两种模式：
+`downloadKey` 非空时是 saved 模式（跳过相机初始化，渲染 `SavedPhotoView`，隐藏自己的标题栏）；
+否则走原来的 PTP 相机照片流程。`ZoomState` / `ZoomLayer` / `ZoomableImage` 已抽到
+`components/ZoomableImage.ets`（照片详情页复用同一套手势），`PinchPerf` 在
+`utils/PinchPerf.ets`；`PhotoViewer` 里保留 `MainImageView`、`ThumbCellView`、`PhotoViewerScreen`。
 
 - `ZoomableImage`：单张图片的缩放与拖动。捏合用 `pinchCenterX/Y`（屏幕绝对坐标）计算锚点；**拖动位移直接用 `GestureEvent.offsetX/Y`（屏幕空间 vp），不要再乘缩放倍数**——乘上去会让 5x 缩放时手指划 100vp、照片走 500vp（ISSUE-015-B，2026-11-09 修正）。捏合期间 `PanGesture` 会持续累计位移，必须记录并在捏合结束后扣除，否则松手时会跳变。缩放范围 1x–5x，双击在 1x 与 2.5x 之间切换。捏合与拖动都要接 `onActionCancel`（来电、三指会取消手势），否则页面会永远停在「捏合中」。
 - **逐帧变化的缩放值必须放在 `ZoomState`（`@ObservedV2` 的 `@Trace scale/x/y`）里，由叶子组件 `ZoomLayer` 订阅，`ZoomableImage` 自己不许再持有 `@Local scaleVal/offX/offY`**：一旦把这三个值写成 `ZoomableImage` 的 `@Local`，每个捏合事件都会重跑它的 `build()`，`GestureGroup` + 3 个手势连同 `PanGesture` 的触发距离每帧重建并重新绑定——这是预览器缩放卡顿的根因（2026-11-07）。`ZoomableImage` 里只保留一个 `@Local zoomed`，它只在 1x 边界翻转时才变，用来切换 `PanGesture` 的 `distance`（1x 时 80vp，让主 Swiper 先接管滑动；放大后 3vp）。
@@ -1953,7 +1957,7 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **加载失败**：预览区显示失败文案 +「重试」按钮（相册照片重新读 URI / 解码，
   PTP 照片复用 `loadFullPhoto`）。
 
-### 走走拍拍（画廊的相册来源）/ PhotoWorkPage
+### 走走拍拍（画廊的相册来源）/ 照片预览器 saved 模式
 
 **不再有独立的「应用相册」页**：已保存照片作为画廊的一个来源显示，入口是画廊标题旁的下拉。
 
@@ -1970,7 +1974,7 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **保存照片网格**（`components/SavedPhotosGrid.ets`）：同一个画廊视觉，日期分组（优先
   `captureDate`，没有则下载时间，分组/排序纯函数在 `utils/AlbumGroupUtil.ets`）、方形格、
   捏合换列、底部 104vp 尾占位。**一张照片只出现一次**；有边框时缩略图就是边框版，
-  没有边框才显示原图。点击进 `PhotoWorkPage`，仍是原图 / 边框两版详情。
+  没有边框才显示原图。点击进照片预览器（`PhotoViewerScreen` 的 `downloadKey` 模式），仍是原图 / 边框两版 + 缩放。
 - **边框缩略图**：`services/BorderThumbCache.ets` 按参数渲染最长边 480px 的 JPEG，
   写到 `filesDir/border_thumbs/<文件名>_<hash>.jpg`，网格用 `Image(file://…)` 显示。
   缓存键包含边框 JSON 的哈希，改边框后自动重建；目录最多 240 张，超过后按 mtime 删到 180 张。
@@ -1987,7 +1991,7 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **空态**：没有记录时显示「还没有保存的照片」+「从相机下载或加边框后，会出现在这里」
   （`album_empty_title` / `album_empty_hint`）；连接相机且相册为空时来源下拉不出现。
 
-#### PhotoWorkPage（`pages/PhotoWorkPage.ets`）
+#### SavedPhotoView（`components/SavedPhotoView.ets`）
 
 - **原图 / 边框切换**：`TabSegmentButtonV2`，只在有边框时出现；边框选中后用
   `BorderWorkRenderer.renderPreview(record, ctx, 1600)` 实时渲染，显示 `Image(PixelMap)`，
@@ -1997,7 +2001,17 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   - **渲染不能直接 return**：`onReady` 与 `onShown` 可能先后各刷新一次，第二次刷新会推进
     `borderSeq`，把第一次渲染的结果判为过期。`loadBorder` 用串行循环丢弃过期结果并重新渲染，
     否则会永远停在「正在加载」。
-- **原图**：`Image(record.localPath)`，系统相册 URI 与应用沙箱 URI 都由 Image 直接加载。
+- **页面归属**：不再有 `PhotoWorkPage` 这个独立 NavDestination。相册点开后
+  `MainScreen` push 的是 `PhotoViewerScreen`，参数是 `downloadKey`；预览器的
+  `onReady` 看到这个参数就切到 saved 模式，跳过相机/PTP/一镜到底初始化，
+  正文渲染 `SavedPhotoView`，并把预览器自己的标题栏 `hideTitleBar(true)` 藏掉。
+  返回、onBackPressed、onShown 刷新都由预览器统一处理。
+- **图片层与缩放**：原图与边框版都解码成 PixelMap（最长边 1600），交给共享的
+  `components/ZoomableImage.ets`——和相机侧预览器同一套**双击 2.5x / 捏合 / 放大后拖动**。
+  原图按需解码（选中「原图」才读），边框仍由 `BorderWorkRenderer` 渲染；切换页签会把
+  缩放复位到 1x，图片区 `clip(true)` 防止放大后画到标题栏或操作栏上。
+  从边框编辑页返回时预览器的 `onShown` 递增 `refreshVersion`，`SavedPhotoView` 重新取
+  记录并渲染。
 - **底部操作栏（2026-11-18 改为系统悬浮页签）**：不再是一排药丸按钮，而是一个 56vp 高的
   空 `Tabs` 当材质背板（`barOverlap(true)` + `barPosition: End` +
   `barFloatingStyle.systemMaterial`，`ImmersiveStyle.REGULAR`），胶囊里是「图标在上、

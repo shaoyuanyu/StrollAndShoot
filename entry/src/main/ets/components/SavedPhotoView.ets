@@ -1,8 +1,9 @@
 /**
- * 应用相册里的一张照片：原图 / 边框两版。
+ * 「走走拍拍」照片在照片预览器里的内容：原图 / 边框两版。
  *
- * 边框版本不落盘，选中「边框」时用原图 + 参数实时渲染；分享与存系统相册也走
- * 同一条渲染管线。这样系统相册默认只放原图，应用里仍然能看、能分享、能按需保存。
+ * 不再单独占一个页面——由 `PhotoViewer` 在 `downloadKey` 模式下嵌入，
+ * 因此和预览器共用缩放层（`ZoomableImage`）、返回栈与页面转场。
+ * 边框版本不落盘，选中「边框」时用原图 + 参数实时渲染。
  */
 import { image } from '@kit.ImageKit';
 import { common } from '@kit.AbilityKit';
@@ -12,6 +13,7 @@ import { BorderWorkRenderer } from '../services/BorderWorkRenderer';
 import { PhotoWorkService } from '../services/PhotoWorkService';
 import { DownloadRecord } from '../model/PhotoEntry';
 import { PageHeader } from '../components/PageHeader';
+import { ZoomableImage } from '../components/ZoomableImage';
 import { WindowUtils } from '../utils/WindowUtils';
 import { GlassEffect } from '../utils/GlassEffect';
 import { ControlHeight, FontSize, IconSize, Radius, pillRadius } from '../utils/UiTokens';
@@ -31,16 +33,13 @@ const WORK_ITEMS: SegmentButtonV2Items = new SegmentButtonV2Items([
   { text: $r('app.string.work_border') }
 ]);
 
-@Builder
-export function PhotoWorkPageBuilder() {
-  PhotoWorkPage();
-}
-
 @ComponentV2
-export struct PhotoWorkPage {
-  private pageInfos: NavPathStack = new NavPathStack();
+export struct SavedPhotoView {
+  @Param downloadKey: string = '';
+  @Param refreshVersion: number = 0;
+  @Param pageStack: NavPathStack = new NavPathStack();
+  @Event onBack: () => void = () => {};
   private svc: CameraService = CameraService.getInstance();
-  private downloadKey: string = '';
   private destroyed: boolean = false;
   /** 边框预览的序号：编辑返回后旧渲染不能覆盖新参数。 */
   private borderSeq: number = 0;
@@ -52,13 +51,48 @@ export struct PhotoWorkPage {
   /** 用数组持有 PixelMap：单个 @Local PixelMap 会被编译器收成 never，数组与 BorderEditor 的 logoThumbs 同路。 */
   @Local borderPms: image.PixelMap[] = [];
   @Local borderLoading: boolean = false;
+  /** 原图也解码成 PixelMap，才能交给共享的 ZoomableImage 做缩放。 */
+  @Local originalPms: image.PixelMap[] = [];
+  @Local originalLoading: boolean = false;
+  /** 当前显示版本的像素尺寸（交给缩放层的几何换算）。 */
+  @Local viewW: number = 1;
+  @Local viewH: number = 1;
+  /** 换版本 / 换图时 +1，让 ZoomableImage 复位到 1x。 */
+  @Local pageKey: number = 0;
+  private originalPath: string = '';
+  private originalW: number = 1;
+  private originalH: number = 1;
+  private borderW: number = 1;
+  private borderH: number = 1;
   @Local busy: boolean = false;
   /** 正在执行的操作（share / save），对应操作项原地显示进度圈。 */
   @Local busyAction: string = '';
 
+  aboutToAppear(): void {
+    this.refresh();
+  }
+
+  /** 预览器的 onShown 递增该值：从边框编辑页返回时重新取记录与渲染。 */
+  @Monitor('refreshVersion')
+  onRefreshRequest(): void {
+    this.refresh();
+  }
+
+  @Monitor('downloadKey')
+  onDownloadKeyChanged(): void {
+    this.tabInitialized = false;
+    this.selected = TAB_ORIGINAL;
+    this.record = null;
+    this.releaseBorder();
+    this.releaseOriginal();
+    this.pageKey++;
+    this.refresh();
+  }
+
   aboutToDisappear(): void {
     this.destroyed = true;
     this.releaseBorder();
+    this.releaseOriginal();
   }
 
   private bottomSafeVp(): number {
@@ -89,15 +123,25 @@ export struct PhotoWorkPage {
     // 第一次进入：有边框就直接看边框版（网格缩略图也是边框版）；
     // 之后的 onShown 刷新保留用户当前选的页签，只在边框被移除时退回原图。
     const bordered = PhotoWorkService.hasBorder(found);
+    const wasBorder = this.selected === TAB_BORDER;
     if (!this.tabInitialized) {
       this.tabInitialized = true;
       this.selected = bordered ? TAB_BORDER : TAB_ORIGINAL;
     } else if (!bordered && this.selected === TAB_BORDER) {
       this.selected = TAB_ORIGINAL;
     }
+    // 原图 URI 变了（例如刚从沙箱提升到系统相册）时丢弃旧解码。
+    if (this.originalPms.length > 0 && this.originalPath !== found.localPath) {
+      this.releaseOriginal();
+    }
     this.releaseBorder();
     if (this.selected === TAB_BORDER) {
       this.loadBorder();
+    } else if (this.originalPms.length === 0) {
+      this.loadOriginal();
+    } else if (wasBorder) {
+      // 边框被移除：退回原图时把缩放几何切回原图，避免沿用边框尺寸。
+      this.applyOriginalView();
     }
   }
 
@@ -106,6 +150,67 @@ export struct PhotoWorkPage {
       try { pm.release(); } catch (_e) { /* ignore */ }
     }
     this.borderPms = [];
+  }
+
+  private releaseOriginal(): void {
+    for (const pm of this.originalPms) {
+      try { pm.release(); } catch (_e) { /* ignore */ }
+    }
+    this.originalPms = [];
+    this.originalPath = '';
+  }
+
+  /** 原图解码：走与边框预览同一条 EXIF 方向 + TaskPool 管线。 */
+  private async loadOriginal(): Promise<void> {
+    const record = this.record;
+    if (record === null || this.originalLoading || this.originalPms.length > 0) {
+      return;
+    }
+    this.originalLoading = true;
+    try {
+      const bytes = await this.svc.readImageBytes(record.localPath);
+      if (bytes === null) {
+        this.toast($r('app.string.work_original_failed'));
+        return;
+      }
+      const decoded = await this.svc.decodeImageBytes(bytes, PREVIEW_MAX_EDGE);
+      if (decoded === null) {
+        this.toast($r('app.string.work_original_failed'));
+        return;
+      }
+      if (this.destroyed || this.selected !== TAB_ORIGINAL) {
+        decoded.pixelMap.release();
+        return;
+      }
+      this.releaseOriginal();
+      this.originalPms = [decoded.pixelMap];
+      this.originalPath = record.localPath;
+      this.originalW = decoded.displayW;
+      this.originalH = decoded.displayH;
+      this.viewW = this.originalW;
+      this.viewH = this.originalH;
+      this.pageKey++;
+    } finally {
+      this.originalLoading = false;
+    }
+  }
+
+  private applyOriginalView(): void {
+    if (this.originalPms.length === 0) {
+      return;
+    }
+    this.viewW = this.originalW;
+    this.viewH = this.originalH;
+    this.pageKey++;
+  }
+
+  private applyBorderView(): void {
+    if (this.borderPms.length === 0) {
+      return;
+    }
+    this.viewW = this.borderW;
+    this.viewH = this.borderH;
+    this.pageKey++;
   }
 
   private async loadBorder(): Promise<void> {
@@ -147,6 +252,14 @@ export struct PhotoWorkPage {
         }
         this.releaseBorder();
         this.borderPms = [pm];
+        try {
+          const info = pm.getImageInfoSync();
+          this.borderW = info.size.width;
+          this.borderH = info.size.height;
+        } catch (_e) {
+          // 拿不到尺寸时保留上一张的几何，不让缩放层除零
+        }
+        this.applyBorderView();
         return;
       }
     } finally {
@@ -160,7 +273,15 @@ export struct PhotoWorkPage {
     }
     this.selected = index;
     if (index === TAB_BORDER) {
-      this.loadBorder();
+      if (this.borderPms.length > 0) {
+        this.applyBorderView();
+      } else {
+        this.loadBorder();
+      }
+    } else if (this.originalPms.length > 0) {
+      this.applyOriginalView();
+    } else {
+      this.loadOriginal();
     }
   }
 
@@ -174,7 +295,7 @@ export struct PhotoWorkPage {
     param['filename'] = record.filename;
     param['size'] = record.size;
     param['captureDate'] = record.captureDate !== undefined ? record.captureDate : '';
-    this.pageInfos.pushPath({ name: 'BorderEditorPage', param: param });
+    this.pageStack.pushPath({ name: 'BorderEditorPage', param: param });
   }
 
   private async share(): Promise<void> {
@@ -415,12 +536,11 @@ export struct PhotoWorkPage {
   }
 
   build() {
-    NavDestination() {
-      Column() {
+    Column() {
         PageHeader({
           title: $r('app.string.work_title'),
           subtitle: this.record !== null ? this.record.filename : '',
-          onBack: () => { this.pageInfos.pop(); }
+          onBack: () => { this.onBack(); }
         })
 
         if (this.record === null) {
@@ -443,15 +563,33 @@ export struct PhotoWorkPage {
 
           Stack() {
             if (this.selected === TAB_ORIGINAL) {
-              Image(this.record.localPath)
-                .width('100%')
-                .height('100%')
-                .objectFit(ImageFit.Contain)
+              if (this.originalPms.length > 0) {
+                ZoomableImage({
+                  pixelMap: this.originalPms[0],
+                  photoW: this.viewW,
+                  photoH: this.viewH,
+                  pageKey: this.pageKey
+                })
+              } else {
+                Column({ space: 10 }) {
+                  if (this.originalLoading) {
+                    LoadingProgress()
+                      .width(36)
+                      .height(36)
+                      .color($r('app.color.primary'))
+                  }
+                  Text($r('app.string.work_loading'))
+                    .fontSize(FontSize.Caption)
+                    .fontColor($r('app.color.text_secondary'))
+                }
+              }
             } else if (this.borderPms.length > 0) {
-              Image(this.borderPms[0])
-                .width('100%')
-                .height('100%')
-                .objectFit(ImageFit.Contain)
+              ZoomableImage({
+                pixelMap: this.borderPms[0],
+                photoW: this.viewW,
+                photoH: this.viewH,
+                pageKey: this.pageKey
+              })
             } else {
               Column({ space: 10 }) {
                 if (this.borderLoading) {
@@ -470,6 +608,8 @@ export struct PhotoWorkPage {
           .layoutWeight(1)
           .padding({ left: 16, right: 16, top: 4, bottom: 8 })
           .borderRadius(Radius.Inner)
+          // 放大/拖动时图片不能画到标题栏或操作栏上
+          .clip(true)
 
           this.ActionBarHost()
         }
@@ -477,20 +617,5 @@ export struct PhotoWorkPage {
       .width('100%')
       .height('100%')
       .backgroundColor($r('app.color.bg_page'))
-    }
-    .hideTitleBar(true)
-    .backgroundColor($r('app.color.bg_page'))
-    .onReady((context: NavDestinationContext) => {
-      this.pageInfos = context.pathStack;
-      const param = context.pathInfo?.param as Record<string, Object> | undefined;
-      if (param !== undefined && param !== null) {
-        const key = param['downloadKey'] as string;
-        this.downloadKey = key !== undefined ? key : '';
-      }
-      this.refresh();
-    })
-    .onShown((_reason: VisibilityChangeReason) => {
-      this.refresh();
-    })
   }
 }
