@@ -16,7 +16,7 @@ import { DownloadRecord } from '../model/PhotoEntry';
 import { AlbumGroup, AlbumGroupUtil } from '../utils/AlbumGroupUtil';
 import { GalleryZoom } from '../utils/GalleryZoom';
 import { titleBarTotalVp } from '../utils/TitleBarMetrics';
-import { FontSize, IconSize, Radius } from '../utils/UiTokens';
+import { FontSize, IconSize } from '../utils/UiTokens';
 import { formatDateParts } from '../utils/DateTimeText';
 
 class AlbumFlatItem {
@@ -149,14 +149,13 @@ export struct SavedPhotosGrid {
 
   @Builder
   AlbumCell(record: DownloadRecord) {
-    // 自定义组件不能直接链式挂通用属性，外面包一层 Stack 承载尺寸与点击。
+    // 尺寸、直角、贴边与相机侧画廊完全一致；自定义组件不能直接挂通用属性，
+    // 外面包一层 Stack 只为承载 layoutWeight / aspectRatio / onClick。
     Stack() {
       AlbumThumb({ record: record })
     }
     .layoutWeight(1)
     .aspectRatio(1)
-    .borderRadius(Radius.Chip)
-    .clip(true)
     .onClick(() => { this.onOpen(record.key); })
   }
 
@@ -320,39 +319,35 @@ struct AlbumThumb {
   }
 
   build() {
+    // 与相机侧 `ThumbImage` 同一套格子：铺满、Cover、无底色、无圆角。
+    // 有边框时先显示原图，小图就绪后整格换成边框版（不改变任何布局）。
     Stack() {
-      Row()
-        .width('100%')
-        .height('100%')
-        .backgroundColor($r('app.color.control_track'))
       if (this.record.localPath !== '') {
         Image(this.record.localPath)
           .width('100%')
           .height('100%')
-          .objectFit(ImageFit.Contain)
+          .objectFit(ImageFit.Cover)
           .draggable(false)
+      } else if (this.borderUri === '') {
+        Column() {
+          SymbolGlyph($r('sys.symbol.camera'))
+            .fontSize(IconSize.Nav)
+            .fontColor([$r('app.color.text_tertiary')])
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor($r('app.color.thumbnail_placeholder'))
       }
       if (this.borderUri !== '') {
         Image(this.borderUri)
           .width('100%')
           .height('100%')
-          .objectFit(ImageFit.Contain)
+          .objectFit(ImageFit.Cover)
           .draggable(false)
-      }
-      if (hasBorder(this.record) && this.borderUri === '') {
-        // 边框小图还在渲染：左下角给一个安静的提示，避免用户以为边框丢了。
-        Text($r('app.string.work_border'))
-          .fontSize(FontSize.Nano)
-          .fontColor($r('app.color.text_on_dark'))
-          .padding({ left: 5, right: 5, top: 1, bottom: 1 })
-          .backgroundColor($r('app.color.scrim'))
-          .borderRadius(6)
-          .position({ left: 5, bottom: 5 })
       }
     }
     .width('100%')
     .height('100%')
-    .borderRadius(Radius.Chip)
-    .clip(true)
   }
 }

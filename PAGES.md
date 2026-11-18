@@ -38,8 +38,9 @@ NavDestination，标签页容器。持有标签状态、下载进度、已下载
     「走走拍拍」，否则回「画廊」空态。切来源时退出多选，避免底部下载栏留在相册上。
 - **保存照片的网格**：按拍摄日期分组（没有 `captureDate` 时用下载时间），**一张照片只出现一次**；
   有边框时直接显示边框版缩略图（`BorderThumbCache` 按参数渲染 480px 小图写进
-  `filesDir/border_thumbs`），没有边框才显示原图。缩略图用 `ImageFit.Contain` + 中性色底，
-  保证边框不被方形格子裁掉；点开进 `PhotoWorkPage`。
+  `filesDir/border_thumbs`），没有边框才显示原图。**网格必须和相机侧画廊完全同一套**：
+  贴边、方形、`ImageFit.Cover`、无圆角、无额外底色、同一间距；边框版缩略图因此会按方形
+  裁切，完整边框在点开后的详情页看。点开进 `PhotoWorkPage`。
   **数据源仍是下载注册表，不是遍历系统图库**：应用没有 `READ_IMAGEVIDEO`，无法枚举整个
   「来自应用 → 走走拍拍」相册；记录里的 `localPath` 是应用自己保存/建记录时的 URI。
   记录被系统图库删掉时由 `missingSince` 过滤掉。**设置里不再有「应用相册」入口，
