@@ -3207,7 +3207,9 @@ export struct PhotoViewerScreen {
             systemMaterial: GlassEffect.material(new uiMaterial.ImmersiveMaterial({
               style: uiMaterial.ImmersiveStyle.REGULAR,
               interactive: true,
-              materialColor: $r('app.color.viewer_material_tint')
+              materialColor: $r('app.color.viewer_material_tint'),
+              // 与 PhotoWorkPage 同因：胶囊贴着 Tabs 底边，材质投影会被截成一条灰带
+              applyShadow: false
             }))
           })
         }

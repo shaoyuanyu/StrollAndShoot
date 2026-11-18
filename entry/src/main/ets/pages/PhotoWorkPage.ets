@@ -297,7 +297,10 @@ export struct PhotoWorkPage {
         // 避免模拟器 GPU 画不出磨砂着色器时整屏乱花。
         systemMaterial: GlassEffect.material(new uiMaterial.ImmersiveMaterial({
           style: uiMaterial.ImmersiveStyle.REGULAR,
-          interactive: true
+          interactive: true,
+          // 这颗胶囊只有 56vp 高，材质自带的投影在 Tabs 边界处会截成一条
+          // 硬边灰带（真机与模拟器都能看到）；操作栏本身不靠投影分层，关掉。
+          applyShadow: false
         }))
       })
     }
