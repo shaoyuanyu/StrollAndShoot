@@ -2054,7 +2054,7 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   单击照片仍然显隐标题栏 / 缩略图条 / 操作栏。
 - **详情面板（2026-11-18 补齐）**：相机与 saved 共用同一个 `bindSheet` 详情页，
   info 按钮和上滑都能打开。saved 的行来自 `DownloadRecord`：文件名、拍摄时间、
-  原图尺寸（打开前同步读文件头）、文件大小、格式、相机（`cameraMake + cameraModel`，
+  原图尺寸（打开后异步读文件头，`DetailValueRow` 组件会跟着刷新）、文件大小、格式、相机（`cameraMake + cameraModel`，
   没有就退回 `DownloadRecord.border` 里的品牌/型号）、位置（`GpsRecorder` 按
   `captureDate` 找最近点，有轨迹时同样可以点进当天轨迹页）。
 - **原图 / 边框页签**：固定在主 Swiper 上方（不随照片翻页），只在「当前这张有边框」时

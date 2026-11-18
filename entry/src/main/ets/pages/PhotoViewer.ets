@@ -484,6 +484,31 @@ export function PhotoViewerScreenBuilder() {
 }
 
 @ComponentV2
+struct DetailValueRow {
+  @Param label: ResourceStr = '';
+  @Param value: ResourceStr = '';
+
+  build() {
+    Row({ space: 16 }) {
+      Text(this.label)
+        .fontSize(FontSize.Body)
+        .fontColor($r('app.color.text_secondary'))
+        .width(88)
+        .flexShrink(0)
+      Text(this.value)
+        .fontSize(FontSize.Body)
+        .fontColor($r('app.color.text_primary'))
+        .layoutWeight(1)
+        .maxLines(3)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+    .padding({ top: 12, bottom: 12 })
+  }
+}
+
+@ComponentV2
 export struct PhotoViewerScreen {
   // Navigation
   private pageInfos: NavPathStack = new NavPathStack();
@@ -2481,9 +2506,8 @@ export struct PhotoViewerScreen {
       } else {
         this.photoTrack = null;
       }
-      // 在打开面板前同步取尺寸：DetailRow 是 @Builder，值参数不会随
-      // 异步 @Local 更新重算，必须先把 text 准备好。
-      this.savedResolutionText = this.readSavedResolutionSync(record);
+      this.savedResolutionText = '';
+      this.loadSavedResolution(record, record.key);
       this.detailsOpen = true;
       return;
     }
@@ -2501,21 +2525,23 @@ export struct PhotoViewerScreen {
     this.detailsOpen = true;
   }
 
-  /** saved 原图尺寸：同步读文件头，失败返回空串。 */
-  private readSavedResolutionSync(record: DownloadRecord): string {
+  /** saved 原图尺寸：异步读文件头，失败就留空。 */
+  private async loadSavedResolution(record: DownloadRecord, key: string): Promise<void> {
     if (record.localPath === '') {
-      return '';
+      return;
     }
     let src: image.ImageSource | null = null;
     let file: fileIo.File | null = null;
     try {
       // 保存后的记录是 file://media/...，ImageSource 直接吃 URI 读不到，
       // 必须先拿 fd；这和 CameraService.readImageBytes 的入口一致。
-      file = fileIo.openSync(record.localPath, fileIo.OpenMode.READ_ONLY);
+      file = await fileIo.open(record.localPath, fileIo.OpenMode.READ_ONLY);
       src = image.createImageSource(file.fd);
-      const info = src.getImageInfoSync();
-      if (info.size.width > 0 && info.size.height > 0) {
-        return `${info.size.width} × ${info.size.height}`;
+      const info = await src.getImageInfo();
+      const current = this.currentSavedRecord();
+      if (this.savedMode && current !== null && current.key === key &&
+          info.size.width > 0 && info.size.height > 0) {
+        this.savedResolutionText = `${info.size.width} × ${info.size.height}`;
       }
     } catch (_e) {
       // 相册 URI 暂不可读时详情保持空白，不影响面板
@@ -2527,7 +2553,6 @@ export struct PhotoViewerScreen {
         try { fileIo.closeSync(file); } catch (_e3) { /* ignore */ }
       }
     }
-    return '';
   }
 
   private detailFormatText(): string {
@@ -2581,26 +2606,6 @@ export struct PhotoViewerScreen {
     }, 250);
   }
 
-  @Builder
-  DetailRow(label: ResourceStr, value: ResourceStr) {
-    Row({ space: 16 }) {
-      Text(label)
-        .fontSize(FontSize.Body)
-        .fontColor($r('app.color.text_secondary'))
-        .width(88)
-        .flexShrink(0)
-      Text(value)
-        .fontSize(FontSize.Body)
-        .fontColor($r('app.color.text_primary'))
-        .layoutWeight(1)
-        .maxLines(3)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }
-    .width('100%')
-    .alignItems(VerticalAlign.Top)
-    .padding({ top: 12, bottom: 12 })
-  }
-
   /**
    * 详情面板参数。
    *
@@ -2637,17 +2642,17 @@ export struct PhotoViewerScreen {
 
       Scroll() {
         Column() {
-          this.DetailRow($r('app.string.viewer_detail_filename'), this.getCurrentFilename())
+          DetailValueRow({ label: $r('app.string.viewer_detail_filename'), value: this.getCurrentFilename() })
           Divider().color($r('app.color.divider'))
-          this.DetailRow($r('app.string.viewer_detail_capture'), this.getMainTitle())
+          DetailValueRow({ label: $r('app.string.viewer_detail_capture'), value: this.getMainTitle() })
           Divider().color($r('app.color.divider'))
-          this.DetailRow($r('app.string.viewer_detail_resolution'), this.detailResolutionText())
+          DetailValueRow({ label: $r('app.string.viewer_detail_resolution'), value: this.detailResolutionText() })
           Divider().color($r('app.color.divider'))
-          this.DetailRow($r('app.string.viewer_detail_size'), this.getCurrentSizeText())
+          DetailValueRow({ label: $r('app.string.viewer_detail_size'), value: this.getCurrentSizeText() })
           Divider().color($r('app.color.divider'))
-          this.DetailRow($r('app.string.viewer_detail_format'), this.detailFormatText())
+          DetailValueRow({ label: $r('app.string.viewer_detail_format'), value: this.detailFormatText() })
           Divider().color($r('app.color.divider'))
-          this.DetailRow($r('app.string.viewer_detail_camera'), this.getCameraText())
+          DetailValueRow({ label: $r('app.string.viewer_detail_camera'), value: this.getCameraText() })
           Divider().color($r('app.color.divider'))
           if (this.photoTrack !== null) {
             Column({ space: 8 }) {
@@ -2695,7 +2700,7 @@ export struct PhotoViewerScreen {
             }
             .width('100%')
           } else {
-            this.DetailRow($r('app.string.viewer_detail_location'), this.detailLocationText())
+            DetailValueRow({ label: $r('app.string.viewer_detail_location'), value: this.detailLocationText() })
           }
         }
         .width('100%')
