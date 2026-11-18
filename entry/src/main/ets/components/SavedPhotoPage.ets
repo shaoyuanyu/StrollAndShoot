@@ -11,6 +11,7 @@ import { image } from '@kit.ImageKit';
 import { common } from '@kit.AbilityKit';
 import { CameraService } from '../services/CameraService';
 import { BorderWorkRenderer } from '../services/BorderWorkRenderer';
+import { BorderThumbCache } from '../services/BorderThumbCache';
 import { PhotoWorkService } from '../services/PhotoWorkService';
 import { DownloadRecord } from '../model/PhotoEntry';
 import { ZoomableImage } from '../components/ZoomableImage';
@@ -64,6 +65,10 @@ export struct SavedPhotoPage {
   @Local record: DownloadRecord = EMPTY_SAVED_RECORD;
   @Local originalPms: image.PixelMap[] = [];
   @Local borderPms: image.PixelMap[] = [];
+  /** 网格已经生成好的 480px 边框小图：高分辨率渲染完成前先顶上来。 */
+  @Local previewUri: string = '';
+  /** 是否已经查过边框小图缓存：查之前先别急着解原图大图。 */
+  @Local previewChecked: boolean = false;
   @Local viewW: number = 1;
   @Local viewH: number = 1;
   /** 换版本 / 换图时 +1，让 ZoomableImage 复位到 1x。 */
@@ -88,6 +93,8 @@ export struct SavedPhotoPage {
       return;
     }
     this.pageKey++;
+    // 重新变为当前页时再查一次缓存：期间网格可能已经生成边框小图。
+    this.previewChecked = false;
     this.sync(false);
   }
 
@@ -194,6 +201,8 @@ export struct SavedPhotoPage {
       this.originalH = 1;
       this.borderW = 1;
       this.borderH = 1;
+      this.previewUri = '';
+      this.previewChecked = false;
       this.pageKey++;
     }
     if (force) {
@@ -203,6 +212,8 @@ export struct SavedPhotoPage {
     }
     const sel = this.effectiveSelected();
     if (sel === SAVED_TAB_BORDER) {
+      // 先用网格已经生成的 480px 边框小图顶上，再等高分辨率渲染。
+      this.loadPreview();
       if (this.borderPms.length > 0 && !force) {
         this.applyView(this.borderW, this.borderH);
       } else {
@@ -265,6 +276,32 @@ export struct SavedPhotoPage {
     }
   }
 
+  /**
+   * 立刻取网格已经缓存好的 480px 边框小图，作为高分辨率渲染前的占位。
+   *
+   * 这里只读缓存、不调用 `ensure()`：主图正在渲染 1600px 边框，再排几张
+   * 480px 合成会和它抢 CPU，反而更慢。网格可见的格子通常已经生成过小图。
+   */
+  private async loadPreview(): Promise<void> {
+    if (!this.active || this.destroyed || this.previewUri !== '' ||
+        !this.hasBorder() || this.borderPms.length > 0 ||
+        this.effectiveSelected() !== SAVED_TAB_BORDER) {
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!ctx) {
+      return;
+    }
+    const uri = await BorderThumbCache.getInstance().cachedUri(this.record, ctx);
+    if (!this.destroyed && this.active && this.borderPms.length === 0 &&
+        this.effectiveSelected() === SAVED_TAB_BORDER) {
+      if (uri !== '' && this.previewUri === '') {
+        this.previewUri = uri;
+      }
+      this.previewChecked = true;
+    }
+  }
+
   /** 边框实时渲染。onReady / onShown 的刷新与切换页签都会推进序号。 */
   private async loadBorder(): Promise<void> {
     if (this.borderLoading) {
@@ -314,16 +351,38 @@ export struct SavedPhotoPage {
 
   build() {
     Stack() {
-      // 解码完成前先用系统文件预览兜底：翻页时不会先看到一块空白。
-      if (this.shownPm() === null && this.record.localPath !== '') {
-        Image(this.record.localPath)
-          // 解码完成前先显示原文件：JPEG 的 EXIF 方向必须显式 AUTO，
-          // 否则竖拍照片在预览器里会先横着闪一下。
-          .orientation(ImageRotateOrientation.AUTO)
-          .draggable(false)
-          .objectFit(ImageFit.Contain)
-          .width('100%')
-          .height('100%')
+      // 高分辨率 PixelMap 就绪前先给一张便宜的占位图：
+      // 边框页优先用网格已经缓存的 480px 边框小图，原图页/无缓存时退回原文件。
+      if (this.shownPm() === null) {
+        if (this.effectiveSelected() === SAVED_TAB_BORDER && this.previewUri !== '') {
+          Image(this.previewUri)
+            .orientation(ImageRotateOrientation.AUTO)
+            .sourceSize({ width: 720, height: 720 })
+            .draggable(false)
+            .objectFit(ImageFit.Contain)
+            .width('100%')
+            .height('100%')
+        } else if (this.effectiveSelected() === SAVED_TAB_BORDER &&
+                   !this.previewChecked && this.active) {
+          // 当前页正在查缓存（通常几毫秒）：先空着，别急着解一张原图大图。
+          // 非当前页继续走下面的 240px 文件预览，左右滑时不会看到空白。
+          Column()
+            .width('100%')
+            .height('100%')
+        } else if (this.record.localPath !== '') {
+          Image(this.record.localPath)
+            // 显式 AUTO：JPEG 的 EXIF 方向默认不会被 Image 应用。
+            // 非当前页只按 240px 解码，避免 Swiper 预缓存的两侧页面各解一张大图。
+            .orientation(ImageRotateOrientation.AUTO)
+            .sourceSize({
+              width: this.active ? 960 : 240,
+              height: this.active ? 960 : 240
+            })
+            .draggable(false)
+            .objectFit(ImageFit.Contain)
+            .width('100%')
+            .height('100%')
+        }
       }
 
       if (this.shownPm() !== null) {
@@ -339,7 +398,10 @@ export struct SavedPhotoPage {
         })
       }
 
-      if (this.shownPm() === null && this.loadingNow()) {
+      // 只有连文件级占位都没有时才显示转圈；正常路径已经有便宜预览，
+      // 再盖一层 LoadingProgress 反而显得慢。
+      if (this.shownPm() === null && this.loadingNow() &&
+          this.previewUri === '' && this.record.localPath === '') {
         Column({ space: 8 }) {
           LoadingProgress()
             .width(IconSize.Empty)

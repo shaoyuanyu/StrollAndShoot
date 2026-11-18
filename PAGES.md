@@ -1993,6 +1993,9 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   是解码时已旋转的 PixelMap，所以这个问题只在「走走拍拍」的原图缩略图上暴露；
   边框小图由 `BorderWorkRenderer` 解码时已转正，AUTO 只是兜底。预览器的文件级
   兜底图与底部缩略图条也加了 AUTO。
+- **解码尺寸**：网格原图必须 `.sourceSize({ width: 480, height: 480 })`。格子只有
+  一百多 vp，按原图 6–8MB JPEG 解码再缩小会让首屏和滚动都变慢；相机侧用的是预解码
+  小图，所以这个成本只在相册网格里出现。
 - **边框缩略图**：`services/BorderThumbCache.ets` 按参数渲染最长边 480px 的 JPEG，
   写到 `filesDir/border_thumbs/<文件名>_<hash>.jpg`，网格用 `Image(file://…)` 显示。
   缓存键包含边框 JSON 的哈希，改边框后自动重建；目录最多 240 张，超过后按 mtime 删到 180 张。
@@ -2044,8 +2047,18 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
     `borderSeq`，把第一次渲染的结果判为过期。`loadBorder` 用串行循环丢弃过期结果并重新渲染，
     否则会永远停在「正在加载」。
 - **每页只解码当前页**：Swiper 会预缓存前后页，`SavedPhotoPage` 在 `active=false` 时
-  释放原图 / 边框的 PixelMap，只保留 `Image(record.localPath)` 的文件级预览；`active=true`
-  才解码原图（最长边 1600）或渲染边框。这样不会同时持有 6 套大图。
+  释放原图 / 边框的 PixelMap，文件级预览也只按 240px 解码；`active=true` 才解码原图
+  （最长边 1600）或渲染边框，文件级兜底按 960px 解码。这样不会同时持有 6 套大图，
+  也不会在打开时让两侧预缓存页各解一张原图。
+- **打开速度（2026-11-18）**：
+  - 首次 `onShown` 紧跟在 `onReady` 后，`onReady` 已经建好记录列表，首次显示不再重复
+    `getDownloadRecords()` + 排序 + 重置 Swiper；
+  - 默认边框页先用 `BorderThumbCache.cachedUri()` 的 480px 边框小图占位，再等
+    `BorderWorkRenderer` 渲染 1600px；查缓存期间（几毫秒）不启动原图大图解码；
+  - 底部缩略图条只有中心项 `ensure()` 生成边框小图，两侧格子先显示原图，避免一进预览器
+    就排队 9 张 480px 合成、和主图 1600px 渲染抢 CPU；
+  - 原图页 / 无缓存边框页的文件级预览用 `sourceSize` 限制解码尺寸，高分辨率 PixelMap
+    就绪后替换。
 - **图片层与缩放**：共享 `components/ZoomableImage.ets`——和相机侧预览器同一套
   **双击 2.5x / 捏合 / 放大后拖动**。切换页签或翻页时 `pageKey` 复位到 1x；放大状态通过
   `onZoomChange` 回报给预览器，主 Swiper 用 `disableSwipe(isZoomed)` 避免拖动被识别成翻页；

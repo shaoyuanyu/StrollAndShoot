@@ -327,6 +327,8 @@ struct AlbumThumb {
           // Image 默认按 UP 显示，忽略 JPEG 的 EXIF Orientation；相机照片
           // 的缩略图是解码后已旋转的 PixelMap，这里必须显式 AUTO 才对得上。
           .orientation(ImageRotateOrientation.AUTO)
+          // 网格格子只有几百 px，按原图尺寸解码 6–8MB JPEG 会拖慢首屏。
+          .sourceSize({ width: 480, height: 480 })
           .width('100%')
           .height('100%')
           .objectFit(ImageFit.Cover)
@@ -346,6 +348,7 @@ struct AlbumThumb {
         Image(this.borderUri)
           // 边框小图由 BorderWorkRenderer 解码时已转正；AUTO 只是兜底。
           .orientation(ImageRotateOrientation.AUTO)
+          .sourceSize({ width: 480, height: 480 })
           .width('100%')
           .height('100%')
           .objectFit(ImageFit.Cover)

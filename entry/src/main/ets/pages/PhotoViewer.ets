@@ -376,6 +376,14 @@ struct SavedThumbCellView {
     this.loadBorderUri();
   }
 
+  /** 只有当前格才值得现场渲染边框小图；两边的格子先显示原图，别抢主图渲染。 */
+  @Monitor('emphasized')
+  onEmphasisChanged(): void {
+    if (this.emphasized) {
+      this.loadBorderUri();
+    }
+  }
+
   private async loadBorderUri(): Promise<void> {
     if (this.placeholder || !PhotoWorkService.hasBorder(this.record)) {
       return;
@@ -387,6 +395,9 @@ struct SavedThumbCellView {
     if (this.destroyed) { return; }
     if (cached !== '') {
       this.borderUri = cached;
+      return;
+    }
+    if (!this.emphasized) {
       return;
     }
     const uri = await cache.ensure(this.record, ctx);
@@ -403,6 +414,7 @@ struct SavedThumbCellView {
             Image(this.record.localPath)
               // 缩略图条里的原图：JPEG EXIF 方向显式 AUTO，和网格/相机缩略图一致。
               .orientation(ImageRotateOrientation.AUTO)
+              .sourceSize({ width: 240, height: 240 })
               .draggable(false)
               .objectFit(ImageFit.Cover)
               .width('100%').height('100%')
@@ -410,6 +422,7 @@ struct SavedThumbCellView {
           if (this.borderUri !== '') {
             Image(this.borderUri)
               .orientation(ImageRotateOrientation.AUTO)
+              .sourceSize({ width: 240, height: 240 })
               .draggable(false)
               .objectFit(ImageFit.Cover)
               .width('100%').height('100%')
@@ -473,6 +486,8 @@ export struct PhotoViewerScreen {
   @Local savedStripVersion: number = 0;
   /** 预览器 onShown 时递增，通知当前页重新取记录（从边框编辑返回）。 */
   @Local savedRefreshVersion: number = 0;
+  /** 首次 onShown 紧跟在 onReady 后：记录已经初始化过，不要再整份重取一次。 */
+  private savedFirstShow: boolean = true;
   /** 转场期间共享层显示的照片（push 用缩略图；pop 用当前已解码的位图）。 */
   private morphPm: image.PixelMap | null = null;
   /** 返回动画的终点（当前照片在画廊里的矩形），由 handleBack / startPopRect 计算。 */
@@ -3469,6 +3484,11 @@ export struct PhotoViewerScreen {
     })
     .onShown((_reason: VisibilityChangeReason) => {
       if (this.savedMode) {
+        if (this.savedFirstShow) {
+          // onReady 已经按 downloadKey 建好列表；首次显示不再重复克隆/排序。
+          this.savedFirstShow = false;
+          return;
+        }
         this.refreshSavedRecords();
       }
     })
