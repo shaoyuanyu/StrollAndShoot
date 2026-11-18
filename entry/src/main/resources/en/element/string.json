@@ -37,6 +37,10 @@
       "value": "All"
     },
     {
+      "name": "common_current",
+      "value": "Current"
+    },
+    {
       "name": "tab_gallery",
       "value": "Gallery"
     },
@@ -2901,48 +2905,16 @@
       "value": "Save cancelled"
     },
     {
-      "name": "settings_downloads",
-      "value": "App Album"
+      "name": "album_title",
+      "value": "Stroll & Shoot"
     },
     {
-      "name": "settings_downloads_subtitle",
-      "value": "Originals & frames, share or save"
+      "name": "album_empty_title",
+      "value": "No saved photos yet"
     },
     {
-      "name": "downloads_title",
-      "value": "App Album"
-    },
-    {
-      "name": "downloads_subtitle",
-      "value": "%1$d photos"
-    },
-    {
-      "name": "downloads_hint",
-      "value": "Tap a photo to see the original and the frame; share or save them"
-    },
-    {
-      "name": "downloads_empty",
-      "value": "The App Album is empty"
-    },
-    {
-      "name": "downloads_empty_hint",
+      "name": "album_empty_hint",
       "value": "Photos you download or frame will appear here"
-    },
-    {
-      "name": "downloads_load_more",
-      "value": "Load more (%1$d left)"
-    },
-    {
-      "name": "downloads_bordered",
-      "value": "Framed"
-    },
-    {
-      "name": "downloads_plain",
-      "value": "Original only"
-    },
-    {
-      "name": "downloads_status",
-      "value": "%1$s · %2$s"
     },
     {
       "name": "border_updated",

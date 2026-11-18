@@ -76,6 +76,12 @@ export struct MainScreen {
   private cameraMenuTimer: number = -1;
   @Local gallerySelectMode: boolean = false;
   @Local galleryFilter: string = '';
+  /** 画廊来源：'camera'（相机里的照片）/ 'album'（走走拍拍里已保存的照片）。 */
+  @Local gallerySource: string = 'camera';
+  /** 已保存照片数量；标题与来源下拉都靠它，不能每帧克隆整份记录。 */
+  @Local albumCount: number = 0;
+  /** 相册网格刷新计数：保存、加/改边框、从详情页返回后 +1。 */
+  @Local albumRefreshVersion: number = 0;
   @Local exitSelectModeVersion: number = 0;
   @Local toggleSelectVersion: number = 0;
   /** 多选态：已选数量与可选项总数，由 GalleryPage 上报。 */
@@ -115,6 +121,9 @@ export struct MainScreen {
     this.currentTab = tab >= 0 && tab <= 2 ? tab : 1;
     this.visualTab = this.currentTab;
     this.galleryFilter = this.uiState.galleryFilter;
+    this.albumCount = this.svc.getDownloadRecordCount();
+    // 没连相机时先停在「走走拍拍」；相机接上后由 @Monitor('svc.connected') 切回相机。
+    this.gallerySource = (!this.svc.connected && this.albumCount > 0) ? 'album' : 'camera';
     // 智感握姿：订阅握持手，下载浮岛贴到拇指易触及的一侧。
     // 机型不支持时服务内部会静默降级为固定右侧。
     HandednessService.getInstance().start();
@@ -171,6 +180,23 @@ export struct MainScreen {
     this.menuCameras = [];
     this.menuCardWidth = 0;
     this.titleSwapOpacity = 1;
+  }
+
+  /**
+   * 相机连接状态变化：连接后画廊默认回到相机；断开后若「走走拍拍」有照片，
+   * 停在相册，否则回到「画廊」空态。
+   */
+  @Monitor('svc.connected')
+  onCameraConnectionChanged(): void {
+    this.syncAlbumCount(false);
+    if (this.svc.connected) {
+      this.gallerySource = 'camera';
+    } else {
+      this.gallerySource = this.albumCount > 0 ? 'album' : 'camera';
+      if (this.gallerySelectMode) {
+        this.exitSelectMode();
+      }
+    }
   }
 
   /** 扫描完成 / Phase 0 部署后刷新“已下载”标记；筛选格式消失时回到“全部”。 */
@@ -321,13 +347,78 @@ export struct MainScreen {
    * 的做法（把型号当页首主标题）。
    */
   private tabTitle(): ResourceStr {
-    if (this.visualTab === 0) return $r('app.string.tab_gallery');
+    if (this.visualTab === 0) return this.galleryTitle();
     if (this.visualTab === 1) {
       const label = cameraStandeeLabel(this.svc.cameraModel);
       if (label !== '') return label;
       return $r('app.string.tab_camera');
     }
     return $r('app.string.tab_settings');
+  }
+
+  /**
+   * 画廊标题：连上相机时是品牌+机型；否则有保存照片时是「走走拍拍」，
+   * 一张都没有时退回「画廊」空态。
+   */
+  private galleryTitle(): ResourceStr {
+    if (this.gallerySource === 'album') {
+      return $r('app.string.album_title');
+    }
+    if (this.svc.connected) {
+      const label = cameraStandeeLabel(this.svc.cameraModel);
+      return label !== '' ? label : $r('app.string.tab_gallery');
+    }
+    return this.albumCount > 0 ? $r('app.string.album_title') : $r('app.string.tab_gallery');
+  }
+
+  /** 来源下拉里的相机项：型号；认不出时写「相机」。 */
+  private galleryCameraLabel(): ResourceStr {
+    const label = cameraStandeeLabel(this.svc.cameraModel);
+    return label !== '' ? label : $r('app.string.tab_camera');
+  }
+
+  /** 同时有相机照片与已保存照片时，标题旁才出现来源下拉。 */
+  private gallerySourceMenuVisible(): boolean {
+    return this.visualTab === 0 && this.svc.connected && this.albumCount > 0;
+  }
+
+  /**
+   * 切换画廊来源。切走时退出多选：多选只对相机照片有意义，切到相册后
+   * 底部操作栏和选中集都不该留在页面上。
+   */
+  private switchGallerySource(source: string): void {
+    if (this.gallerySource === source) {
+      return;
+    }
+    this.gallerySource = source;
+    if (this.gallerySelectMode) {
+      this.exitSelectMode();
+    }
+  }
+
+  /** 打开「走走拍拍」里的一张照片（详情页仍保留原图 / 边框两版）。 */
+  private openAlbumWork(key: string): void {
+    const param: Record<string, Object> = {};
+    param['downloadKey'] = key;
+    this.pageInfos.pushPath({ name: 'PhotoWorkPage', param: param });
+  }
+
+  /** 重新数一遍相册照片；数量变了才让网格重建，避免扫描每帧都刷相册。 */
+  private syncAlbumCount(forceRefresh: boolean): void {
+    const count = this.svc.getDownloadRecordCount();
+    if (count !== this.albumCount) {
+      this.albumCount = count;
+      this.albumRefreshVersion++;
+    } else if (forceRefresh) {
+      this.albumRefreshVersion++;
+    }
+    if (!this.svc.connected) {
+      this.gallerySource = this.albumCount > 0 ? 'album' : 'camera';
+    } else if (this.albumCount === 0 && this.gallerySource === 'album') {
+      // 相册里已经没有可展示的照片时，来源下拉会一起消失；先回到相机侧，
+      // 免得用户停在「走走拍拍」空态又切不回去。
+      this.gallerySource = 'camera';
+    }
   }
 
   /**
@@ -416,6 +507,42 @@ export struct MainScreen {
     if (index >= 0 && index < list.length) {
       this.galleryFilter = list[index];
       this.uiState.galleryFilter = this.galleryFilter;
+    }
+  }
+
+  /** 画廊标题旁的下拉箭头：切换「相机照片 / 走走拍拍」。 */
+  @Builder
+  GallerySourceButton() {
+    Button({ type: ButtonType.Circle, stateEffect: true }) {
+      SymbolGlyph($r('sys.symbol.chevron_down'))
+        .fontSize(16)
+        .fontColor([$r('app.color.text_primary')])
+    }
+    .width(28)
+    .height(28)
+    .margin({ left: 4 })
+    .backgroundColor(Color.Transparent)
+    .responseRegion({ x: -8, y: -8, width: 44, height: 44 })
+    .bindMenu(this.GallerySourceMenu)
+  }
+
+  /**
+   * 来源菜单：当前来源在右侧标「当前」。菜单交给系统（bindMenu），标题栏
+   * 不用为它加高，打开时也不铺遮罩，点空白处自然收起。
+   */
+  @Builder
+  GallerySourceMenu() {
+    Menu() {
+      MenuItem({
+        content: this.galleryCameraLabel(),
+        labelInfo: this.gallerySource === 'camera' ? $r('app.string.common_current') : ''
+      })
+        .onClick(() => { this.switchGallerySource('camera'); })
+      MenuItem({
+        content: $r('app.string.album_title'),
+        labelInfo: this.gallerySource === 'album' ? $r('app.string.common_current') : ''
+      })
+        .onClick(() => { this.switchGallerySource('album'); })
     }
   }
 
@@ -737,7 +864,7 @@ export struct MainScreen {
         // 标题停在状态栏下方（渐隐区顶部），衰减在标题下方继续
         Blank().height(titleBarInsetVp() - TITLE_BAR_HEIGHT)
 
-        if (this.visualTab === 0 && this.gallerySelectMode) {
+        if (this.visualTab === 0 && this.gallerySource === 'camera' && this.gallerySelectMode) {
           this.SelectTitleRow()
         } else {
           this.NormalTitleRow()
@@ -753,7 +880,7 @@ export struct MainScreen {
       // 底部 —— 组件树的归属还在标题栏内，材质就还是真的。
       // position 的原点是标题栏顶部（也是屏幕顶部，因为 windowLayoutFullScreen），
       // 所以这里可以直接用屏幕绝对坐标。
-      if (this.visualTab === 0) {
+      if (this.visualTab === 0 && this.gallerySource === 'camera') {
         if (this.downloadProgress !== null && this.downloadProgress.phase !== 'idle') {
           // 自定义组件不能直接链式挂通用属性，包一层 Column 承载 position / 材质
           Column() {
@@ -876,7 +1003,12 @@ export struct MainScreen {
    * 字体时引擎回退到默认字体，不会报错。
    */
   private titleFontFamily(): string {
-    if (this.visualTab === 1 && cameraStandeeLabel(this.svc.cameraModel) !== '') return 'serif';
+    const label = cameraStandeeLabel(this.svc.cameraModel);
+    if (this.visualTab === 1 && label !== '') return 'serif';
+    if (this.visualTab === 0 && this.gallerySource === 'camera' && this.svc.connected
+      && label !== '') {
+      return 'serif';
+    }
     return 'HarmonyOS Sans';
   }
 
@@ -910,6 +1042,10 @@ export struct MainScreen {
             .opacity(this.visualTab === 1 ? 0.7 : 1)
             .padding({ bottom: 5 })
             .flexShrink(0)
+        }
+        // 画廊的来源下拉紧跟在标题后面，和相机页的相机下拉同一位置
+        if (this.gallerySourceMenuVisible()) {
+          this.GallerySourceButton()
         }
       }
       // 相机页没有右侧操作，标题组不再吃掉整行宽度，下拉按钮才能紧跟在
@@ -953,7 +1089,7 @@ export struct MainScreen {
         .flexShrink(0)
       }
 
-      if (this.visualTab === 0 && this.svc.photos.length > 0) {
+      if (this.visualTab === 0 && this.gallerySource === 'camera' && this.svc.photos.length > 0) {
         if (this.settings.displayMode === 'file_first') {
           // 格式筛选用 Select（官方选择类控件）：点开是带勾选态的下拉菜单。
           // 以前是「点一下换下一个格式」的循环按钮，用户根本猜不到下一下会到哪。
@@ -1005,6 +1141,7 @@ export struct MainScreen {
 
   syncDownloadedKeys(): void {
     this.downloadedKeys = this.svc.getDownloadedKeys();
+    this.syncAlbumCount(false);
   }
 
   /**
@@ -1060,6 +1197,8 @@ export struct MainScreen {
           GalleryPage({
             downloadProgress: this.downloadProgress,
             downloadedKeys: this.downloadedKeys,
+            source: this.gallerySource,
+            albumRefreshVersion: this.albumRefreshVersion,
             galleryColumnCount: this.settings.galleryColumnCount,
             displayMode: this.settings.displayMode,
             filterValue: this.galleryFilter,
@@ -1075,6 +1214,7 @@ export struct MainScreen {
             galleryScrollHandle: this.galleryScrollHandle,
             selectAllVersion: this.selectAllVersion,
             downloadVersion: this.downloadVersion,
+            onAlbumOpen: (key: string) => { this.openAlbumWork(key); },
             onThumbClick: (_displayGroups: DisplayGroup[], index: number) => {
               const handle = _displayGroups[index].displayPhoto.handle;
               // Build handles array from visual order
@@ -1256,8 +1396,7 @@ export struct MainScreen {
             onOpenGpsManagement: () => { this.pageInfos.pushPath({ name: 'GpsManagementPage' }); },
             onOpenCacheManagement: () => { this.pageInfos.pushPath({ name: 'CacheManagementPage' }); },
             onOpenPairedCameras: () => { this.pageInfos.pushPath({ name: 'PairedCamerasPage' }); },
-            onOpenNikonCloud: () => { this.pageInfos.pushPath({ name: 'NikonCloudPage' }); },
-            onOpenDownloads: () => { this.pageInfos.pushPath({ name: 'DownloadsPage' }); }
+            onOpenNikonCloud: () => { this.pageInfos.pushPath({ name: 'NikonCloudPage' }); }
           })
         }
         .tabBar(this.TabItem($r('app.string.tab_settings'), $r('sys.symbol.gearshape'), 2))
@@ -1337,6 +1476,10 @@ export struct MainScreen {
       // Register empty callback to enable custom transitions from this page
       CustomTransition.getInstance().registerNavParam(this.pageId,
         (_isPush: boolean, _isExit: boolean, _proxy: NavigationTransitionProxy) => {}, 500);
+    })
+    // 从照片详情 / 边框编辑返回：边框参数可能刚改过，相册缩略图要重渲染。
+    .onShown((_reason: VisibilityChangeReason) => {
+      this.syncAlbumCount(true);
     })
     .onDisAppear(() => {
       CustomTransition.getInstance().unRegisterNavParam(this.pageId);

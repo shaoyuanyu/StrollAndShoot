@@ -7,6 +7,7 @@ import { titleBarTotalVp } from '../utils/TitleBarMetrics';
 import { FontSize, IconSize, Radius, pillRadius } from '../utils/UiTokens';
 import { formatDateParts } from '../utils/DateTimeText';
 import { FavoritesStore } from '../model/FavoritesStore';
+import { SavedPhotosGrid } from '../components/SavedPhotosGrid';
 
 /** 扫描浮卡占用的高度（vp）：列表用 contentStartOffset 让开这么多。 */
 const SCAN_CARD_INSET = 64;
@@ -75,6 +76,10 @@ export struct GalleryPage {
   /** 当前格式筛选，'' 表示全部。控件在标题栏，这里只负责过滤。 */
   @Param scroller: Scroller = new Scroller();
   @Param filterValue: string = '';
+  /** 'camera' 看相机里的照片；'album' 看「走走拍拍」里已保存的照片。 */
+  @Param source: string = 'camera';
+  /** 已保存照片的刷新计数：从详情页返回、保存/加边框后 +1。 */
+  @Param albumRefreshVersion: number = 0;
   @Local svc: CameraService = CameraService.getInstance();
   /** 收藏是本地持久化状态；读 keys 让页面订阅变化，收藏后回到画廊角标立即出现。 */
   @Local favStore: FavoritesStore = FavoritesStore.getInstance();
@@ -96,6 +101,8 @@ export struct GalleryPage {
   @Event onDownloadSelected: (handles: number[]) => void = (_h: number[]) => {};
   @Event onCancelDownload: () => void = () => {};
   @Event onSelectModeChange: (v: boolean) => void = (_v: boolean) => {};
+  /** 「走走拍拍」里点开一张照片（下载记录 key）。 */
+  @Event onAlbumOpen: (key: string) => void = (_key: string) => {};
   /** 把「已选数量 / 可选项总数」上报给标题栏，标题与全选按钮都依赖它。 */
   @Event onSelectionStats: (selected: number, selectable: number) => void =
     (_s: number, _t: number) => {};
@@ -869,7 +876,17 @@ export struct GalleryPage {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       Column() {
-      if (this.svc.photos.length === 0) {
+      if (this.source === 'album') {
+        Column() {
+          SavedPhotosGrid({
+            refreshVersion: this.albumRefreshVersion,
+            columnCount: this.galleryColumnCount,
+            onOpen: (key: string) => { this.onAlbumOpen(key); }
+          })
+        }
+        .width('100%')
+        .layoutWeight(1)
+      } else if (this.svc.photos.length === 0) {
         Column({ space: 12 }) {
           SymbolGlyph($r('sys.symbol.camera'))
             .fontSize(IconSize.Empty)
@@ -1015,8 +1032,8 @@ export struct GalleryPage {
       }
       .width('100%').height('100%')
 
-      // 扫描浮卡：放在列表之后绘制，永远盖在内容之上
-      if (this.topHeaderVisible()) {
+      // 扫描浮卡：放在列表之后绘制，永远盖在内容之上（相册模式没有扫描）
+      if (this.source !== 'album' && this.topHeaderVisible()) {
         Column() {
           this.ScanCard()
         }

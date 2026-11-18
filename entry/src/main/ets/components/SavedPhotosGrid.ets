@@ -1,0 +1,358 @@
+/**
+ * 「走走拍拍」相册网格。
+ *
+ * 与相机侧画廊同一套视觉：日期分组、方形格子、捏合换列、悬浮页签下方留白。
+ * 区别是数据来自 `DownloadRecord`（应用保存过的照片），并且**一张照片只出现一次**：
+ * 有边框时缩略图直接渲染边框版，不再把原图 / 边框拆成两条。
+ *
+ * 边框缩略图走 `BorderThumbCache`：按参数渲染一张 480px 小图写进 cacheDir，
+ * 网格里用 `Image(file://…)` 显示，滚动返回不重新渲染。
+ */
+import display from '@ohos.display';
+import { common } from '@kit.AbilityKit';
+import { CameraService } from '../services/CameraService';
+import { BorderThumbCache } from '../services/BorderThumbCache';
+import { DownloadRecord } from '../model/PhotoEntry';
+import { AlbumGroup, AlbumGroupUtil } from '../utils/AlbumGroupUtil';
+import { GalleryZoom } from '../utils/GalleryZoom';
+import { titleBarTotalVp } from '../utils/TitleBarMetrics';
+import { FontSize, IconSize, Radius } from '../utils/UiTokens';
+import { formatDateParts } from '../utils/DateTimeText';
+
+class AlbumFlatItem {
+  kind: 'header' | 'row' | 'tail' = 'tail';
+  dateKey: string = '';
+  rowRecords: DownloadRecord[] = [];
+  cols: number = 0;
+  padIndexes: number[] = [];
+
+  static tail(): AlbumFlatItem {
+    return new AlbumFlatItem();
+  }
+
+  static header(key: string): AlbumFlatItem {
+    const item = new AlbumFlatItem();
+    item.kind = 'header';
+    item.dateKey = key;
+    return item;
+  }
+
+  static row(records: DownloadRecord[], cols: number): AlbumFlatItem {
+    const item = new AlbumFlatItem();
+    item.kind = 'row';
+    item.rowRecords = records;
+    item.cols = cols > 0 ? cols : records.length;
+    const pads: number[] = [];
+    for (let i = records.length; i < item.cols; i++) {
+      pads.push(i);
+    }
+    item.padIndexes = pads;
+    return item;
+  }
+}
+
+function hasBorder(record: DownloadRecord): boolean {
+  return record.border !== undefined && record.border !== '';
+}
+
+@ComponentV2
+export struct SavedPhotosGrid {
+  @Param refreshVersion: number = 0;
+  @Param columnCount: number = -1;
+  @Event onOpen: (key: string) => void = (_key: string) => {};
+  @Local svc: CameraService = CameraService.getInstance();
+
+  @Local flatItems: AlbumFlatItem[] = [];
+  @Local appliedColumns: number = 0;
+  /** 每次重建 +1，编进 key，边框改过后缩略图单元格会重新走一遍缓存检查。 */
+  @Local gridVersion: number = 0;
+  @Local empty: boolean = false;
+
+  private groups: AlbumGroup[] = [];
+  private pinchScale: number = 1.0;
+  private pinchBaseScale: number = 1.0;
+  private viewWidthVp: number = 0;
+  private displayWidthVp: number = -1;
+
+  aboutToAppear(): void {
+    this.refresh();
+  }
+
+  @Monitor('refreshVersion')
+  onRefreshRequest(): void {
+    this.refresh();
+  }
+
+  @Monitor('columnCount')
+  onColumnSettingChanged(): void {
+    this.pinchScale = 1.0;
+    this.appliedColumns = 0;
+    this.refresh();
+  }
+
+  private getDisplayWidthVp(): number {
+    if (this.viewWidthVp > 0) return this.viewWidthVp;
+    if (this.displayWidthVp > 0) return this.displayWidthVp;
+    try {
+      const d = display.getDefaultDisplaySync();
+      this.displayWidthVp = d ? this.getUIContext().px2vp(d.width) : 360;
+    } catch (_e) {
+      this.displayWidthVp = 360;
+    }
+    return this.displayWidthVp;
+  }
+
+  private activeColumns(): number {
+    if (this.appliedColumns > 0) return this.appliedColumns;
+    return GalleryZoom.columnsForScale(this.getDisplayWidthVp(), this.columnCount, 1.0);
+  }
+
+  private activeGap(): number {
+    return GalleryZoom.gapForColumns(this.activeColumns());
+  }
+
+  private refresh(): void {
+    const records = this.svc.getDownloadRecords();
+    this.groups = AlbumGroupUtil.group(records);
+    this.empty = records.length === 0;
+    this.rebuild();
+  }
+
+  private rebuild(): void {
+    const cols = this.activeColumns();
+    const items: AlbumFlatItem[] = [];
+    for (const group of this.groups) {
+      items.push(AlbumFlatItem.header(group.key));
+      for (let i = 0; i < group.records.length; i += cols) {
+        items.push(AlbumFlatItem.row(group.records.slice(i, i + cols), cols));
+      }
+    }
+    items.push(AlbumFlatItem.tail());
+    this.flatItems = items;
+    this.gridVersion++;
+  }
+
+  private dateHeaderLabel(key: string): ResourceStr {
+    if (!key) return $r('app.string.gallery_unknown_date');
+    const y = Number(key.substring(0, 4));
+    const m = Number(key.substring(4, 6));
+    const d = Number(key.substring(6, 8));
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const target = new Date(y, m - 1, d);
+    const diffDays = Math.round((todayStart.getTime() - target.getTime()) / 86400000);
+    if (diffDays === 0) return $r('app.string.date_today');
+    if (diffDays === 1) return $r('app.string.date_yesterday');
+    const text = formatDateParts(y, m, d, y !== now.getFullYear());
+    return text !== '' ? text : $r('app.string.gallery_unknown_date');
+  }
+
+  @Builder
+  AlbumCell(record: DownloadRecord) {
+    // 自定义组件不能直接链式挂通用属性，外面包一层 Stack 承载尺寸与点击。
+    Stack() {
+      AlbumThumb({ record: record })
+    }
+    .layoutWeight(1)
+    .aspectRatio(1)
+    .borderRadius(Radius.Chip)
+    .clip(true)
+    .onClick(() => { this.onOpen(record.key); })
+  }
+
+  @Builder
+  PadCell() {
+    Row()
+      .layoutWeight(1)
+      .aspectRatio(1)
+  }
+
+  build() {
+    Stack() {
+      if (this.empty) {
+        Column({ space: 12 }) {
+          SymbolGlyph($r('sys.symbol.text_below_photo_rectangle_portrait'))
+            .fontSize(IconSize.Empty)
+            .fontColor([$r('app.color.text_tertiary')])
+          Text($r('app.string.album_empty_title'))
+            .fontSize(FontSize.Body)
+            .fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.album_empty_hint'))
+            .fontSize(FontSize.Caption)
+            .fontColor($r('app.color.text_tertiary'))
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+      } else {
+        List({ space: this.activeGap() }) {
+          Repeat<AlbumFlatItem>(this.flatItems)
+            .each((ri: RepeatItem<AlbumFlatItem>) => {
+              if (ri.item.kind === 'tail') {
+                ListItem() {
+                  // 末尾留白给底部页签：List 不能加 padding，否则可视区会被裁。
+                  Row().width('100%').height(104)
+                }
+              } else if (ri.item.kind === 'header') {
+                ListItem() {
+                  Row() {
+                    Text(this.dateHeaderLabel(ri.item.dateKey))
+                      .fontSize(FontSize.CardTitle)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor($r('app.color.text_primary'))
+                  }
+                  .width('100%')
+                  .alignItems(VerticalAlign.Center)
+                  .padding({ left: 16, right: 16, top: 24, bottom: 24 })
+                }
+              } else {
+                ListItem() {
+                  Row({ space: this.activeGap() }) {
+                    Repeat<DownloadRecord>(ri.item.rowRecords)
+                      .each((cellRi: RepeatItem<DownloadRecord>) => {
+                        this.AlbumCell(cellRi.item)
+                      })
+                      .key((record: DownloadRecord) => `${record.key}_${this.gridVersion}`)
+                    Repeat<number>(ri.item.padIndexes)
+                      .each((_pad: RepeatItem<number>) => {
+                        this.PadCell()
+                      })
+                      .key((_n: number, idx: number) => `album_pad_${ri.index}_${idx}_${this.gridVersion}`)
+                  }
+                  .width('100%')
+                }
+              }
+            })
+            .key((item: AlbumFlatItem): string => {
+              if (item.kind === 'tail') return `album_tail_${this.gridVersion}`;
+              if (item.kind === 'header') return `album_h_${item.dateKey}_${this.gridVersion}`;
+              const first = item.rowRecords[0];
+              return first !== undefined
+                ? `album_r_${first.key}_${this.gridVersion}` : `album_pad_${this.gridVersion}`;
+            })
+            .virtualScroll()
+        }
+        .width('100%')
+        .height('100%')
+        .scrollBar(BarState.Off)
+        .clip(false)
+        .cachedCount(6, true)
+        .contentStartOffset(titleBarTotalVp())
+        .parallelGesture(
+          PinchGesture({ fingers: 2 })
+            .onActionStart(() => {
+              this.pinchBaseScale = this.pinchScale;
+            })
+            .onActionUpdate((event: GestureEvent) => {
+              this.pinchScale = GalleryZoom.clampScale(this.pinchBaseScale * event.scale);
+              const cols = GalleryZoom.columnsForScale(
+                this.getDisplayWidthVp(), this.columnCount, this.pinchScale);
+              if (cols !== this.activeColumns()) {
+                this.appliedColumns = cols;
+                this.rebuild();
+              }
+            })
+        )
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .onAreaChange((_o: Area, n: Area) => {
+      const w = n.width as number;
+      if (w > 0 && Math.abs(w - this.viewWidthVp) > 0.5) {
+        this.viewWidthVp = w;
+        this.pinchScale = 1.0;
+        this.pinchBaseScale = 1.0;
+        this.appliedColumns = 0;
+        this.rebuild();
+      }
+    })
+  }
+}
+
+/**
+ * 一张保存照片的缩略图。
+ *
+ * 有边框时先画原图占位，`BorderThumbCache` 的小图就绪后覆盖上去；文件缓存命中
+ * 时几乎立即替换。没有边框时就是原图。Contain 保证边框不会被方形格子裁掉。
+ */
+@ComponentV2
+struct AlbumThumb {
+  @Param record: DownloadRecord = {
+    key: '',
+    filename: '',
+    size: 0,
+    localPath: '',
+    downloadDate: ''
+  };
+  @Local borderUri: string = '';
+  private destroyed: boolean = false;
+
+  aboutToAppear(): void {
+    this.load();
+  }
+
+  aboutToDisappear(): void {
+    this.destroyed = true;
+  }
+
+  private async load(): Promise<void> {
+    if (!hasBorder(this.record)) {
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!ctx) {
+      return;
+    }
+    const cache = BorderThumbCache.getInstance();
+    const cached = await cache.cachedUri(this.record, ctx);
+    if (this.destroyed) {
+      return;
+    }
+    if (cached !== '') {
+      this.borderUri = cached;
+      return;
+    }
+    const uri = await cache.ensure(this.record, ctx);
+    if (!this.destroyed && uri !== '') {
+      this.borderUri = uri;
+    }
+  }
+
+  build() {
+    Stack() {
+      Row()
+        .width('100%')
+        .height('100%')
+        .backgroundColor($r('app.color.control_track'))
+      if (this.record.localPath !== '') {
+        Image(this.record.localPath)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Contain)
+          .draggable(false)
+      }
+      if (this.borderUri !== '') {
+        Image(this.borderUri)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Contain)
+          .draggable(false)
+      }
+      if (hasBorder(this.record) && this.borderUri === '') {
+        // 边框小图还在渲染：左下角给一个安静的提示，避免用户以为边框丢了。
+        Text($r('app.string.work_border'))
+          .fontSize(FontSize.Nano)
+          .fontColor($r('app.color.text_on_dark'))
+          .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+          .backgroundColor($r('app.color.scrim'))
+          .borderRadius(6)
+          .position({ left: 5, bottom: 5 })
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .borderRadius(Radius.Chip)
+    .clip(true)
+  }
+}

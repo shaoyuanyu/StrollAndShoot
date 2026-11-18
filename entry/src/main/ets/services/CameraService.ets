@@ -2601,6 +2601,22 @@ export class CameraService {
   }
 
   /**
+   * 相册里可展示的照片数量（排除已从图库删除的记录）。
+   *
+   * 标题栏每一帧都会读它，不能像 `getDownloadRecords()` 那样克隆整份列表；
+   * 这里只数记录数，注册表最多 5 万条，遍历一次是纯数字循环。
+   */
+  getDownloadRecordCount(): number {
+    let count = 0;
+    this.downloadRegistry.forEach((record: DownloadRecord) => {
+      if (record.missingSince === undefined) {
+        count++;
+      }
+    });
+    return count;
+  }
+
+  /**
    * 清掉一张下载照片的边框状态。
    *
    * 成片资产本身由调用方先覆盖成无边框的原图；这里只删除记录里的快照与 URI，

@@ -56,11 +56,6 @@
       "buildFunction": "BorderEditorPageBuilder"
     },
     {
-      "name": "DownloadsPage",
-      "pageSourceFile": "src/main/ets/pages/DownloadsPage.ets",
-      "buildFunction": "DownloadsPageBuilder"
-    },
-    {
       "name": "PhotoWorkPage",
       "pageSourceFile": "src/main/ets/pages/PhotoWorkPage.ets",
       "buildFunction": "PhotoWorkPageBuilder"

@@ -37,6 +37,10 @@
       "value": "全部"
     },
     {
+      "name": "common_current",
+      "value": "目前"
+    },
+    {
       "name": "tab_gallery",
       "value": "畫廊"
     },
@@ -2901,48 +2905,16 @@
       "value": "已取消儲存"
     },
     {
-      "name": "settings_downloads",
-      "value": "應用相簿"
+      "name": "album_title",
+      "value": "走走拍拍"
     },
     {
-      "name": "settings_downloads_subtitle",
-      "value": "原圖 / 邊框，分享與儲存"
+      "name": "album_empty_title",
+      "value": "還沒有儲存的照片"
     },
     {
-      "name": "downloads_title",
-      "value": "應用相簿"
-    },
-    {
-      "name": "downloads_subtitle",
-      "value": "共 %1$d 張"
-    },
-    {
-      "name": "downloads_hint",
-      "value": "點一張查看原圖與邊框，也可以分享或存到系統相簿"
-    },
-    {
-      "name": "downloads_empty",
-      "value": "應用相簿還是空的"
-    },
-    {
-      "name": "downloads_empty_hint",
-      "value": "下載照片或加邊框後，會出現在這裡"
-    },
-    {
-      "name": "downloads_load_more",
-      "value": "載入更多（還有 %1$d 張）"
-    },
-    {
-      "name": "downloads_bordered",
-      "value": "有邊框"
-    },
-    {
-      "name": "downloads_plain",
-      "value": "僅原圖"
-    },
-    {
-      "name": "downloads_status",
-      "value": "%1$s · %2$s"
+      "name": "album_empty_hint",
+      "value": "從相機下載或加邊框後，會出現在這裡"
     },
     {
       "name": "border_updated",

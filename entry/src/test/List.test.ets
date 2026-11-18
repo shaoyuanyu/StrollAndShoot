@@ -20,6 +20,7 @@ import photoExifTextTest from './PhotoExifText.test';
 import cameraBrandTest from './CameraBrand.test';
 import borderRecordTest from './BorderRecord.test';
 import downloadActionStoreTest from './DownloadActionStore.test';
+import albumGroupUtilTest from './AlbumGroupUtil.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -44,4 +45,5 @@ export default function testsuite() {
   cameraBrandTest();
   borderRecordTest();
   downloadActionStoreTest();
+  albumGroupUtilTest();
 }

@@ -91,7 +91,7 @@
 - 新记录会额外写入 `cameraMake` / `cameraModel` / `captureDate`：相册照片读不到 EXIF 时
   （模拟相机、个别裁掉 `Make` 的相机），边框页仍能拼出「Nikon Z8」标题与拍摄日期。
 
-### 应用相册：边框参数与按需渲染（2026-11-18 重构）
+### 走走拍拍：边框参数与按需渲染（2026-11-18 重构）
 
 为了省系统相册空间，**边框成片不再保存到磁盘**：`DownloadRecord.border` 是完整状态，
 带边框版本在查看 / 分享 / 存系统相册时用 `BorderWorkRenderer` 实时渲染。
@@ -113,6 +113,13 @@
   取 Logo、生成模糊铺底、`computeBorderLayout`、`BorderComposer.compose`。详情页预览用
   `renderPreview(maxEdge=1600)`，分享 / 存相册用 `renderJpeg(maxEdge=3072)`。
   拍摄人取当前设置，不写进快照；品牌 Logo 由 `BrandLogoStore` 缓存。
+- **相册缩略图**：`services/BorderThumbCache.ets` 为「走走拍拍」网格按参数渲染最长边
+  480px 的 JPEG，写到 `filesDir/border_thumbs/<文件名>_<边框哈希>.jpg`；网格用
+  `Image(file://…)` 显示，滚动返回不重渲染。缓存键包含 `DownloadRecord.border` 的 FNV
+  哈希，改边框后自动换文件；目录最多 240 张，超过后按 mtime 删到 180 张。
+  **`fileIo.access` 返回 Promise<boolean>**，不存在时是 `resolve(false)` 而不是 reject，
+  判断命中必须看返回值（这里踩过：把不存在的文件当命中，网格永远显示原图）。
+  不要改成只放内存的 PixelMap 缓存：网格滚动时缓存回收会提前 release 单元格正在显示的图。
 - **导出 / 分享**：`services/PhotoWorkService.ets`：
   - `saveToGallery(key, includeBorder, ctx)` 给预览器下载按钮用：原图在本地时，
     `saveImagesWithOriginal` 一次确认框保存原图 + 边框（或只存原图）并把记录换成相册 URI；
@@ -124,6 +131,9 @@
   先用原图覆盖那张（不能删除，`deleteAssets` 需要 `WRITE_IMAGEVIDEO`，实测 201），再清记录。
 - **系统相册归组**：应用保存的图片由图库自动归到「来自应用 → 走走拍拍」；三方应用不能
   新建 / 命名系统用户相册，不要申请也不自建。
+- **画廊里的来源**：已保存照片不再有独立页面，作为画廊的「走走拍拍」来源显示；标题规则、
+  来源下拉与网格见 [PAGES.md](PAGES.md)「走走拍拍（画廊的相册来源）」。应用没有
+  `READ_IMAGEVIDEO`，网格的数据源是下载注册表，不枚举整个系统相册。
 
 ### 下载失败重试与断点续传（1.74.0）
 
@@ -341,7 +351,7 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
   `Mock` 不算品牌。
 
 **保存语义**：边框页的「保存」只写参数，不写系统相册（边框版本按需渲染，见
-「应用相册：边框参数与按需渲染」）。`saveImageToGallery` / `saveImagesWithOriginal` /
+「走走拍拍：边框参数与按需渲染」）。`saveImageToGallery` / `saveImagesWithOriginal` /
 `overwriteGalleryAsset` 只给 `PhotoWorkService` 的下载与「保存到相册」动作使用：
 传 `existingUri` 时覆盖旧成片，否则走系统确认框新建；临时文件在 `cacheDir` 且无论成败都删。
 取消时 `ok=false`，调用方提示「已取消保存」。
@@ -366,7 +376,7 @@ interface PhotoEntry {
 }
 ```
 
-同文件还有：`DisplayGroup`（内容优先模式下把同名文件合成一组）、`DownloadRecord`（应用相册条目，键为 `${cameraIdentity}::${filename}::${size}`，含 `missingSince` 表示暂时进了「最近删除」；`localPath` 是原图 URI（图库或应用本地）；`localSourcePath` 是本地原图文件路径；`cameraMake` / `cameraModel` / `captureDate` 是 EXIF 兜底；`border` 是边框参数 JSON，`borderUri` 只在明确存过系统相册时才有）、`DownloadProgress`、`DownloadResult`、`GpsRecord`、`GpsDailyGroup`。
+同文件还有：`DisplayGroup`（内容优先模式下把同名文件合成一组）、`DownloadRecord`（走走拍拍条目，键为 `${cameraIdentity}::${filename}::${size}`，含 `missingSince` 表示暂时进了「最近删除」；`localPath` 是原图 URI（图库或应用本地）；`localSourcePath` 是本地原图文件路径；`cameraMake` / `cameraModel` / `captureDate` 是 EXIF 兜底；`border` 是边框参数 JSON，`borderUri` 只在明确存过系统相册时才有）、`DownloadProgress`、`DownloadResult`、`GpsRecord`、`GpsDailyGroup`。
 
 `model/SettingsStore.ets` 存放持久化设置（深色模式、画廊列数、显示模式）；`model/UiStateStore.ets` 存放上次标签页、画廊筛选和握持手；`model/StandeePreferenceStore.ets` 单独存「默认相机立牌」的 `defaultKey`（PersistenceV2 key `standee_preference`），空串表示不显示。相机页在真实型号为空时回退到它，真实型号优先；设置页提供「不显示」+ 10 个立牌型号的 `Select`。
 

@@ -37,6 +37,10 @@
       "value": "全部"
     },
     {
+      "name": "common_current",
+      "value": "当前"
+    },
+    {
       "name": "tab_gallery",
       "value": "画廊"
     },
@@ -2901,48 +2905,16 @@
       "value": "已取消保存"
     },
     {
-      "name": "settings_downloads",
-      "value": "应用相册"
+      "name": "album_title",
+      "value": "走走拍拍"
     },
     {
-      "name": "settings_downloads_subtitle",
-      "value": "原图 / 边框，分享与保存"
+      "name": "album_empty_title",
+      "value": "还没有保存的照片"
     },
     {
-      "name": "downloads_title",
-      "value": "应用相册"
-    },
-    {
-      "name": "downloads_subtitle",
-      "value": "共 %1$d 张"
-    },
-    {
-      "name": "downloads_hint",
-      "value": "点一张查看原图与边框，也可以分享或存到系统相册"
-    },
-    {
-      "name": "downloads_empty",
-      "value": "应用相册还是空的"
-    },
-    {
-      "name": "downloads_empty_hint",
-      "value": "下载照片或加边框后，会出现在这里"
-    },
-    {
-      "name": "downloads_load_more",
-      "value": "加载更多（还有 %1$d 张）"
-    },
-    {
-      "name": "downloads_bordered",
-      "value": "有边框"
-    },
-    {
-      "name": "downloads_plain",
-      "value": "仅原图"
-    },
-    {
-      "name": "downloads_status",
-      "value": "%1$s · %2$s"
+      "name": "album_empty_hint",
+      "value": "从相机下载或加边框后，会出现在这里"
     },
     {
       "name": "border_updated",
