@@ -21,6 +21,7 @@ import cameraBrandTest from './CameraBrand.test';
 import borderRecordTest from './BorderRecord.test';
 import downloadActionStoreTest from './DownloadActionStore.test';
 import albumGroupUtilTest from './AlbumGroupUtil.test';
+import jpegExifTest from './JpegExif.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -46,4 +47,5 @@ export default function testsuite() {
   borderRecordTest();
   downloadActionStoreTest();
   albumGroupUtilTest();
+  jpegExifTest();
 }

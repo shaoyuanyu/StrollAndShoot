@@ -760,7 +760,7 @@ HarmonyOS 开发者知识库 MCP（工具名前缀 `mcp__harmonyos_developer_kno
 | `services/NikonCredentialStore.ets` | 尼康云创「保存密码」：Asset Store Kit 加密存储账号密码 |
 | `services/AppLog.ets` | 内存环形缓冲 + `app_log.txt` 追加写 + hilog |
 | `services/BorderComposer.ets` + `model/BorderLayout.ets` | 照片后处理（边框）：布局计算、离屏合成、模糊铺底与导出 |
-| `services/BorderWorkRenderer.ets` + `services/PhotoWorkService.ets` | 照片详情：按参数实时渲染边框、原图/边框两版分享与存系统相册（2026-11-18） |
+| `services/BorderWorkRenderer.ets` + `services/PhotoWorkService.ets` + `utils/JpegExif.ets` | 照片详情：按参数实时渲染边框、把原图 EXIF 搬进边框 JPEG、原图/边框两版分享与存系统相册（2026-11-18） |
 | `services/BorderThumbCache.ets` + `services/SavedThumbCache.ets` + `components/SavedPhotosGrid.ets` | 画廊「走走拍拍」来源：已保存照片网格、边框版与原图缩略图磁盘缓存（2026-11-18） |
 | `components/ZoomableImage.ets` + `utils/PinchPerf.ets` | 预览器与「走走拍拍」照片详情共用的双击/捏合/拖动缩放层（2026-11-18） |
 | `components/SavedPhotoPage.ets` + `pages/PhotoViewer.ets` | 预览器 saved 模式：与相机侧共用主 Swiper / 缩略图条 / 标题栏 / 操作栏 / 一镜到底 / info 详情，每页渲染原图或实时边框；`PhotoViewerScreen` 负责翻页、页签与分享/存相册（2026-11-18） |

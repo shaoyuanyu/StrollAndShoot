@@ -23,6 +23,7 @@ import { PhotographerStore } from '../model/PhotographerStore';
 import { PhotoShootingInfo } from '../services/PhotoShootingInfo';
 import { ShootingInfo } from '../utils/PhotoExifText';
 import { BorderComposer } from '../services/BorderComposer';
+import { BorderWorkRenderer } from '../services/BorderWorkRenderer';
 import { BorderLayout, computeBorderLayout, borderTextColor } from '../model/BorderLayout';
 import { drawBorderFrame } from '../services/BorderRenderer';
 import {
@@ -775,7 +776,12 @@ export struct BorderEditorPage {
         composed = await BorderComposer.compose(this.photo, layout, this.options, this.blurred,
           this.logo);
         const bytes = await BorderComposer.encodeJpeg(composed);
-        const ok = await this.svc.overwriteGalleryAsset(bytes, this.borderUri, ctx);
+        // 覆盖已有边框成片时也要带上原图 EXIF，否则相册里的旧成片会丢机型/拍摄参数。
+        const record = this.svc.getDownloadRecord(this.downloadKey);
+        const withExif = record !== null
+          ? await BorderWorkRenderer.addExif(record, bytes, layout.canvasW, layout.canvasH)
+          : bytes;
+        const ok = await this.svc.overwriteGalleryAsset(withExif, this.borderUri, ctx);
         if (this.destroyed) {
           return;
         }

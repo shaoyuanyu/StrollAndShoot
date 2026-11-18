@@ -18,6 +18,7 @@ import { BorderOptions, borderUsesBlur } from '../model/BorderSpec';
 import { borderMetaFromData, borderOptionsFromData, parseBorderRecord } from '../model/BorderRecord';
 import { PhotographerStore } from '../model/PhotographerStore';
 import { DownloadRecord } from '../model/PhotoEntry';
+import { JpegExif } from '../utils/JpegExif';
 
 class RenderParts {
   photo: image.PixelMap;
@@ -25,14 +26,18 @@ class RenderParts {
   logo: image.PixelMap | null;
   options: BorderOptions;
   layout: BorderLayout;
+  /** 原图字节：导出时把 APP1/EXIF 搬到边框 JPEG。 */
+  source: Uint8Array;
 
   constructor(photo: image.PixelMap, blurred: image.PixelMap | null,
-    logo: image.PixelMap | null, options: BorderOptions, layout: BorderLayout) {
+    logo: image.PixelMap | null, options: BorderOptions, layout: BorderLayout,
+    source: Uint8Array) {
     this.photo = photo;
     this.blurred = blurred;
     this.logo = logo;
     this.options = options;
     this.layout = layout;
+    this.source = source;
   }
 
   release(): void {
@@ -73,7 +78,14 @@ export class BorderWorkRenderer {
     try {
       composed = await BorderComposer.compose(parts.photo, parts.layout, parts.options,
         parts.blurred, parts.logo);
-      return await BorderComposer.encodeJpeg(composed);
+      const jpeg = await BorderComposer.encodeJpeg(composed);
+      // 边框是重新编码的 JPEG，ImagePacker 不会带原图 EXIF；这里把 APP1
+      // 搬过来并修正方向/尺寸，系统相册才能读到机型、拍摄时间与曝光。
+      const withExif = JpegExif.inject(jpeg, parts.source,
+        Math.round(parts.layout.canvasW), Math.round(parts.layout.canvasH));
+      CameraService.getInstance().getLog().add(
+        `[Border] 导出 EXIF ${withExif.byteLength > jpeg.byteLength ? '已搬运' : '原图无 APP1'}`);
+      return withExif;
     } catch (_e) {
       return null;
     } finally {
@@ -82,6 +94,16 @@ export class BorderWorkRenderer {
       }
       parts.release();
     }
+  }
+
+  /** 给已经编码好的边框 JPEG 补 EXIF；供边框编辑页覆盖相册成片时复用。 */
+  static async addExif(record: DownloadRecord, jpeg: ArrayBuffer,
+    width: number, height: number): Promise<ArrayBuffer> {
+    const bytes = await CameraService.getInstance().readImageBytes(record.localPath);
+    if (bytes === null) {
+      return jpeg;
+    }
+    return JpegExif.inject(jpeg, bytes, width, height);
   }
 
   private static async prepare(record: DownloadRecord,
@@ -133,6 +155,6 @@ export class BorderWorkRenderer {
       }
     }
     const layout = computeBorderLayout(decoded.displayW, decoded.displayH, options, meta, logoAspect);
-    return new RenderParts(decoded.pixelMap, blurred, logo, options, layout);
+    return new RenderParts(decoded.pixelMap, blurred, logo, options, layout, bytes);
   }
 }
