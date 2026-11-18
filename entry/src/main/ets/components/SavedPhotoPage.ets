@@ -75,6 +75,12 @@ export struct SavedPhotoPage {
   @Local pageKey: number = 0;
 
   aboutToAppear(): void {
+    this.resolveRecord();
+    if (!this.active) {
+      // 非当前页不解原图，只尝试拿缓存边框小图，供左右滑时预览。
+      this.loadPreview();
+      return;
+    }
     this.sync(false);
   }
 
@@ -283,7 +289,7 @@ export struct SavedPhotoPage {
    * 480px 合成会和它抢 CPU，反而更慢。网格可见的格子通常已经生成过小图。
    */
   private async loadPreview(): Promise<void> {
-    if (!this.active || this.destroyed || this.previewUri !== '' ||
+    if (this.destroyed || this.previewUri !== '' ||
         !this.hasBorder() || this.borderPms.length > 0 ||
         this.effectiveSelected() !== SAVED_TAB_BORDER) {
       return;
@@ -293,7 +299,7 @@ export struct SavedPhotoPage {
       return;
     }
     const uri = await BorderThumbCache.getInstance().cachedUri(this.record, ctx);
-    if (!this.destroyed && this.active && this.borderPms.length === 0 &&
+    if (!this.destroyed && this.borderPms.length === 0 &&
         this.effectiveSelected() === SAVED_TAB_BORDER) {
       if (uri !== '' && this.previewUri === '') {
         this.previewUri = uri;
@@ -357,7 +363,6 @@ export struct SavedPhotoPage {
         if (this.effectiveSelected() === SAVED_TAB_BORDER && this.previewUri !== '') {
           Image(this.previewUri)
             .orientation(ImageRotateOrientation.AUTO)
-            .sourceSize({ width: 720, height: 720 })
             .draggable(false)
             .objectFit(ImageFit.Contain)
             .width('100%')
@@ -369,15 +374,10 @@ export struct SavedPhotoPage {
           Column()
             .width('100%')
             .height('100%')
-        } else if (this.record.localPath !== '') {
+        } else if (this.active && this.record.localPath !== '') {
           Image(this.record.localPath)
             // 显式 AUTO：JPEG 的 EXIF 方向默认不会被 Image 应用。
-            // 非当前页只按 240px 解码，避免 Swiper 预缓存的两侧页面各解一张大图。
             .orientation(ImageRotateOrientation.AUTO)
-            .sourceSize({
-              width: this.active ? 960 : 240,
-              height: this.active ? 960 : 240
-            })
             .draggable(false)
             .objectFit(ImageFit.Contain)
             .width('100%')
