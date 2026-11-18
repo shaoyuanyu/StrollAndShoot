@@ -379,39 +379,39 @@ export struct SavedPhotoPage {
 
   build() {
     Stack() {
-      // 高分辨率 PixelMap 就绪前先给一张便宜的占位图：
-      // 边框页优先用网格已经缓存的 480px 边框小图，原图页/无缓存时退回原文件。
-      if (this.shownPm() === null) {
-        if (this.effectiveSelected() === SAVED_TAB_BORDER && this.previewUri !== '') {
-          Image(this.previewUri)
-            .orientation(ImageRotateOrientation.AUTO)
-            .draggable(false)
-            .objectFit(ImageFit.Contain)
-            .width('100%')
-            .height('100%')
-        } else if (this.effectiveSelected() === SAVED_TAB_BORDER &&
-                   !this.previewChecked && this.active) {
-          // 当前页正在查缓存（通常几毫秒）：先空着，别急着解一张原图大图。
-          // 非当前页继续走下面的 240px 文件预览，左右滑时不会看到空白。
-          Column()
-            .width('100%')
-            .height('100%')
-        } else if (this.plainPreviewUri !== '') {
-          Image(this.plainPreviewUri)
-            .orientation(ImageRotateOrientation.AUTO)
-            .draggable(false)
-            .objectFit(ImageFit.Contain)
-            .width('100%')
-            .height('100%')
-        } else if (this.active && this.record.localPath !== '') {
-          Image(this.record.localPath)
-            // 显式 AUTO：JPEG 的 EXIF 方向默认不会被 Image 应用。
-            .orientation(ImageRotateOrientation.AUTO)
-            .draggable(false)
-            .objectFit(ImageFit.Contain)
-            .width('100%')
-            .height('100%')
-        }
+      // 预览层**始终垫在 ZoomableImage 下面**：高分辨率 PixelMap 到达时
+      // 只会在上面出现，不会先把小图节点拆掉，避免预览器切图时闪白。
+      if (this.effectiveSelected() === SAVED_TAB_BORDER && this.previewUri !== '') {
+        Image(this.previewUri)
+          .orientation(ImageRotateOrientation.AUTO)
+          .draggable(false)
+          .hitTestBehavior(HitTestMode.None)
+          .objectFit(ImageFit.Contain)
+          .width('100%')
+          .height('100%')
+      } else if (this.plainPreviewUri !== '') {
+        Image(this.plainPreviewUri)
+          .orientation(ImageRotateOrientation.AUTO)
+          .draggable(false)
+          .hitTestBehavior(HitTestMode.None)
+          .objectFit(ImageFit.Contain)
+          .width('100%')
+          .height('100%')
+      } else if (this.effectiveSelected() === SAVED_TAB_BORDER &&
+                 !this.previewChecked && this.active) {
+        // 当前页正在查缓存（通常几毫秒）：先空着，别急着解原图大图。
+        Column()
+          .width('100%')
+          .height('100%')
+      } else if (this.shownPm() === null && this.active && this.record.localPath !== '') {
+        // 实在没有缓存小图时才退回原文件解码；一旦高分辨率 PixelMap 到位，
+        // 这个全图节点会被移除（只有首次无缓存的照片会走这条）。
+        Image(this.record.localPath)
+          .orientation(ImageRotateOrientation.AUTO)
+          .draggable(false)
+          .objectFit(ImageFit.Contain)
+          .width('100%')
+          .height('100%')
       }
 
       if (this.shownPm() !== null) {

@@ -2002,6 +2002,8 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **原图缩略图**：无边框照片由 `services/SavedThumbCache.ets` 生成最长边 480px、
   保持宽高比、已按 EXIF 转正的 JPEG，写到 `filesDir/saved_thumbs`；网格、底部缩略图条
   与预览器的兜底都用它。有边框照片仍优先 `BorderThumbCache`。
+  **首次进入网格时缓存就绪前只显示占位色块**：不要先画 `Image(localPath)` 再换成小图，
+  那会看到原图和小图先后替换的闪烁。缓存生成失败才退回原图。
 - **边框缩略图**：`services/BorderThumbCache.ets` 按参数渲染最长边 480px 的 JPEG，
   写到 `filesDir/border_thumbs/<文件名>_<hash>.jpg`，网格用 `Image(file://…)` 显示。
   缓存键包含边框 JSON 的哈希，改边框后自动重建；目录最多 240 张，超过后按 mtime 删到 180 张。
@@ -2018,7 +2020,10 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   `gridVersion` 编进所有单元格 key，导致全部缩略图重读文件，真机上表现就是「每次从预览器
   返回都卡一下、缩略图重新加载」。只有注册表真的变了（下载、加/改边框、记录失效）才
   `albumRefreshVersion++`，网格重新取记录并重建。记录对象是原地改字段的，网格 key 里
-  编 `gridVersion`，保证改边框后缩略图单元格重建。
+  编 `gridVersion`，保证改边框后缩略图单元格重建。`SavedPhotosGrid.refresh()` 还会
+  比较 `CameraService.registryVersion`；首次 `aboutToAppear` 之后紧跟着的 `onShown`
+  刷新如果版本没变就直接返回，不重建 `flatItems` / `gridVersion`，否则所有格子换 key、
+  首次进入画廊会整体闪一下。
 - **空态**：没有记录时显示「还没有保存的照片」+「从相机下载或加边框后，会出现在这里」
   （`album_empty_title` / `album_empty_hint`）；连接相机且相册为空时来源下拉不出现。
 
@@ -2066,7 +2071,9 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
     `Image(localPath)` 解原图；缓存缺失时只有中心项现场生成，避免一进预览器就排队
     9 张原图解码或 480px 合成；
   - 无边框原图先用 `SavedThumbCache` 的 480px 小图占位；边框页用 480px 边框小图；
-    都不做方形 `sourceSize`，避免把图压扁，高分辨率 PixelMap 就绪后替换。
+    都不做方形 `sourceSize`，避免把图压扁。
+  - **小图要一直垫在 `ZoomableImage` 下面**：高分辨率 PixelMap 到位时只叠加不拆小图，
+    否则预览器会在「小图消失、原图还没画出来」的那一帧闪白。
 - **图片层与缩放**：共享 `components/ZoomableImage.ets`——和相机侧预览器同一套
   **双击 2.5x / 捏合 / 放大后拖动**。切换页签或翻页时 `pageKey` 复位到 1x；放大状态通过
   `onZoomChange` 回报给预览器，主 Swiper 用 `disableSwipe(isZoomed)` 避免拖动被识别成翻页；

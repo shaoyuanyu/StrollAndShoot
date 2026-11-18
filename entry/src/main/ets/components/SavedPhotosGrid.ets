@@ -70,6 +70,8 @@ export struct SavedPhotosGrid {
   @Local empty: boolean = false;
 
   private groups: AlbumGroup[] = [];
+  /** 上一次构建 flatItems 时的下载注册表版本，用于跳过无意义的整页重建。 */
+  private syncedRegistryVersion: number = -1;
   private pinchScale: number = 1.0;
   private pinchBaseScale: number = 1.0;
   private viewWidthVp: number = 0;
@@ -88,6 +90,7 @@ export struct SavedPhotosGrid {
   onColumnSettingChanged(): void {
     this.pinchScale = 1.0;
     this.appliedColumns = 0;
+    this.syncedRegistryVersion = -1;
     this.refresh();
   }
 
@@ -113,6 +116,13 @@ export struct SavedPhotosGrid {
   }
 
   private refresh(): void {
+    const version = this.svc.registryVersion;
+    // 首次挂载后 MainScreen 的 onShown 常会紧跟着 +1 refreshVersion；
+    // 注册表没变就不要重建：gridVersion 换 key 会让所有缩略图重新加载、闪一下。
+    if (this.flatItems.length > 0 && version === this.syncedRegistryVersion) {
+      return;
+    }
+    this.syncedRegistryVersion = version;
     const records = this.svc.getDownloadRecords();
     this.groups = AlbumGroupUtil.group(records);
     this.empty = records.length === 0;
@@ -288,6 +298,8 @@ struct AlbumThumb {
   @Local borderUri: string = '';
   /** 无边框照片的 480px 原图缩略图（保持宽高比、已转正）。 */
   @Local thumbUri: string = '';
+  /** 缓存查询/生成是否已有结果：成功前先显示占位色块，避免原图→小图闪一下。 */
+  @Local cacheSettled: boolean = false;
   private destroyed: boolean = false;
 
   aboutToAppear(): void {
@@ -301,6 +313,7 @@ struct AlbumThumb {
   private async load(): Promise<void> {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     if (!ctx) {
+      this.cacheSettled = true;
       return;
     }
     if (hasBorder(this.record)) {
@@ -311,11 +324,15 @@ struct AlbumThumb {
       }
       if (cached !== '') {
         this.borderUri = cached;
+        this.cacheSettled = true;
         return;
       }
       const uri = await cache.ensure(this.record, ctx);
       if (!this.destroyed && uri !== '') {
         this.borderUri = uri;
+      }
+      if (!this.destroyed) {
+        this.cacheSettled = true;
       }
       return;
     }
@@ -327,11 +344,15 @@ struct AlbumThumb {
     }
     if (cached !== '') {
       this.thumbUri = cached;
+      this.cacheSettled = true;
       return;
     }
     const uri = await thumbs.ensure(this.record, ctx);
     if (!this.destroyed && uri !== '') {
       this.thumbUri = uri;
+    }
+    if (!this.destroyed) {
+      this.cacheSettled = true;
     }
   }
 
@@ -339,7 +360,17 @@ struct AlbumThumb {
     // 与相机侧 `ThumbImage` 同一套格子：铺满、Cover、无底色、无圆角。
     // 有边框时先显示原图，小图就绪后整格换成边框版（不改变任何布局）。
     Stack() {
-      if (!hasBorder(this.record) && this.thumbUri !== '') {
+      // 缓存就绪前只显示占位色块，不先解原图。否则首次进画廊会看到
+      // 原图 → 小图两类解码结果先后替换，视觉上就是一下闪烁。
+      if (this.borderUri !== '') {
+        Image(this.borderUri)
+          // 边框小图由 BorderWorkRenderer 解码时已转正；AUTO 只是兜底。
+          .orientation(ImageRotateOrientation.AUTO)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+          .draggable(false)
+      } else if (!hasBorder(this.record) && this.thumbUri !== '') {
         Image(this.thumbUri)
           // 缓存小图已按 EXIF 转正，Cover 只做居中裁切。
           .orientation(ImageRotateOrientation.AUTO)
@@ -348,15 +379,21 @@ struct AlbumThumb {
           .objectFit(ImageFit.Cover)
           .draggable(false)
       } else if (this.record.localPath !== '') {
-        Image(this.record.localPath)
-          // Image 默认按 UP 显示，忽略 JPEG 的 EXIF Orientation；相机照片
-          // 的缩略图是解码后已旋转的 PixelMap，这里必须显式 AUTO 才对得上。
-          .orientation(ImageRotateOrientation.AUTO)
-          .width('100%')
-          .height('100%')
-          .objectFit(ImageFit.Cover)
-          .draggable(false)
-      } else if (this.borderUri === '') {
+        if (this.cacheSettled) {
+          // 缓存生成失败才退回原图，避免格子永久空白。
+          Image(this.record.localPath)
+            .orientation(ImageRotateOrientation.AUTO)
+            .width('100%')
+            .height('100%')
+            .objectFit(ImageFit.Cover)
+            .draggable(false)
+        } else {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor($r('app.color.thumbnail_placeholder'))
+        }
+      } else {
         Column() {
           SymbolGlyph($r('sys.symbol.camera'))
             .fontSize(IconSize.Nav)
@@ -366,15 +403,6 @@ struct AlbumThumb {
         .height('100%')
         .justifyContent(FlexAlign.Center)
         .backgroundColor($r('app.color.thumbnail_placeholder'))
-      }
-      if (this.borderUri !== '') {
-        Image(this.borderUri)
-          // 边框小图由 BorderWorkRenderer 解码时已转正；AUTO 只是兜底。
-          .orientation(ImageRotateOrientation.AUTO)
-          .width('100%')
-          .height('100%')
-          .objectFit(ImageFit.Cover)
-          .draggable(false)
       }
     }
     .width('100%')
