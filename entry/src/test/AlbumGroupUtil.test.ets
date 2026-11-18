@@ -63,5 +63,17 @@ export default function albumGroupUtilTest() {
       expect(groups[2].key).assertEqual('');
       expect(groups[2].records[0].key).assertEqual('c');
     });
+
+    it('flatten 按网格视觉顺序压平，未知日期在最后', 0, () => {
+      const flat = AlbumGroupUtil.flatten([
+        record('a', '2026-11-10T10:00:00'),
+        record('b', '2026-11-12T10:00:00'),
+        record('c', '')
+      ]);
+      expect(flat.length).assertEqual(3);
+      expect(flat[0].key).assertEqual('b');
+      expect(flat[1].key).assertEqual('a');
+      expect(flat[2].key).assertEqual('c');
+    });
   });
 }

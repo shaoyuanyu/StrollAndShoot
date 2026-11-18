@@ -100,6 +100,17 @@ export class AlbumGroupUtil {
     return groups;
   }
 
+  /** 按网格的视觉顺序压平：日期倒序，日期未知的组放最后。 */
+  static flatten(records: DownloadRecord[]): DownloadRecord[] {
+    const out: DownloadRecord[] = [];
+    for (const group of AlbumGroupUtil.group(records)) {
+      for (const record of group.records) {
+        out.push(record);
+      }
+    }
+    return out;
+  }
+
   /** YYYYMMDD… → YYYYMMDD（只接受前 8 位都是数字）。 */
   private static keyFromCompact(value: string): string {
     if (value.length < 8) {

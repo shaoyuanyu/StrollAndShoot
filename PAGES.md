@@ -1784,10 +1784,11 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 ### PhotoViewer.ets
 
 预览器，同时承载相机照片与「走走拍拍」保存照片两种模式：
-`downloadKey` 非空时是 saved 模式（跳过相机初始化，渲染 `SavedPhotoView`，隐藏自己的标题栏）；
-否则走原来的 PTP 相机照片流程。`ZoomState` / `ZoomLayer` / `ZoomableImage` 已抽到
-`components/ZoomableImage.ets`（照片详情页复用同一套手势），`PinchPerf` 在
-`utils/PinchPerf.ets`；`PhotoViewer` 里保留 `MainImageView`、`ThumbCellView`、`PhotoViewerScreen`。
+`downloadKey` 非空时是 saved 模式（跳过相机初始化，但复用同一套标题栏、主 Swiper、
+缩略图条与操作栏，每页正文是 `SavedPhotoPage`）；否则走原来的 PTP 相机照片流程。
+`ZoomState` / `ZoomLayer` / `ZoomableImage` 已抽到 `components/ZoomableImage.ets`
+（两种模式共用同一套手势），`PinchPerf` 在 `utils/PinchPerf.ets`；
+`PhotoViewer` 里保留 `MainImageView`、`ThumbCellView`、`SavedThumbCellView`、`PhotoViewerScreen`。
 
 - `ZoomableImage`：单张图片的缩放与拖动。捏合用 `pinchCenterX/Y`（屏幕绝对坐标）计算锚点；**拖动位移直接用 `GestureEvent.offsetX/Y`（屏幕空间 vp），不要再乘缩放倍数**——乘上去会让 5x 缩放时手指划 100vp、照片走 500vp（ISSUE-015-B，2026-11-09 修正）。捏合期间 `PanGesture` 会持续累计位移，必须记录并在捏合结束后扣除，否则松手时会跳变。缩放范围 1x–5x，双击在 1x 与 2.5x 之间切换。捏合与拖动都要接 `onActionCancel`（来电、三指会取消手势），否则页面会永远停在「捏合中」。
 - **逐帧变化的缩放值必须放在 `ZoomState`（`@ObservedV2` 的 `@Trace scale/x/y`）里，由叶子组件 `ZoomLayer` 订阅，`ZoomableImage` 自己不许再持有 `@Local scaleVal/offX/offY`**：一旦把这三个值写成 `ZoomableImage` 的 `@Local`，每个捏合事件都会重跑它的 `build()`，`GestureGroup` + 3 个手势连同 `PanGesture` 的触发距离每帧重建并重新绑定——这是预览器缩放卡顿的根因（2026-11-07）。`ZoomableImage` 里只保留一个 `@Local zoomed`，它只在 1x 边界翻转时才变，用来切换 `PanGesture` 的 `distance`（1x 时 80vp，让主 Swiper 先接管滑动；放大后 3vp）。
@@ -1795,9 +1796,17 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - `fullResMap`、`loadingHandle` 必须是**普通字段/普通 Map**，`thumbnailPixelMapMap` 也是普通 Map；界面刷新靠 `PhotoRenderState` 和 `MainImageView` 内部读 `svc.thumbnailVersion`。
 - 缩放/翻页期间主图每帧都在动，标题栏与缩略图条的 `backgroundBlurStyle` 会跟着每帧重算（渲染成本高）。`chromeMotion` 为真时换成半透明纯色（`chromeBg()` / `chromeBlur()`），静止时恢复模糊。捏合、`onGestureSwipe`、缩略图条滑动都要切换它，且只在状态翻转时写 `@Local`。
 - `updateScales()` 只在值真的变化时写 `scaleArr/offsetArr`，并且**不要再引入逐帧变化的 `thumbFrac`**：`@Local` 数组每次赋值都会通知订阅者，逐帧全写会让窗口内 11 个缩略图单元格反复重算并重启自身的 150ms 动画。中间项的选中高亮由 `scaleArr[i] >= MAX_S` 判定。
-- `ThumbCellView`：底部缩略图条的单元。
-- `PhotoViewerScreen`：**打开时调用 `svc.suspendNeighborPreload()`，关闭时 `resumeNeighborPreload()`**（并把 `loadingPaused` 置真）：预览器自己有一套「当前优先、前后各 3 张」的串行加载队列，后台再跑一套邻近预加载只会在串行的 USB 管道上插队，把用户正在等的那张拖慢——2026-11-07 实测手机上预览期间每秒都有 `预加载[N]` 时，第一次开图要 1.0–1.4s，挂起后回到 0.5s（mock 的固定 520ms）。
-- `PhotoViewerScreen`：NavDestination。主 `Swiper` 与缩略图 `Swiper` 双向联动（`startFakeDrag` / `fakeDragBy` 同步），缩略图中心项放大到 1.3x。
+- `ThumbCellView`：相机侧底部缩略图条的单元；`SavedThumbCellView` 是 saved 模式的单元
+  （同一个尺寸/圆角/选中放大，内容换成本地文件与 `BorderThumbCache`）。
+- `PhotoViewerScreen`：**打开时调用 `svc.suspendNeighborPreload()`，关闭时 `resumeNeighborPreload()`**
+  （并把 `loadingPaused` 置真）：预览器自己有一套「当前优先、前后各 3 张」的串行加载队列，
+  后台再跑一套邻近预加载只会在串行的 USB 管道上插队，把用户正在等的那张拖慢——2026-11-07
+  实测手机上预览期间每秒都有 `预加载[N]` 时，第一次开图要 1.0–1.4s，挂起后回到 0.5s
+  （mock 的固定 520ms）。saved 模式没有 PTP 下载，但这段生命周期仍共用。
+- `PhotoViewerScreen`：NavDestination。主 `Swiper` 与缩略图 `Swiper` 双向联动
+  （`startFakeDrag` / `fakeDragBy` 同步），缩略图中心项放大到 1.3x。**相机与 saved 模式
+  共用这两个 Swiper**：saved 模式只是把数据源换成下载记录、把单元格换成
+  `SavedPhotoPage` / `SavedThumbCellView`。
 - **缩略图条不再自定义惯性**（2026-11-09）：以前手指还没抬起就置 `_inertiaAnim` 让主图停跟，抬手后又自己算跳数 + Friction/5000ms 动画，观感是“飘”。现在把 fling 交还 Swiper 自身（固定 `Curve.Linear` + 150ms），`_inertiaAnim` 只表示“缩略图条正在落位”，用于在这段时间暂停全量图加载；落位结束再补一次 `scheduleFullResLoad()`，并带 `THUMB_SETTLE_GUARD_MS` 安全超时（ISSUE-014-C）。
 - **手势期间预加载必须一直暂停**：`gestureDepth` 在 `onGestureStart/End` 增减，300ms 冷却到点时若计数仍 > 0 就继续排下一次冷却。以前冷却结束无条件恢复，捏合超过 300ms 后后台又开始每 1–2 秒读 7MB + 解码，与捏合渲染抢带宽（ISSUE-015-A）。
 - **全尺寸加载不能被静默丢弃**：USB 忙（另一张正在下载且不可取消）时把请求记进 `pendingFullResHandle`，当前下载结束的 `finally` 里优先补投「当前页」，其次补投排队的那张（ISSUE-014-A/B）。
@@ -1974,7 +1983,8 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **保存照片网格**（`components/SavedPhotosGrid.ets`）：同一个画廊视觉，日期分组（优先
   `captureDate`，没有则下载时间，分组/排序纯函数在 `utils/AlbumGroupUtil.ets`）、方形格、
   捏合换列、底部 104vp 尾占位。**一张照片只出现一次**；有边框时缩略图就是边框版，
-  没有边框才显示原图。点击进照片预览器（`PhotoViewerScreen` 的 `downloadKey` 模式），仍是原图 / 边框两版 + 缩放。
+  没有边框才显示原图。点击进照片预览器（`PhotoViewerScreen` 的 `downloadKey` 模式），
+  可以左右翻页、拖底部缩略图条跳转，仍然是原图 / 边框两版 + 共享缩放。
 - **边框缩略图**：`services/BorderThumbCache.ets` 按参数渲染最长边 480px 的 JPEG，
   写到 `filesDir/border_thumbs/<文件名>_<hash>.jpg`，网格用 `Image(file://…)` 显示。
   缓存键包含边框 JSON 的哈希，改边框后自动重建；目录最多 240 张，超过后按 mtime 删到 180 张。
@@ -1991,45 +2001,63 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **空态**：没有记录时显示「还没有保存的照片」+「从相机下载或加边框后，会出现在这里」
   （`album_empty_title` / `album_empty_hint`）；连接相机且相册为空时来源下拉不出现。
 
-#### SavedPhotoView（`components/SavedPhotoView.ets`）
+#### PhotoViewerScreen 的 saved 模式（`components/SavedPhotoPage.ets`）
 
-- **原图 / 边框切换**：`TabSegmentButtonV2`，只在有边框时出现；边框选中后用
-  `BorderWorkRenderer.renderPreview(record, ctx, 1600)` 实时渲染，显示 `Image(PixelMap)`，
-  渲染期间显示转圈。
+- **页面归属**：不再有 `PhotoWorkPage` 这个独立 NavDestination。相册点开后
+  `MainScreen` push 的仍是 `PhotoViewerScreen`，参数是 `downloadKey`；预览器的
+  `onReady` 进入 saved 模式，跳过相机/PTP/一镜到底初始化，但**不另起一套壳**：
+  标题栏、主 Swiper、底部缩略图条、底部操作栏都复用相机侧那一套，每一页的正文才是
+  `SavedPhotoPage`。返回、`onBackPressed`、`onShown` 刷新都由预览器统一处理。
+- **翻页与缩略图条**：saved 模式的列表顺序 = 网格的视觉顺序
+  （`AlbumGroupUtil.flatten()`：日期倒序、组内时间倒序、未知日期最后），所以点网格第 N 张，
+  预览器就停在第 N 张，左右滑动的顺序与网格一致。主 Swiper 与底部缩略图条双向联动；
+  缩略图条固定按 9 格排（记录不足 9 张时两端补占位），缩略图优先显示边框版
+  （`BorderThumbCache`），与网格一致。
+- **标题栏**：与相机侧共用 `TitleBar`，不再 `hideTitleBar(true)`。左侧返回、中间
+  `拍摄时间 + i / n`（没有 `captureDate` 时退回文件名），右侧 info 只在相机模式出现；
+  单击照片仍然显隐标题栏 / 缩略图条 / 操作栏。
+- **原图 / 边框页签**：固定在主 Swiper 上方（不随照片翻页），只在「当前这张有边框」时
+  出现。边框选中后用 `BorderWorkRenderer.renderPreview(record, ctx, 1600)` 实时渲染，
+  显示 `Image(PixelMap)`，渲染期间显示转圈。
   - **默认页签**：第一次进入时，有边框就直接落在「边框」（与网格缩略图一致），
-    没有边框才显示原图；之后的 `onShown` 刷新保留用户当前页签，只有边框被移除时退回原图。
-  - **渲染不能直接 return**：`onReady` 与 `onShown` 可能先后各刷新一次，第二次刷新会推进
+    没有边框才显示原图；翻到另一张时重新按该张的边框状态决定；同一张照片刷新时保留
+    用户当前页签，只有边框被移除才退回原图。页签状态由 `PhotoViewerScreen` 持有，
+    `SavedPhotoPage` 只按 `selected` 渲染。
+  - **记录要按 key 重新取**：`SavedPhotoPage` 拿的是稳定的 `downloadKey`，不是
+    Swiper 缓存里的 `DownloadRecord` 对象；`onShown` 时先
+    `CameraService.getDownloadRecord(downloadKey)` 重新取记录（注册表是原地改字段），
+    再比较边框 JSON / 原图路径，只有内容变了才推进 `borderSeq` 重新渲染。否则编辑返回后
+    会继续显示旧边框。
+  - **渲染不能直接 return**：`onReady` / `onShown` 可能先后各刷新一次，第二次刷新会推进
     `borderSeq`，把第一次渲染的结果判为过期。`loadBorder` 用串行循环丢弃过期结果并重新渲染，
     否则会永远停在「正在加载」。
-- **页面归属**：不再有 `PhotoWorkPage` 这个独立 NavDestination。相册点开后
-  `MainScreen` push 的是 `PhotoViewerScreen`，参数是 `downloadKey`；预览器的
-  `onReady` 看到这个参数就切到 saved 模式，跳过相机/PTP/一镜到底初始化，
-  正文渲染 `SavedPhotoView`，并把预览器自己的标题栏 `hideTitleBar(true)` 藏掉。
-  返回、onBackPressed、onShown 刷新都由预览器统一处理。
-- **图片层与缩放**：原图与边框版都解码成 PixelMap（最长边 1600），交给共享的
-  `components/ZoomableImage.ets`——和相机侧预览器同一套**双击 2.5x / 捏合 / 放大后拖动**。
-  原图按需解码（选中「原图」才读），边框仍由 `BorderWorkRenderer` 渲染；切换页签会把
-  缩放复位到 1x，图片区 `clip(true)` 防止放大后画到标题栏或操作栏上。
-  从边框编辑页返回时预览器的 `onShown` 递增 `refreshVersion`，`SavedPhotoView` 重新取
-  记录并渲染。
+- **每页只解码当前页**：Swiper 会预缓存前后页，`SavedPhotoPage` 在 `active=false` 时
+  释放原图 / 边框的 PixelMap，只保留 `Image(record.localPath)` 的文件级预览；`active=true`
+  才解码原图（最长边 1600）或渲染边框。这样不会同时持有 6 套大图。
+- **图片层与缩放**：共享 `components/ZoomableImage.ets`——和相机侧预览器同一套
+  **双击 2.5x / 捏合 / 放大后拖动**。切换页签或翻页时 `pageKey` 复位到 1x；放大状态通过
+  `onZoomChange` 回报给预览器，主 Swiper 用 `disableSwipe(isZoomed)` 避免拖动被识别成翻页；
+  图片区 `clip(true)` 防止放大后画到标题栏或操作栏上。
 - **底部操作栏（2026-11-18 改为系统悬浮页签）**：不再是一排药丸按钮，而是一个 56vp 高的
   空 `Tabs` 当材质背板（`barOverlap(true)` + `barPosition: End` +
   `barFloatingStyle.systemMaterial`，`ImmersiveStyle.REGULAR`），胶囊里是「图标在上、
   文字在下」的操作项：编辑 / 添加边框、分享、保存到相册（没有边框时这一项不出现，
   胶囊自动收窄）。分享与保存的处理期间，对应操作项原地换成 `LoadingProgress`
-  （`busyAction`），页面中部不再单独放转圈。
-  - 胶囊宽度必须显式给：`barFloatingStyle.barWidth` 按「每项 64vp + 左右各 12vp」算，
-    再夹到屏宽以内；默认宽度约 168vp，三项会被裁掉。
-  - 底边距由外层 `padding-bottom = 导航手势条避让区 + 8vp` 提供，胶囊与主界面底部页签
-    同一基线；不能写死 10，否则会压在手势条上。
+  （`savedBusyAction`）。操作项宽度用「每项 64vp + 左右各 12vp」算，再夹到屏宽以内；
+  默认宽度约 168vp，三项会被裁掉。底边距由外层
+  `padding-bottom = 导航手势条避让区 + 缩略图条高度 + 8vp` 提供，胶囊在缩略图条上方。
   - **材质必须显式 `applyShadow: false`**：胶囊只有 56vp、贴着 64vp Tabs 的底边，
     材质自带的投影会被 Tabs 边界截成一条硬边灰带（2026-11-18 用户真机截图反馈）；
     操作栏靠材质本身的边缘分层，不需要投影。预览器底部操作栏同样处理。
+- **底部控件不能穿透成单击照片**：缩略图条 / 操作栏用 `Transparent` 叠在主图之上，
+  点击缩略图时事件仍可能到达下面的 Swiper。`onViewerTouch` 在 `TouchType.Down` 时用
+  `_swiperHeight - bottomChromeHeight()` 判断是否落在底部控件区域，落在那里的触摸不参与
+  「单击照片显隐控件」和上滑详情；否则点一下缩略图就会把标题栏和操作栏一起收起来。
 - **操作行行为**：编辑边框（没有边框时是「添加边框」）→ 回 `BorderEditorPage`；分享 →
   `systemShare`，原图直接读字节，边框先渲染 JPEG；保存到相册 → 只处理边框版本
   （已有 `borderUri` 就覆盖，否则走系统确认框；成功后写 `borderUri`）。
-- **边框版本不落盘**：详情页每次进入按参数渲染，返回编辑页改完参数后由 `onShown` 重新渲染。
-  用 `borderSeq` 防止旧渲染覆盖新参数。
+- **边框版本不落盘**：预览器每次进入按参数渲染，返回编辑页改完参数后由 `onShown`
+  重新取记录并渲染；用 `borderSeq` 防止旧渲染覆盖新参数。
 
 ### 四种样式的视觉约定
 
