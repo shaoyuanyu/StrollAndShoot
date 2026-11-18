@@ -42,6 +42,7 @@ import {
   SavedPhotoPage
 } from '../components/SavedPhotoPage';
 import { BorderThumbCache } from '../services/BorderThumbCache';
+import { SavedThumbCache } from '../services/SavedThumbCache';
 import { AlbumGroupUtil } from '../utils/AlbumGroupUtil';
 import { PinchPerf } from '../utils/PinchPerf';
 import { ZoomableImage } from '../components/ZoomableImage';
@@ -360,10 +361,12 @@ struct SavedThumbCellView {
   @Event onCellClick: () => void = () => {};
 
   @Local borderUri: string = '';
+  /** 无边框照片的 480px 原图缩略图；有边框时仍优先 borderUri。 */
+  @Local plainUri: string = '';
   private destroyed: boolean = false;
 
   aboutToAppear(): void {
-    this.loadBorderUri();
+    this.loadThumbUris();
   }
 
   aboutToDisappear(): void {
@@ -373,28 +376,52 @@ struct SavedThumbCellView {
   @Monitor('refreshKey')
   onRefreshRequest(): void {
     this.borderUri = '';
-    this.loadBorderUri();
+    this.plainUri = '';
+    this.loadThumbUris();
   }
 
   /** 只有当前格才值得现场渲染边框小图；两边的格子先显示原图，别抢主图渲染。 */
   @Monitor('emphasized')
   onEmphasisChanged(): void {
     if (this.emphasized) {
-      this.loadBorderUri();
+      this.loadThumbUris();
     }
   }
 
-  private async loadBorderUri(): Promise<void> {
-    if (this.placeholder || !PhotoWorkService.hasBorder(this.record)) {
+  /**
+   * 缩略图条只读磁盘小图，不再用 `Image(localPath)` 解原图。
+   *
+   * 有边框时用 480px 边框小图；没有边框时用 480px 原图缩略图。缓存缺失时
+   * 只有中心项现场生成，其他格子保持占位，避免一进预览器就排队解 9 张原图。
+   */
+  private async loadThumbUris(): Promise<void> {
+    if (this.placeholder) {
       return;
     }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     if (!ctx) { return; }
-    const cache = BorderThumbCache.getInstance();
+    if (PhotoWorkService.hasBorder(this.record)) {
+      const cache = BorderThumbCache.getInstance();
+      const cached = await cache.cachedUri(this.record, ctx);
+      if (this.destroyed) { return; }
+      if (cached !== '') {
+        this.borderUri = cached;
+        return;
+      }
+      if (!this.emphasized) {
+        return;
+      }
+      const uri = await cache.ensure(this.record, ctx);
+      if (!this.destroyed && uri !== '') {
+        this.borderUri = uri;
+      }
+      return;
+    }
+    const cache = SavedThumbCache.getInstance();
     const cached = await cache.cachedUri(this.record, ctx);
     if (this.destroyed) { return; }
     if (cached !== '') {
-      this.borderUri = cached;
+      this.plainUri = cached;
       return;
     }
     if (!this.emphasized) {
@@ -402,7 +429,7 @@ struct SavedThumbCellView {
     }
     const uri = await cache.ensure(this.record, ctx);
     if (!this.destroyed && uri !== '') {
-      this.borderUri = uri;
+      this.plainUri = uri;
     }
   }
 
@@ -410,16 +437,14 @@ struct SavedThumbCellView {
     Column() {
       if (!this.placeholder) {
         Stack() {
-          if (this.record.localPath !== '') {
-            Image(this.record.localPath)
-              // 缩略图条里的原图：JPEG EXIF 方向显式 AUTO，和网格/相机缩略图一致。
+          if (this.borderUri !== '') {
+            Image(this.borderUri)
               .orientation(ImageRotateOrientation.AUTO)
               .draggable(false)
               .objectFit(ImageFit.Cover)
               .width('100%').height('100%')
-          }
-          if (this.borderUri !== '') {
-            Image(this.borderUri)
+          } else if (this.plainUri !== '') {
+            Image(this.plainUri)
               .orientation(ImageRotateOrientation.AUTO)
               .draggable(false)
               .objectFit(ImageFit.Cover)

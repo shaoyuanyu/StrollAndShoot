@@ -12,6 +12,7 @@ import display from '@ohos.display';
 import { common } from '@kit.AbilityKit';
 import { CameraService } from '../services/CameraService';
 import { BorderThumbCache } from '../services/BorderThumbCache';
+import { SavedThumbCache } from '../services/SavedThumbCache';
 import { DownloadRecord } from '../model/PhotoEntry';
 import { AlbumGroup, AlbumGroupUtil } from '../utils/AlbumGroupUtil';
 import { GalleryZoom } from '../utils/GalleryZoom';
@@ -285,6 +286,8 @@ struct AlbumThumb {
     downloadDate: ''
   };
   @Local borderUri: string = '';
+  /** 无边框照片的 480px 原图缩略图（保持宽高比、已转正）。 */
+  @Local thumbUri: string = '';
   private destroyed: boolean = false;
 
   aboutToAppear(): void {
@@ -296,25 +299,39 @@ struct AlbumThumb {
   }
 
   private async load(): Promise<void> {
-    if (!hasBorder(this.record)) {
-      return;
-    }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     if (!ctx) {
       return;
     }
-    const cache = BorderThumbCache.getInstance();
-    const cached = await cache.cachedUri(this.record, ctx);
+    if (hasBorder(this.record)) {
+      const cache = BorderThumbCache.getInstance();
+      const cached = await cache.cachedUri(this.record, ctx);
+      if (this.destroyed) {
+        return;
+      }
+      if (cached !== '') {
+        this.borderUri = cached;
+        return;
+      }
+      const uri = await cache.ensure(this.record, ctx);
+      if (!this.destroyed && uri !== '') {
+        this.borderUri = uri;
+      }
+      return;
+    }
+    // 无边框：缓存一张 480px 原图缩略图，网格/预览器/缩略图条共用。
+    const thumbs = SavedThumbCache.getInstance();
+    const cached = await thumbs.cachedUri(this.record, ctx);
     if (this.destroyed) {
       return;
     }
     if (cached !== '') {
-      this.borderUri = cached;
+      this.thumbUri = cached;
       return;
     }
-    const uri = await cache.ensure(this.record, ctx);
+    const uri = await thumbs.ensure(this.record, ctx);
     if (!this.destroyed && uri !== '') {
-      this.borderUri = uri;
+      this.thumbUri = uri;
     }
   }
 
@@ -322,7 +339,15 @@ struct AlbumThumb {
     // 与相机侧 `ThumbImage` 同一套格子：铺满、Cover、无底色、无圆角。
     // 有边框时先显示原图，小图就绪后整格换成边框版（不改变任何布局）。
     Stack() {
-      if (this.record.localPath !== '') {
+      if (!hasBorder(this.record) && this.thumbUri !== '') {
+        Image(this.thumbUri)
+          // 缓存小图已按 EXIF 转正，Cover 只做居中裁切。
+          .orientation(ImageRotateOrientation.AUTO)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+          .draggable(false)
+      } else if (this.record.localPath !== '') {
         Image(this.record.localPath)
           // Image 默认按 UP 显示，忽略 JPEG 的 EXIF Orientation；相机照片
           // 的缩略图是解码后已旋转的 PixelMap，这里必须显式 AUTO 才对得上。

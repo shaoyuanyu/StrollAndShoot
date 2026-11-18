@@ -1797,7 +1797,7 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - 缩放/翻页期间主图每帧都在动，标题栏与缩略图条的 `backgroundBlurStyle` 会跟着每帧重算（渲染成本高）。`chromeMotion` 为真时换成半透明纯色（`chromeBg()` / `chromeBlur()`），静止时恢复模糊。捏合、`onGestureSwipe`、缩略图条滑动都要切换它，且只在状态翻转时写 `@Local`。
 - `updateScales()` 只在值真的变化时写 `scaleArr/offsetArr`，并且**不要再引入逐帧变化的 `thumbFrac`**：`@Local` 数组每次赋值都会通知订阅者，逐帧全写会让窗口内 11 个缩略图单元格反复重算并重启自身的 150ms 动画。中间项的选中高亮由 `scaleArr[i] >= MAX_S` 判定。
 - `ThumbCellView`：相机侧底部缩略图条的单元；`SavedThumbCellView` 是 saved 模式的单元
-  （同一个尺寸/圆角/选中放大，内容换成本地文件与 `BorderThumbCache`）。
+  （同一个尺寸/圆角/选中放大，内容换成 `BorderThumbCache` / `SavedThumbCache` 的小图）。
 - `PhotoViewerScreen`：**打开时调用 `svc.suspendNeighborPreload()`，关闭时 `resumeNeighborPreload()`**
   （并把 `loadingPaused` 置真）：预览器自己有一套「当前优先、前后各 3 张」的串行加载队列，
   后台再跑一套邻近预加载只会在串行的 USB 管道上插队，把用户正在等的那张拖慢——2026-11-07
@@ -1999,6 +1999,9 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   （2026-11-18 真机反馈缩略图被压扁）。网格直接 `Image(localPath) + Cover`，让组件
   按格子尺寸解码/裁切；要降解码成本只能用**保持宽高比**的缓存小图（边框版已有
   `BorderThumbCache`），不要给方形 `sourceSize`。
+- **原图缩略图**：无边框照片由 `services/SavedThumbCache.ets` 生成最长边 480px、
+  保持宽高比、已按 EXIF 转正的 JPEG，写到 `filesDir/saved_thumbs`；网格、底部缩略图条
+  与预览器的兜底都用它。有边框照片仍优先 `BorderThumbCache`。
 - **边框缩略图**：`services/BorderThumbCache.ets` 按参数渲染最长边 480px 的 JPEG，
   写到 `filesDir/border_thumbs/<文件名>_<hash>.jpg`，网格用 `Image(file://…)` 显示。
   缓存键包含边框 JSON 的哈希，改边框后自动重建；目录最多 240 张，超过后按 mtime 删到 180 张。
@@ -2050,18 +2053,20 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
     `borderSeq`，把第一次渲染的结果判为过期。`loadBorder` 用串行循环丢弃过期结果并重新渲染，
     否则会永远停在「正在加载」。
 - **每页只解码当前页**：Swiper 会预缓存前后页，`SavedPhotoPage` 在 `active=false` 时
-  释放原图 / 边框的 PixelMap，文件级预览也只按 240px 解码；`active=true` 才解码原图
-  （最长边 1600）或渲染边框，文件级兜底按 960px 解码。这样不会同时持有 6 套大图，
-  也不会在打开时让两侧预缓存页各解一张原图。
+  释放原图 / 边框的 PixelMap，并且不再解原图大图；只尝试读缓存小图（有边框
+  `BorderThumbCache`，无边框 `SavedThumbCache`）供左右滑预览。`active=true` 才解码
+  原图（最长边 1600）或渲染边框。这样不会同时持有 6 套大图，也不会在打开时让两侧
+  预缓存页各解一张原图。
 - **打开速度（2026-11-18）**：
   - 首次 `onShown` 紧跟在 `onReady` 后，`onReady` 已经建好记录列表，首次显示不再重复
     `getDownloadRecords()` + 排序 + 重置 Swiper；
   - 默认边框页先用 `BorderThumbCache.cachedUri()` 的 480px 边框小图占位，再等
     `BorderWorkRenderer` 渲染 1600px；查缓存期间（几毫秒）不启动原图大图解码；
-  - 底部缩略图条只有中心项 `ensure()` 生成边框小图，两侧格子先显示原图，避免一进预览器
-    就排队 9 张 480px 合成、和主图 1600px 渲染抢 CPU；
-  - 原图页 / 无缓存边框页的文件级预览不做方形 `sourceSize`，避免把图压扁；
-    高分辨率 PixelMap 就绪后替换。
+  - 底部缩略图条只读 `BorderThumbCache` / `SavedThumbCache` 的 480px 小图，不再
+    `Image(localPath)` 解原图；缓存缺失时只有中心项现场生成，避免一进预览器就排队
+    9 张原图解码或 480px 合成；
+  - 无边框原图先用 `SavedThumbCache` 的 480px 小图占位；边框页用 480px 边框小图；
+    都不做方形 `sourceSize`，避免把图压扁，高分辨率 PixelMap 就绪后替换。
 - **图片层与缩放**：共享 `components/ZoomableImage.ets`——和相机侧预览器同一套
   **双击 2.5x / 捏合 / 放大后拖动**。切换页签或翻页时 `pageKey` 复位到 1x；放大状态通过
   `onZoomChange` 回报给预览器，主 Swiper 用 `disableSwipe(isZoomed)` 避免拖动被识别成翻页；

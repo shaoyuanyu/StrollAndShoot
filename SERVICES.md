@@ -120,6 +120,12 @@
   **`fileIo.access` 返回 Promise<boolean>**，不存在时是 `resolve(false)` 而不是 reject，
   判断命中必须看返回值（这里踩过：把不存在的文件当命中，网格永远显示原图）。
   不要改成只放内存的 PixelMap 缓存：网格滚动时缓存回收会提前 release 单元格正在显示的图。
+- **原图缩略图**：`services/SavedThumbCache.ets` 给无边框照片生成最长边 480px、保持
+  宽高比、已按 EXIF 转正的 JPEG，写到 `filesDir/saved_thumbs`；网格、预览器与底部
+  缩略图条共用。缓存键是 `key|localPath|size|border` 的 FNV 哈希，原图 URI 或边框
+  参数变化后重建；目录最多 400 张，超过后按 mtime 删到 300 张。**不要用方形
+  `Image.sourceSize`**：它会按指定宽高解码，4:3 / 3:2 照片会被压扁，`objectFit(Cover)`
+  无法恢复。
 - **导出 / 分享**：`services/PhotoWorkService.ets`：
   - `saveToGallery(key, includeBorder, ctx)` 给预览器下载按钮用：原图在本地时，
     `saveImagesWithOriginal` 一次确认框保存原图 + 边框（或只存原图）并把记录换成相册 URI；

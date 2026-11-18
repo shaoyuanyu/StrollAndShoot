@@ -12,6 +12,7 @@ import { common } from '@kit.AbilityKit';
 import { CameraService } from '../services/CameraService';
 import { BorderWorkRenderer } from '../services/BorderWorkRenderer';
 import { BorderThumbCache } from '../services/BorderThumbCache';
+import { SavedThumbCache } from '../services/SavedThumbCache';
 import { PhotoWorkService } from '../services/PhotoWorkService';
 import { DownloadRecord } from '../model/PhotoEntry';
 import { ZoomableImage } from '../components/ZoomableImage';
@@ -69,6 +70,8 @@ export struct SavedPhotoPage {
   @Local previewUri: string = '';
   /** 是否已经查过边框小图缓存：查之前先别急着解原图大图。 */
   @Local previewChecked: boolean = false;
+  /** 无边框照片的 480px 缩略图：原图解码完成前先顶上来。 */
+  @Local plainPreviewUri: string = '';
   @Local viewW: number = 1;
   @Local viewH: number = 1;
   /** 换版本 / 换图时 +1，让 ZoomableImage 复位到 1x。 */
@@ -76,8 +79,9 @@ export struct SavedPhotoPage {
 
   aboutToAppear(): void {
     this.resolveRecord();
+    this.loadPlainPreview();
     if (!this.active) {
-      // 非当前页不解原图，只尝试拿缓存边框小图，供左右滑时预览。
+      // 非当前页不解原图，只尝试拿缓存小图，供左右滑时预览。
       this.loadPreview();
       return;
     }
@@ -209,6 +213,7 @@ export struct SavedPhotoPage {
       this.borderH = 1;
       this.previewUri = '';
       this.previewChecked = false;
+      this.plainPreviewUri = '';
       this.pageKey++;
     }
     if (force) {
@@ -216,6 +221,7 @@ export struct SavedPhotoPage {
       this.invalidate();
       this.loadedBorder = borderText;
     }
+    this.loadPlainPreview();
     const sel = this.effectiveSelected();
     if (sel === SAVED_TAB_BORDER) {
       // 先用网格已经生成的 480px 边框小图顶上，再等高分辨率渲染。
@@ -308,6 +314,22 @@ export struct SavedPhotoPage {
     }
   }
 
+  /** 无边框照片的缩略图缓存：让原图页也有便宜预览。 */
+  private async loadPlainPreview(): Promise<void> {
+    if (this.destroyed || this.plainPreviewUri !== '' ||
+        this.record.localPath === '') {
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!ctx) {
+      return;
+    }
+    const uri = await SavedThumbCache.getInstance().cachedUri(this.record, ctx);
+    if (!this.destroyed && uri !== '' && this.plainPreviewUri === '') {
+      this.plainPreviewUri = uri;
+    }
+  }
+
   /** 边框实时渲染。onReady / onShown 的刷新与切换页签都会推进序号。 */
   private async loadBorder(): Promise<void> {
     if (this.borderLoading) {
@@ -372,6 +394,13 @@ export struct SavedPhotoPage {
           // 当前页正在查缓存（通常几毫秒）：先空着，别急着解一张原图大图。
           // 非当前页继续走下面的 240px 文件预览，左右滑时不会看到空白。
           Column()
+            .width('100%')
+            .height('100%')
+        } else if (this.plainPreviewUri !== '') {
+          Image(this.plainPreviewUri)
+            .orientation(ImageRotateOrientation.AUTO)
+            .draggable(false)
+            .objectFit(ImageFit.Contain)
             .width('100%')
             .height('100%')
         } else if (this.active && this.record.localPath !== '') {
