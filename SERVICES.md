@@ -27,13 +27,17 @@
 - `CameraService.beginTransferTask()` / `endTransferTask()` 用**引用计数**申请 / 释放 `BackgroundMode.DATA_TRANSFER`（扫描与下载可能同时进行，最后一个结束才取消），日志 `后台传输长时任务已申请 / 已取消`；
 - **相机连着时退到后台也会持有同一任务**（1.64.1 二轮）：`EntryAbility.onBackground()` 调 `CameraService.onAppBackground()`，若 `connected` 且还没持有，就加一份 `sessionKeepAlive` 引用并申请长时任务；`onForeground()` 释放。这样进程不会被挂起，USB PTP / Wi-Fi TCP 会话能继续活着。官方指南建议把申请推迟到 `onBackground`，前台就不会常驻一条长时任务通知；`disconnectInternal()` 也会释放这份引用。
 - 申请 / 释放与传输共用引用计数，但 `beginTransferTask()` 用 `transferTaskStarting` 防并发重复申请，并在申请完成后再查一次引用数（退后台后马上回前台时，任务可能刚申请完就已经没有引用了，需要立刻收掉）；`stopTransferTask()` 先把 `transferTaskOn` 置 false 再停，避免并发 stop 同一任务。
+- `sessionKeepAlive` 不在 `transferTaskRefs` 里：`disconnectInternal()` 释放保活时直接调 `applyBackgroundTask()`，**不能借 `endTransferTask()` 减引用**，否则会误减正在进行的传输计数，让引用提前归零、进度通知提前撤掉。
 - **系统限制**：一个 UIAbility 同时只允许一个长时任务（API 20 及以前）。定位长时任务在跑时，传输任务会申请失败（日志 `后台传输长时任务申请失败`），此时退后台会被挂起；要并存需改用 API 21+ 的 `startBackgroundRunning(context, ContinuousTaskRequest)` 多任务接口。相机保活与定位同时需要时同样受这条限制；定位任务本身已经在保进程，所以相机连接一般不会因此丢。
 
 通知栏进度环走的是**系统预置通知模板**，不是自绘：
 
 - `services/TransferNotice.ets`：`NotificationRequest.template = { name: 'downloadTemplate', data: { title, fileName, progressValue } }`，系统自己渲染进度环，`progressValue >= 100` 时环消失；
 - 模板目前只覆盖上传/下载场景；需要用户授权（首次传输时 `requestEnableNotification`，拒绝则静默跳过，不影响传输）；
-- `CameraService.tickTransferNotice()` 每 1 秒（800ms 节流）刷新，内容形如 `512/1288 · 正在加载缩略图`，传输结束 `cancel()`；
+- `CameraService.tickTransferNotice()` 每 1 秒（800ms 节流）刷新，内容形如 `512/1288 · 正在加载缩略图`；
+- **通知的收尾不能挂在长时任务上**（2026-11-24 修）：`endTransferTask()` 在传输引用归零时调 `stopNotice()`（停定时器 + `TransferNotice.cancel()`），长时任务因定位占槽位而申请失败时同样会撤；`stopTransferTask()` 只剩停系统长时任务，不再碰通知——否则「蓝牙待机 → 数据传输」的模式切换会误停定时器、误撤正在显示的进度环。
+- 下载落盘完成、进入「保存到系统相册」前先 `await stopNotice()`：保存阶段可能弹系统对话框、停留较久，不能让通知栏继续显示 `n/n · 文件名` 假装还在下载。
+- `TransferNotice.cancel()` **无条件** `notificationManager.cancel(4210)`，不再依赖 `visible`：进程重启后 static 状态是空的，但上一轮通知会留在通知栏；`initDownloadDir()` 冷启动时清一次残留。`cancel()` 递增 `epoch`，正在等授权对话框或等 `publish()` 返回的 `update()` 发现 `epoch` 变了就放弃（已发出去的补一次撤除），避免用户划掉通知后又被一次迟到的 publish 重新发出来。
 - 它与长时任务那条通知**并存**（系统长时任务通知的内容应用改不了，无法合并）。
 - DATA_TRANSFER 的官方约束：进度首次更新超过 10 分钟未更新会被取消，且「更新进度的通知类型必须为实况窗」。单次扫描/下载在几分钟内结束，暂时不受影响；要做超长传输需要接实况窗。
 - 实况窗（LiveView）的 `event` 只支持官方 13 类场景（打车/配送/取餐/航班/排队/比分/租赁/计时/运动/导航/打卡/快递/高铁），**照片导入不在其中**，不要硬套。

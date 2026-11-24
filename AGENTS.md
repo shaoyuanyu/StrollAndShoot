@@ -846,6 +846,7 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
   `BLUETOOTH_INTERACTION` →「正在运行蓝牙相关任务」、`LOCATION` →「正在运行定位任务」。
   所以别为了省事统一用 `dataTransfer`：名不副实会被用户一眼看出来（本项目 1.66.11 改的）。
 - 想在通知栏显示**进度环**，用系统预置通知模板 `NotificationTemplate`：`name: 'downloadTemplate'`，`data` 只认 `title` / `fileName` / `progressValue(0~100)`，`>= 100` 时环消失。模板只覆盖上传/下载场景。这是普通通知，和长时任务通知是两条。
+- **进度通知的收尾不能挂在长时任务上**（2026-11-24 修）：`TransferNotice` 是普通通知，传输引用归零时 `CameraService.stopNotice()` 必须无条件停定时器并 `cancel()`；长时任务申请失败（定位占槽位）时 `stopTransferTask()` 根本不会执行，若把撤销写在那里，通知会一直刷新、用户划掉后下一秒又冒出来。`cancel()` 也不能依赖进程内的 `visible` 标记，并且要用 epoch 让迟到的 publish 失效。
 - DATA_TRANSFER 的附加约束：进度首次更新超过 10 分钟会被取消，且官方要求「更新进度的通知类型必须为实况窗」。实况窗的 `event` 只支持固定场景（打车/配送/取餐/航班/排队/比分/租赁/计时/运动/导航/打卡/快递/高铁），**照片导入不在其中**，不要硬套场景。
 - 实现与日志见 [SERVICES.md](SERVICES.md)「传输期间的后台长时任务与通知进度环」。
 
