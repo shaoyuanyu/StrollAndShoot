@@ -71,17 +71,18 @@ NavDestination，标签页容器。持有标签状态、下载进度、已下载
 
 官方图库在多选态的每个日期标题 **右侧** 放一个 20vp 圆形勾选（不是「全选当天」文字胶囊）。三态：未选 = 空心细圈（`text_tertiary` 1.5vp）、部分选中 = 实心蓝 + 白色横线、全选 = 实心蓝 + 白勾；热区用 `responseRegion` 扩到 44vp。点击调 `toggleSelectDate(dateKey)` 整组切换。
 
-#### 拖拽多选（REQ-001，2026-11-09）
+#### 拖拽多选（REQ-001，2026-11-09；2026-11-24 修正滚动）
 
-多选态下按住并滑动，划过的缩略图连续选中/取消：
+多选态下**短滑滚动列表、长按 500ms 起一笔框选**，按住并滑动，划过的缩略图连续选中/取消：
 
 - 起手格决定整笔方向：起手格已选 → 整笔取消；未选 → 整笔选中；同一笔内不反复翻转
 - 支持斜向、跨行；已下载的照片跳过
-- 手指贴住列表上下边缘 72vp 内自动滚动（50ms 一次 `scrollBy`），长列表也能选到屏幕外的照片
-- 手势实现**不用 PanGesture**：多点跨格收不到 Move，且会和 List 滚动抢优先级。现在用 `List.onTouch` 原始触摸 + `List.enableScrollInteraction(!selectMode)`（多选态禁止拖动滚动）+ 官方 `Scroller.getItemIndex(x, y)` / `getItemRect(index)` 把坐标换成单元格。`TouchObject.x/y` 与这两个接口都是「相对 List」的坐标。
-- `suppressNextTap`：拖选改过选择集后，抬手时单元格自己的 `TapGesture` 要跳过反选，否则整笔方向会被最后一格抵消。
-- 长按进入多选后手指不抬起、直接继续拖，会按「选中」方向接着选（MOVE 时补建这一笔）。
-- 多选态**不能拖动列表滚动**，这是有意取舍：拖动已经被框选占用，长距离用边缘自动滚动。退出多选恢复滚动。
+- 手指贴住列表上下边缘 72vp 内自动滚动（50ms 一次 `scrollBy`），框选长列表也能选到屏幕外的照片
+- 手势实现**不用 PanGesture**：多点跨格收不到 Move，且会和 List 滚动抢优先级。现在用 `List.onTouch` 原始触摸 + 长按回调 + 官方 `Scroller.getItemIndex(x, y)` / `getItemRect(index)` 把坐标换成单元格。`TouchObject.x/y` 与这两个接口都是「相对 List」的坐标。
+- **多选态默认允许滚动**（`enableScrollInteraction(!selectMode || !scrollLocked)`）：Down 不启动框选，短滑的 Move 直接放行交给 List；只有单元格的 `LongPressGesture` 触发 `beginDragSelect()` 后才把 `scrollLocked` 置 true 临时锁滚。抬笔/退出多选恢复。
+- `suppressNextTap`：长按起笔后抬手时单元格自己的 `TapGesture` 要跳过反选，否则整笔方向会被最后一格抵消。
+- 长按进入多选后手指不抬起、直接继续拖，会按「选中」方向接着选；多选态长按则按起手格当前状态决定整笔方向。
+- 2026-11-24 修复：此前多选态直接 `enableScrollInteraction(false)`，整页无法上下滑动，只能靠拖到边缘自动滚动，长列表很难浏览。现在与官方图库一致：短滑滚动、长按框选。
 
 #### 数据流
 

@@ -125,6 +125,14 @@ export struct GalleryPage {
   /** 上一次拖选改动过选择集 → 抬手后的 Tap 不要再去反选。 */
   private suppressNextTap: boolean = false;
   private dragScrollTimerId: number = -1;
+  /**
+   * 拖选中临时锁住列表滚动。
+   *
+   * 多选态默认允许上下滑动（短滑滚动、长按才进框选），只有长按真正进入一笔框选后
+   * 才把 `enableScrollInteraction` 关掉，否则划过的格子会同时被选中。
+   * 必须响应式：属性值要跟着长按/抬手切换。
+   */
+  @Local scrollLocked: boolean = false;
   /** List 的可视高度（vp），边缘自动滚动需要它。 */
   private listHeightVp: number = 0;
   private pinchBaseScale: number = 1.0;
@@ -612,6 +620,8 @@ export struct GalleryPage {
   private stopDragSelect(): void {
     this.dragActive = false;
     this.dragStartHandle = -1;
+    // 抬笔/退出多选后恢复列表滚动。赋值相同值不会触发重建，滚动热路径上没有开销。
+    this.scrollLocked = false;
     if (this.dragScrollTimerId >= 0) {
       clearInterval(this.dragScrollTimerId);
       this.dragScrollTimerId = -1;
@@ -619,51 +629,82 @@ export struct GalleryPage {
   }
 
   /**
-   * 网格上的原始触摸。这里刻意不用 PanGesture：
-   * 多选态下 List 的滚动交互已被关掉（`enableScrollInteraction(!selectMode)`），
-   * 原始触摸与单元格自己的 Tap/LongPress 不打架，抬手时由 `suppressNextTap`
-   * 抑制一次多余的 Tap。
+   * 长按进入一笔框选。
+   *
+   * 多选态**短滑是滚动、长按才框选**（与官方图库一致）：长按触发前 `dragActive`
+   * 一直是 false，`onGridTouch` 不消费 Move，List 按正常手势滚动；这里才真正锁滚、
+   * 定整笔方向并选中起手格。
+   *
+   * @param handle 长按落在的格子（由单元格的 LongPressGesture 给出，比 Down 时按坐标
+   *               反查更准，长按期间列表可能有轻微位移）
+   * @param intent true = 整笔选中，false = 整笔取消
    */
-  private onGridTouch(event: TouchEvent): void {
+  private beginDragSelect(handle: number, intent: boolean): void {
+    if (handle < 0 || this.isHandleDownloaded(handle)) return;
+    this.dragStartHandle = handle;
+    this.dragIntent = intent;
+    this.dragActive = true;
+    this.dragApplied = false;
+    this.scrollLocked = true;
+    // 长按这一格本身已经进入选择集，抬手时不要让 TapGesture 再反选一次。
+    this.suppressNextTap = true;
+    this.applyDragHandle(handle);
+  }
+
+  /**
+   * 单元格长按：浏览态进入多选并选中该格；多选态直接起一笔框选。
+   * 两种情况都会接着支持「不抬手继续拖」，只是多选态下这次拖不再是滚动。
+   */
+  private onCellLongPress(handle: number): void {
+    if (this.isHandleDownloaded(handle)) return;
     if (!this.selectMode) {
-      this.stopDragSelect();
+      this.selectMode = true;
+      this.onSelectModeChange(true);
+      this.selectedHandles.add(handle);
+      this.selectedHandles = new Set(this.selectedHandles);
+      this.syncSelectionStats();
+      // 刚进入多选，这一格必定是「被选中」，整笔方向固定为选中
+      this.beginDragSelect(handle, true);
       return;
     }
+    // 多选态：起手格已选 → 整笔取消；未选 → 整笔选中
+    this.beginDragSelect(handle, !this.selectedHandles.has(handle));
+  }
+
+  /**
+   * 网格上的原始触摸。这里刻意不用 PanGesture：
+   * 多选态默认**不抢 List 的滚动**，短滑照常滚；长按后 `beginDragSelect` 会把滚动锁掉，
+   * 再由这里的 Move 按整笔方向连续选中/取消，抬手时由 `suppressNextTap` 抑制一次多余的 Tap。
+   */
+  private onGridTouch(event: TouchEvent): void {
     const touches = event.touches;
     if (event.type === TouchType.Down) {
       this.suppressNextTap = false;
       this.stopDragSelect();
       if (touches.length !== 1) return;
       const t = touches[0];
+      // 浏览态也要记：长按进入多选后，边缘自动滚动要用真实的手指位置判断。
       this.dragStartX = t.x;
       this.dragStartY = t.y;
       this.dragLastX = t.x;
       this.dragLastY = t.y;
       this.dragApplied = false;
-      const h = this.handleAt(t.x, t.y);
-      this.dragStartHandle = h;
-      if (h < 0 || this.isHandleDownloaded(h)) return;
-      // 起手格已选 → 整笔取消；未选 → 整笔选中
-      this.dragIntent = !this.selectedHandles.has(h);
-      this.dragActive = true;
-      this.startDragScrollTimer();
+      // 不在 Down 时起拖选：短滑要留给 List 滚动，由长按回调调用 beginDragSelect。
       return;
     }
+    if (!this.selectMode) return;
     if (event.type === TouchType.Move) {
       if (touches.length !== 1) {
-        this.stopDragSelect();
+        if (this.dragActive) this.stopDragSelect();
         return;
       }
       const t = touches[0];
       this.dragLastX = t.x;
       this.dragLastY = t.y;
-      if (!this.dragActive) {
-        // 长按进入多选时长按那一笔还没结束：继续拖就直接按“选中”方向接着选
-        if (this.dragStartHandle < 0) return;
-        this.dragIntent = true;
-        this.dragActive = true;
-        this.startDragScrollTimer();
-      }
+      // 还没长按 → 这是列表滚动，不能把划过的格子选上
+      if (!this.dragActive) return;
+      // 真正拖动后才开始边缘自动滚动：长按不动时不应该自己滚起来。
+      this.startDragScrollTimer();
       if (!this.dragApplied) {
         // 第一笔 MOVE 补上起手格（手指可能一上来就跨过了起手格）
         this.applyDragHandle(this.dragStartHandle);
@@ -739,14 +780,7 @@ export struct GalleryPage {
         GestureGroup(GestureMode.Exclusive,
           LongPressGesture({ repeat: false, duration: 500 })
             .onAction(() => {
-              if (this.isDownloaded(cellRi.item!.displayPhoto)) return;
-              if (!this.selectMode) {
-                this.selectMode = true;
-                this.onSelectModeChange(true);
-                this.selectedHandles.add(cellRi.item!.displayPhoto.handle);
-                this.selectedHandles = new Set(this.selectedHandles);
-                this.syncSelectionStats();
-              }
+              this.onCellLongPress(cellRi.item!.displayPhoto.handle);
             }),
           TapGesture()
             .onAction(() => {
@@ -975,8 +1009,8 @@ export struct GalleryPage {
           .width('100%')
           .layoutWeight(1)
           .scrollBar(BarState.Off)
-          // 多选态：拖动用来框选，不再滚列表（滚到边缘时自动滚动）。
-          .enableScrollInteraction(!this.selectMode)
+          // 多选态也要能上下滑动：短滑滚动，长按进入框选时才由 scrollLocked 临时锁滚。
+          .enableScrollInteraction(!this.selectMode || !this.scrollLocked)
           .onTouch((event: TouchEvent) => { this.onGridTouch(event); })
           .onAreaChange((_o: Area, n: Area) => {
             const h = n.height as number;
