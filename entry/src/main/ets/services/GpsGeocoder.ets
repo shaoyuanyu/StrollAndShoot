@@ -1,5 +1,6 @@
 import geoLocationManager from '@ohos.geoLocationManager';
 import { AtomicFile } from '../utils/AtomicFile';
+import { cityDisplayName } from '../utils/GpsFormat';
 
 /** 最多缓存多少个坐标的地址。一天几百个点，400 条足够覆盖最近浏览。 */
 const MAX_CACHED_ADDRESSES = 400;
@@ -121,14 +122,30 @@ export class GpsGeocoder {
 
   /** 查询地址。失败、无网络、逆地理编码不可用时返回 null，不抛异常。 */
   async resolve(lat: number, lon: number): Promise<string | null> {
-    const key = this.key(lat, lon);
+    return this.resolveWith(this.key(lat, lon), lat, lon, (addr: geoLocationManager.GeoAddress): string =>
+      this.formatAddress(addr));
+  }
+
+  /**
+   * 只到市级的地名（`locality` → `subAdministrativeArea` → `administrativeArea`）。
+   *
+   * 边框说明文字用它：精确到市即可，不把街道、门牌印到照片上。与完整地址共用同一个
+   * 缓存文件（键带 `c:` 前缀），同一坐标最多查一次。
+   */
+  async resolveCity(lat: number, lon: number): Promise<string | null> {
+    return this.resolveWith('c:' + this.key(lat, lon), lat, lon, (addr: geoLocationManager.GeoAddress): string =>
+      this.cityOf(addr));
+  }
+
+  private async resolveWith(key: string, lat: number, lon: number,
+    pick: (addr: geoLocationManager.GeoAddress) => string): Promise<string | null> {
     const hit = this.cache.get(key);
     if (hit !== undefined) return hit;
 
     const running = this.pending.get(key);
     if (running !== undefined) return running;
 
-    const task = this.lookup(lat, lon, key);
+    const task = this.lookup(lat, lon, key, pick);
     this.pending.set(key, task);
     try {
       return await task;
@@ -137,7 +154,8 @@ export class GpsGeocoder {
     }
   }
 
-  private async lookup(lat: number, lon: number, key: string): Promise<string | null> {
+  private async lookup(lat: number, lon: number, key: string,
+    pick: (addr: geoLocationManager.GeoAddress) => string): Promise<string | null> {
     if (!this.isAvailable()) return null;
 
     const req: geoLocationManager.ReverseGeoCodeRequest = {
@@ -149,7 +167,7 @@ export class GpsGeocoder {
       // @SuppressWarnings syscap
       const list = await geoLocationManager.getAddressesFromLocation(req);
       if (!list || list.length === 0) return null;
-      const text = this.formatAddress(list[0]);
+      const text = pick(list[0]);
       if (text === '') return null;
 
       this.cache.set(key, text);
@@ -203,5 +221,17 @@ export class GpsGeocoder {
       return (addr.placeName ?? '').trim();
     }
     return parts.join(' ');
+  }
+
+  /**
+   * 城市名。直辖市 / 省直辖县级市的 `administrativeArea` 与 `locality` 相同，
+   * 县级市没有设区的市时退回 `subAdministrativeArea`，都没有再用省名兜底。
+   */
+  private cityOf(addr: geoLocationManager.GeoAddress): string {
+    const pick = (v: string | undefined): string => (v ?? '').trim();
+    let city = pick(addr.locality);
+    if (city === '') city = pick(addr.subAdministrativeArea);
+    if (city === '') city = pick(addr.administrativeArea);
+    return cityDisplayName(city);
   }
 }

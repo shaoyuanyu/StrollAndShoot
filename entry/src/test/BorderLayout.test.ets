@@ -1,6 +1,7 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
   BorderAlign,
+  BorderOptions,
   BorderPhotoMeta,
   BorderPreset,
   borderOptionsFor,
@@ -8,25 +9,48 @@ import {
 } from '../main/ets/model/BorderSpec';
 import {
   BorderLayout,
+  BorderTextRow,
+  BorderTone,
+  borderFocalMm,
   borderTextColor,
-  computeBorderLayout
+  buildParamRow,
+  computeBorderLayout,
+  estimateTextWidth
 } from '../main/ets/model/BorderLayout';
 
-/** 构造带说明文字的元数据，模拟一台有 EXIF 的相机。 */
+/** 构造带说明文字的元数据：一台佳能 APS-C 机身拍的 40mm 照片。 */
 function meta(): BorderPhotoMeta {
   const m = new BorderPhotoMeta();
-  m.brandName = 'Nikon';
-  m.modelName = 'Z 72';
-  m.model = 'Nikon Z 72';
-  m.params = '50mm f/1.8 1/1600s ISO64';
-  m.date = '2026-01-10 15:56';
-  m.baseName = 'DSC_1006';
+  m.brandName = 'Canon';
+  m.modelName = 'EOS 700D';
+  m.model = 'Canon EOS 700D';
+  m.params = '40mm f/8 1/20s ISO 800';
+  m.date = '2017-05-25 15:33';
+  m.location = '广州';
+  m.photographer = '张三';
+  m.baseName = 'IMG_1006';
   return m;
 }
 
 /** 横向 3:2 照片（3000×2000），短边 2000。 */
+function layoutOf(opt: BorderOptions, m: BorderPhotoMeta, logoAspect: number = 0): BorderLayout {
+  return computeBorderLayout(3000, 2000, opt, m, logoAspect);
+}
+
 function landscape(): BorderLayout {
-  return computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Album), meta());
+  return layoutOf(borderOptionsFor(BorderPreset.Album), meta());
+}
+
+function allOff(): BorderOptions {
+  const opt = borderOptionsFor(BorderPreset.Album);
+  opt.showModel = false;
+  opt.showBrandName = false;
+  opt.showParams = false;
+  opt.showDate = false;
+  opt.showLocation = false;
+  opt.showPhotographer = false;
+  opt.showBrandLogo = false;
+  return opt;
 }
 
 export default function borderLayoutTest() {
@@ -35,84 +59,198 @@ export default function borderLayoutTest() {
       const l = landscape();
       // 边距默认 0：画布与照片同宽，只在底部多加信息带
       expect(l.canvasW).assertEqual(3000);
-      expect(l.canvasH > 2000).assertTrue();
       expect(l.photoX).assertEqual(0);
       expect(l.photoY).assertEqual(0);
       expect(l.photoW).assertEqual(3000);
       expect(l.photoH).assertEqual(2000);
-      // 信息带在照片下方
-      expect(l.captionTop >= 2000).assertTrue();
+      // 文字块顶边 = 照片底边 + 0.045 × 短边
+      expect(l.captionTop).assertClose(2090, 0.001);
+      // 上下留白对称：0.045 短边的间距 + 两行文字 + 0.045 短边的底边
+      expect(l.canvasH).assertEqual(2316);
+      expect(l.canvasH - 2000 - (l.captionTop - 2000) - 2000 * 0.045).assertClose(135.72, 0.01);
     });
 
-    it('画册：机型在左栏，参数与日期在右栏', 0, () => {
+    it('画册：机型在左栏，参数在右栏，两栏共用一条基线', 0, () => {
       const l = landscape();
       expect(l.split).assertTrue();
-      expect(l.leftRows.length).assertEqual(1);
+      expect(l.lines.length).assertEqual(2);
+      const first = l.lines[0];
+      const second = l.lines[1];
+      expect(first.left !== null).assertTrue();
+      expect(first.right !== null).assertTrue();
+      if (first.left === null || first.right === null || second.left === null || second.right === null) {
+        return;
+      }
       // 品牌名默认关：标题只显示机型
-      expect(l.leftRows[0].text).assertEqual('Z 72');
-      expect(l.rightRows.length).assertEqual(2);
-      expect(l.rightRows[0].text).assertEqual('50mm f/1.8 1/1600s ISO64');
-      expect(l.rightRows[1].text).assertEqual('2026-01-10 15:56');
-      expect(l.leftX < l.rightX).assertTrue();
+      expect(first.left.text).assertEqual('EOS 700D');
+      expect(first.left.weight).assertEqual('700');
+      expect(first.right.text).assertEqual('40mm (64mm) · f/8 · 1/20s · ISO 800');
+      // 左栏字号大、右栏字号小，但落在同一条基线上
+      expect(first.left.size).assertClose(72, 0.001);
+      expect(first.right.size).assertClose(49, 0.001);
+      expect(first.size).assertClose(72, 0.001);
+      expect(first.baseline).assertClose(2090 + 72 * 0.8, 0.001);
+      expect(second.left.text).assertEqual('张三');
+      // 位置前面带定位针，所以和日期之间是空隙而不是分隔点
+      expect(second.right.text).assertEqual('2017.05.25 15:33  广州');
+      expect(second.right.segments.length).assertEqual(3);
+      expect(second.right.segments[0].tone).assertEqual(BorderTone.Secondary);
+      expect(second.right.segments[2].text).assertEqual('广州');
+      expect(second.right.segments[2].icon).assertEqual('pin');
+      expect(second.right.tracking).assertClose(0.02, 0.0001);
+      expect(second.baseline).assertClose(first.baseline + 42 * 1.6, 0.001);
+      expect(l.leftX).assertEqual(100);
+      expect(l.rightX).assertEqual(2900);
+    });
+
+    it('参数行：一整行只用主色、一种字重（含等效焦距与分隔点）', 0, () => {
+      const l = landscape();
+      const row = l.lines[0].right;
+      expect(row !== null).assertTrue();
+      if (row === null) {
+        return;
+      }
+      // 40mm | (64mm) | · | f/8 | · | 1/20s | · | ISO 800
+      expect(row.segments.length).assertEqual(8);
+      expect(row.segments[0].text).assertEqual('40mm');
+      expect(row.segments[1].text).assertEqual(' (64mm)');
+      expect(row.segments[2].text).assertEqual(' · ');
+      expect(row.segments[7].text).assertEqual('ISO 800');
+      // 行内不做深浅：每一段都是主色、500
+      for (let i = 0; i < row.segments.length; i++) {
+        expect(row.segments[i].tone).assertEqual(BorderTone.Primary);
+        expect(row.segments[i].weight).assertEqual('500');
+      }
+      expect(row.tracking).assertClose(0.012, 0.0001);
+    });
+
+    it('等效焦距：佳能 APS-C 1.6×，全画幅与没认出来的机型不写', 0, () => {
+      const apsc = landscape();
+      expect(apsc.focalEq).assertEqual(64);
+
+      const ff = meta();
+      ff.modelName = 'EOS R5';
+      ff.model = 'Canon EOS R5';
+      const full = layoutOf(borderOptionsFor(BorderPreset.Album), ff);
+      expect(full.focalEq).assertEqual(0);
+      expect(full.lines[0].right !== null).assertTrue();
+      if (full.lines[0].right !== null) {
+        expect(full.lines[0].right.text).assertEqual('40mm · f/8 · 1/20s · ISO 800');
+      }
+
+      // 品牌与型号都认不出来（也没有 EXIF 等效值、没有传感器宽度）：不写等效焦距
+      const unknown = meta();
+      unknown.brandName = '';
+      unknown.modelName = 'ZX-9';
+      unknown.model = 'ZX-9';
+      expect(layoutOf(borderOptionsFor(BorderPreset.Album), unknown).focalEq).assertEqual(0);
+
+      const off = borderOptionsFor(BorderPreset.Album);
+      off.showFocalEq = false;
+      expect(layoutOf(off, meta()).focalEq).assertEqual(0);
+
+      const none = borderOptionsFor(BorderPreset.Album);
+      none.formatKey = 'none';
+      expect(layoutOf(none, meta()).focalEq).assertEqual(0);
+
+      const manual = borderOptionsFor(BorderPreset.Album);
+      manual.formatKey = 'm43';
+      expect(layoutOf(manual, meta()).focalEq).assertEqual(80);
+
+      // 相机自己写了 35mm 等效值（索尼 NEX-5N：55mm → 82mm）
+      const sony = meta();
+      sony.brandName = 'Sony';
+      sony.modelName = 'NEX-5N';
+      sony.params = '55mm f/10 1/100s ISO 2000';
+      sony.focal35 = 82;
+      expect(layoutOf(borderOptionsFor(BorderPreset.Album), sony).focalEq).assertEqual(82);
+    });
+
+    it('位置与日期各自开关', 0, () => {
+      const noLocation = borderOptionsFor(BorderPreset.Album);
+      noLocation.showLocation = false;
+      let l = layoutOf(noLocation, meta());
+      expect(l.lines.length).assertEqual(2);
+      expect(l.lines[1].right !== null).assertTrue();
+      if (l.lines[1].right !== null) {
+        expect(l.lines[1].right.text).assertEqual('2017.05.25 15:33');
+        expect(l.lines[1].right.tone).assertEqual(BorderTone.Secondary);
+      }
+
+      const noDate = borderOptionsFor(BorderPreset.Album);
+      noDate.showDate = false;
+      l = layoutOf(noDate, meta());
+      if (l.lines[1].right !== null) {
+        expect(l.lines[1].right.text).assertEqual('广州');
+        expect(l.lines[1].right.segments.length).assertEqual(1);
+        expect(l.lines[1].right.segments[0].icon).assertEqual('pin');
+      }
+
+      // 日期与位置都关、拍摄人也关：第 2 行整个消失
+      const none = borderOptionsFor(BorderPreset.Album);
+      none.showDate = false;
+      none.showLocation = false;
+      none.showPhotographer = false;
+      l = layoutOf(none, meta());
+      expect(l.lines.length).assertEqual(1);
     });
 
     it('品牌名与机型分开开关', 0, () => {
-      const m = meta();
       const opt = borderOptionsFor(BorderPreset.Album);
-      let l = computeBorderLayout(3000, 2000, opt, m);
-      expect(l.leftRows.length).assertEqual(1);
-      expect(l.leftRows[0].text).assertEqual('Z 72');
+      let l = layoutOf(opt, meta());
+      expect(l.lines[0].left !== null).assertTrue();
+      if (l.lines[0].left !== null) {
+        expect(l.lines[0].left.text).assertEqual('EOS 700D');
+      }
 
       opt.showBrandName = true;
-      l = computeBorderLayout(3000, 2000, opt, m);
-      expect(l.leftRows[0].text).assertEqual('Nikon Z 72');
+      l = layoutOf(opt, meta());
+      if (l.lines[0].left !== null) {
+        expect(l.lines[0].left.text).assertEqual('Canon EOS 700D');
+        // 整行一种字重：品牌名与机型都是 700
+        expect(l.lines[0].left.weight).assertEqual('700');
+        expect(l.lines[0].left.tone).assertEqual(BorderTone.Primary);
+        expect(l.lines[0].left.tracking).assertClose(0.04, 0.0001);
+      }
 
       opt.showModel = false;
-      l = computeBorderLayout(3000, 2000, opt, m);
-      expect(l.leftRows[0].text).assertEqual('Nikon');
+      l = layoutOf(opt, meta());
+      if (l.lines[0].left !== null) {
+        expect(l.lines[0].left.text).assertEqual('Canon');
+      }
 
       opt.showBrandName = false;
-      l = computeBorderLayout(3000, 2000, opt, m);
-      expect(l.leftRows.length).assertEqual(0);
+      l = layoutOf(opt, meta());
+      expect(l.lines[0].left === null).assertTrue();
     });
 
-    it('拍摄人：设置姓名且开关打开时多一行署名，没姓名不占行', 0, () => {
-      const named = meta();
-      named.photographer = '张三';
-      const opt = borderOptionsFor(BorderPreset.Album);
-      // 双栏：左栏机型，右栏参数 / 日期 / 拍摄人
-      const l = computeBorderLayout(3000, 2000, opt, named);
-      expect(l.rightRows.length).assertEqual(3);
-      expect(l.rightRows[2].text).assertEqual('张三');
+    it('拍摄人：设置姓名且开关打开时在左栏第 2 行，没姓名不占行', 0, () => {
+      const l = landscape();
+      expect(l.lines[1].left !== null).assertTrue();
+      if (l.lines[1].left !== null) {
+        expect(l.lines[1].left.text).assertEqual('张三');
+        expect(l.lines[1].left.tone).assertEqual(BorderTone.Secondary);
+      }
 
-      // 关掉开关，署名那一行消失
-      opt.showPhotographer = false;
-      const off = computeBorderLayout(3000, 2000, opt, meta());
-      expect(off.rightRows.length).assertEqual(2);
+      const off = borderOptionsFor(BorderPreset.Album);
+      off.showPhotographer = false;
+      const without = layoutOf(off, meta());
+      expect(without.lines[1].left === null).assertTrue();
 
       // 没设置姓名时，开关是开的也不补空行
       const plain = borderOptionsFor(BorderPreset.Album);
       expect(plain.showPhotographer).assertTrue();
-      const none = computeBorderLayout(3000, 2000, plain, meta());
-      expect(none.rightRows.length).assertEqual(2);
-    });
-
-    it('关掉某几行说明文字时对应行消失', 0, () => {
-      const opt = borderOptionsFor(BorderPreset.Album);
-      opt.showParams = false;
-      const l = computeBorderLayout(3000, 2000, opt, meta());
-      expect(l.rightRows.length).assertEqual(1);
-      expect(l.rightRows[0].text).assertEqual('2026-01-10 15:56');
+      const nameless = meta();
+      nameless.photographer = '';
+      const none = layoutOf(plain, nameless);
+      expect(none.lines[1].left === null).assertTrue();
+      // 右栏还有日期 · 位置，第 2 行仍然存在
+      expect(none.lines.length).assertEqual(2);
     });
 
     it('说明文字全关时不再留信息带', 0, () => {
-      const opt = borderOptionsFor(BorderPreset.Album);
-      opt.showModel = false;
-      opt.showParams = false;
-      opt.showDate = false;
-      const l = computeBorderLayout(3000, 2000, opt, meta());
-      expect(l.leftRows.length).assertEqual(0);
-      expect(l.rightRows.length).assertEqual(0);
+      const l = layoutOf(allOff(), meta());
+      expect(l.lines.length).assertEqual(0);
       expect(l.canvasH).assertEqual(2000);
     });
 
@@ -142,9 +280,9 @@ export default function borderLayoutTest() {
       expect(borderUsesSplitCaption(borderOptionsFor(BorderPreset.Original))).assertFalse();
     });
 
-    it('背景模糊：照片四周留边、带圆角与投影', 0, () => {
+    it('背景模糊：照片四周留边、带圆角与投影，白字带一层柔和投影', 0, () => {
       const opt = borderOptionsFor(BorderPreset.Blur);
-      const l = computeBorderLayout(3000, 2000, opt, meta());
+      const l = layoutOf(opt, meta());
       const margin = 2000 * opt.marginRatio;
       expect(Math.abs(l.margin - margin) < 0.001).assertTrue();
       expect(l.photoX > 0).assertTrue();
@@ -154,107 +292,166 @@ export default function borderLayoutTest() {
       expect(l.radius > 0).assertTrue();
       expect(opt.shadow).assertTrue();
       expect(l.split).assertFalse();
+      expect(l.textShadow).assertTrue();
+      expect(l.textShadowBlur > 0).assertTrue();
+      // 单栏四行：机型 / 参数 / 日期 · 位置 / 拍摄人
+      expect(l.lines.length).assertEqual(4);
+      for (let i = 0; i < l.lines.length; i++) {
+        expect(l.lines[i].right === null).assertTrue();
+        expect(l.lines[i].left !== null).assertTrue();
+      }
     });
 
     it('拍立得：底边比照片更宽，文字居中', 0, () => {
       const opt = borderOptionsFor(BorderPreset.Polaroid);
-      const l = computeBorderLayout(3000, 2000, opt, meta());
+      const l = layoutOf(opt, meta());
       expect(l.canvasW > 3000).assertTrue();
       // 底部留白 = 画布高 - 照片高 - 上边距，应明显大于上边距
       const bottom = l.canvasH - l.photoY - l.photoH;
       expect(bottom > l.margin).assertTrue();
       expect(l.align).assertEqual(BorderAlign.Center);
+      expect(Math.abs(l.stackAnchorX - (l.photoX + 1500)) < 0.001).assertTrue();
+    });
+
+    it('单栏：Logo 与机型排在同一行，整组按对齐方式居中', 0, () => {
+      const opt = borderOptionsFor(BorderPreset.Polaroid);
+      const m = meta();
+      m.logoAvailable = true;
+      const l = layoutOf(opt, m, 3.6);
+      expect(l.logo).assertTrue();
+      const title = l.lines[0].left;
+      expect(title !== null).assertTrue();
+      if (title === null) {
+        return;
+      }
+      expect(title.indent).assertClose(l.logoW + 2000 * 0.022, 0.001);
+      // 整组（Logo + 机型）的中线 = 照片中线
+      const total = title.indent + estimateTextWidth(title);
+      expect(Math.abs((l.logoX + total / 2) - l.stackAnchorX) < 1).assertTrue();
+      // Logo 与机型的视觉中线对齐（大写字母高度的一半处），字标再略微下沉
+      expect(Math.abs((l.logoTop + l.logoH / 2) - (l.lines[0].baseline - 72 * 0.36 + 72 * 0.06)) < 1)
+        .assertTrue();
+      // 字标高度收到机型字号的 0.66 倍
+      expect(Math.abs(l.logoH - 72 * 0.66) < 0.01).assertTrue();
+
+      opt.align = BorderAlign.Left;
+      const left = layoutOf(opt, m, 3.6);
+      expect(left.logoX).assertEqual(left.stackAnchorX);
+      opt.align = BorderAlign.Right;
+      const right = layoutOf(opt, m, 3.6);
+      const rightTitle = right.lines[0].left;
+      expect(rightTitle !== null).assertTrue();
+      if (rightTitle !== null) {
+        expect(Math.abs(right.logoX + rightTitle.indent + estimateTextWidth(rightTitle) - right.stackAnchorX) < 1)
+          .assertTrue();
+      }
+    });
+
+    it('单栏：没有机型时 Logo 单独占一行，文字往下让', 0, () => {
+      const opt = borderOptionsFor(BorderPreset.Polaroid);
+      opt.showModel = false;
+      const m = meta();
+      m.logoAvailable = true;
+      const l = layoutOf(opt, m, 3.6);
+      expect(l.logo).assertTrue();
+      expect(l.logoTop).assertEqual(l.captionTop);
+      expect(l.lines[0].left !== null).assertTrue();
+      if (l.lines[0].left !== null) {
+        expect(l.lines[0].left.text).assertEqual('40mm (64mm) · f/8 · 1/20s · ISO 800');
+        expect(l.lines[0].baseline > l.logoTop + l.logoH).assertTrue();
+      }
+      expect(Math.abs((l.logoX + l.logoW / 2) - (l.photoX + 1500)) < 1).assertTrue();
     });
 
     it('字号随倍数缩放', 0, () => {
-      const base = borderOptionsFor(BorderPreset.Album);
-      const a = computeBorderLayout(3000, 2000, base, meta());
+      const a = landscape();
       const bigger = borderOptionsFor(BorderPreset.Album);
       bigger.textScale = 2;
-      const b = computeBorderLayout(3000, 2000, bigger, meta());
+      const b = layoutOf(bigger, meta());
       expect(Math.abs(b.titleSize - a.titleSize * 2) < 0.001).assertTrue();
+      expect(Math.abs(b.paramSize - a.paramSize * 2) < 0.001).assertTrue();
       expect(Math.abs(b.metaSize - a.metaSize * 2) < 0.001).assertTrue();
+      expect(b.canvasH > a.canvasH).assertTrue();
     });
 
-    it('原图样式不产生任何留白', 0, () => {
-      const l = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Original), meta());
+    it('原图样式不产生任何留白，也不画 Logo', 0, () => {
+      const opt = borderOptionsFor(BorderPreset.Original);
+      opt.showBrandLogo = true;
+      const m = meta();
+      m.logoAvailable = true;
+      const l = layoutOf(opt, m, 3.6);
       expect(l.canvasW).assertEqual(3000);
       expect(l.canvasH).assertEqual(2000);
       expect(l.radius).assertEqual(0);
-      expect(l.leftRows.length).assertEqual(0);
+      expect(l.lines.length).assertEqual(0);
+      expect(l.logo).assertFalse();
     });
 
-    it('双栏样式：Logo 在机型左侧，机型整体右移', 0, () => {
-      const withLogo = meta();
-      withLogo.logoAvailable = true;
-      const l = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Album),
-        withLogo, 3.62);
+    it('双栏样式：Logo 在机型左侧，机型整体右移并与 Logo 视觉中线对齐', 0, () => {
+      const m = meta();
+      m.logoAvailable = true;
+      const l = layoutOf(borderOptionsFor(BorderPreset.Album), m, 3.6);
       expect(l.logo).assertTrue();
       expect(l.logoW > 0).assertTrue();
       expect(l.logoX).assertEqual(l.leftX);
-      // 文字起始点 = Logo 右缘 + 间距（LOGO_INLINE_GAP_RATIO = 0.02）
-      const gap = 2000 * 0.02;
+      // 文字起始点 = Logo 右缘 + 间距（LOGO_INLINE_GAP_RATIO = 0.022）
+      const gap = 2000 * 0.022;
       expect(Math.abs(l.leftTextX - (l.logoX + l.logoW + gap)) < 1).assertTrue();
       expect(l.leftTextWidth < l.leftWidth).assertTrue();
-      // 与机型那一行垂直居中对齐
-      const rowH = l.titleSize * 1.35;
-      expect(Math.abs((l.logoTop + l.logoH / 2) - (l.captionTop + rowH / 2)) < 1).assertTrue();
+      // 与机型那一行垂直居中对齐，字标再略微下沉
+      expect(Math.abs((l.logoTop + l.logoH / 2) - (l.lines[0].baseline - 72 * 0.36 + 72 * 0.06)) < 1)
+        .assertTrue();
       // 文字仍从说明带顶部开始
-      expect(l.rowsTop).assertEqual(l.captionTop);
+      expect(l.lines[0].baseline).assertClose(l.captionTop + 72 * 0.8, 0.001);
+      // 画布高度不因为加了 Logo 而变
+      expect(l.canvasH).assertEqual(landscape().canvasH);
     });
 
-    it('拿不到 Logo 宽高比时不占位', 0, () => {
+    it('双栏：只有 Logo（机型与参数都关）时也留一行给它', 0, () => {
+      const opt = allOff();
+      opt.showBrandLogo = true;
+      const m = meta();
+      m.logoAvailable = true;
+      const l = layoutOf(opt, m, 3.6);
+      expect(l.lines.length).assertEqual(1);
+      expect(l.lines[0].left !== null).assertTrue();
+      if (l.lines[0].left !== null) {
+        expect(l.lines[0].left.text).assertEqual('');
+      }
+      expect(l.logo).assertTrue();
+      expect(l.canvasH > 2000).assertTrue();
+    });
+
+    it('拿不到 Logo 宽高比 / 没有素材 / 关掉开关时不占位', 0, () => {
       const withLogo = meta();
       withLogo.logoAvailable = true;
-      const l = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Polaroid),
-        withLogo, 0);
-      expect(l.logo).assertFalse();
-      const plain = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Polaroid),
-        meta(), 0);
-      expect(l.canvasH).assertEqual(plain.canvasH);
-    });
+      const noAspect = layoutOf(borderOptionsFor(BorderPreset.Album), withLogo, 0);
+      expect(noAspect.logo).assertFalse();
 
-    it('没有 Logo 素材或关掉开关时不占位', 0, () => {
       const noAsset = meta();
       noAsset.logoAvailable = false;
-      const a = computeBorderLayout(3000, 2000, borderOptionsFor(BorderPreset.Album),
-        noAsset, 3.62);
+      const a = layoutOf(borderOptionsFor(BorderPreset.Album), noAsset, 3.6);
       expect(a.logo).assertFalse();
       expect(a.canvasH).assertEqual(landscape().canvasH);
 
-      const off = meta();
-      off.logoAvailable = true;
-      const opt = borderOptionsFor(BorderPreset.Album);
-      opt.showBrandLogo = false;
-      const b = computeBorderLayout(3000, 2000, opt, off, 3.62);
+      const off = borderOptionsFor(BorderPreset.Album);
+      off.showBrandLogo = false;
+      const b = layoutOf(off, withLogo, 3.6);
       expect(b.logo).assertFalse();
       expect(b.canvasH).assertEqual(landscape().canvasH);
     });
 
-    it('单栏样式：Logo 在说明文字上方，水平跟随对齐', 0, () => {
-      const withLogo = meta();
-      withLogo.logoAvailable = true;
-      const opt = borderOptionsFor(BorderPreset.Polaroid);
-      const l = computeBorderLayout(3000, 2000, opt, withLogo, 1);
-      expect(l.logo).assertTrue();
-      expect(l.logoTop).assertEqual(l.captionTop);
-      expect(l.rowsTop >= l.logoTop + l.logoH).assertTrue();
-      // 居中：Logo 中心 = 照片中心
-      expect(Math.abs((l.logoX + l.logoW / 2) - (l.photoX + l.photoW / 2)) < 1).assertTrue();
-
-      opt.align = BorderAlign.Left;
-      const left = computeBorderLayout(3000, 2000, opt, withLogo, 1);
-      expect(left.logoX).assertEqual(left.stackAnchorX);
-    });
-
-    it('原图样式不画 Logo', 0, () => {
-      const withLogo = meta();
-      withLogo.logoAvailable = true;
-      const opt = borderOptionsFor(BorderPreset.Original);
-      opt.showBrandLogo = true;
-      const l = computeBorderLayout(3000, 2000, opt, withLogo, 3.62);
-      expect(l.logo).assertFalse();
-      expect(l.canvasH).assertEqual(2000);
+    it('右栏宽度随左栏内容收缩：机型名越长，参数行可用的宽度越小', 0, () => {
+      const short = meta();
+      short.modelName = 'R5';
+      const long = meta();
+      long.modelName = 'EOS-1D X Mark III';
+      const a = layoutOf(borderOptionsFor(BorderPreset.Album), short);
+      const b = layoutOf(borderOptionsFor(BorderPreset.Album), long);
+      expect(b.rightWidth < a.rightWidth).assertTrue();
+      // 左栏最多吃掉一半，右栏至少留一半
+      expect(b.leftWidth <= 1500).assertTrue();
+      expect(a.rightWidth > 1400).assertTrue();
     });
 
     it('竖拍照片的边距按短边（宽）计算', 0, () => {
@@ -262,6 +459,40 @@ export default function borderLayoutTest() {
       const l = computeBorderLayout(2000, 3000, opt, meta());
       expect(Math.abs(l.margin - 2000 * opt.marginRatio) < 0.001).assertTrue();
       expect(l.canvasH > l.canvasW).assertTrue();
+    });
+
+    it('buildParamRow：ISO64 / ISO 64 两种写法统一成 ISO 64', 0, () => {
+      const old = buildParamRow('50mm f/1.8 1/1600s ISO64', 0, 49);
+      expect(old.text).assertEqual('50mm · f/1.8 · 1/1600s · ISO 64');
+      // 旧快照的 `ISO64`：照样归一成一段 `ISO 64`
+      expect(old.segments[old.segments.length - 1].text).assertEqual('ISO 64');
+      // 小数焦距与长曝光
+      const slow = buildParamRow('24.5mm f/11 0.6s ISO 100', 0, 49);
+      expect(slow.text).assertEqual('24.5mm · f/11 · 0.6s · ISO 100');
+      expect(slow.segments[0].text).assertEqual('24.5mm');
+      expect(slow.segments[slow.segments.length - 1].text).assertEqual('ISO 100');
+      expect(buildParamRow('50mm f/1.8 1/1600s ISO 64', 75, 49).text)
+        .assertEqual('50mm (75mm) · f/1.8 · 1/1600s · ISO 64');
+      // 没有焦距：不会把第一项误当成焦距
+      expect(buildParamRow('f/8 1/20s ISO 800', 64, 49).text).assertEqual('f/8 · 1/20s · ISO 800');
+      expect(buildParamRow('', 0, 49).text).assertEqual('');
+    });
+
+    it('borderFocalMm：只认参数行开头的焦距', 0, () => {
+      expect(borderFocalMm('50mm f/1.8')).assertEqual(50);
+      expect(borderFocalMm('24.5mm f/1.8')).assertEqual(24.5);
+      expect(borderFocalMm('f/8 1/20s ISO 800')).assertEqual(0);
+      expect(borderFocalMm('')).assertEqual(0);
+    });
+
+    it('estimateTextWidth：按字符类别估宽，粗体略宽', 0, () => {
+      const regular = new BorderTextRow('mm', 100, '400', BorderTone.Primary);
+      const bold = new BorderTextRow('mm', 100, '700', BorderTone.Primary);
+      expect(estimateTextWidth(regular)).assertClose(172, 0.01);
+      expect(estimateTextWidth(bold)).assertClose(172 * 1.04, 0.01);
+      // 数字比 m 窄
+      expect(estimateTextWidth(new BorderTextRow('11', 100, '400', BorderTone.Primary)))
+        .assertClose(114, 0.01);
     });
   });
 }

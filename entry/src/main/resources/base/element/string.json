@@ -2721,6 +2721,90 @@
       "value": "日期"
     },
     {
+      "name": "border_info_location",
+      "value": "位置"
+    },
+    {
+      "name": "border_info_focal_eq",
+      "value": "等效焦距"
+    },
+    {
+      "name": "border_format",
+      "value": "画幅"
+    },
+    {
+      "name": "border_format_auto",
+      "value": "自动识别"
+    },
+    {
+      "name": "border_format_none",
+      "value": "不换算"
+    },
+    {
+      "name": "border_format_detected",
+      "value": "已识别 %1$s"
+    },
+    {
+      "name": "border_format_unknown",
+      "value": "没有识别到画幅，可手动指定"
+    },
+    {
+      "name": "border_format_ff",
+      "value": "全画幅 1.0×"
+    },
+    {
+      "name": "border_format_apsc",
+      "value": "APS-C 1.5×"
+    },
+    {
+      "name": "border_format_apsc_canon",
+      "value": "佳能 APS-C 1.6×"
+    },
+    {
+      "name": "border_format_m43",
+      "value": "M43 2.0×"
+    },
+    {
+      "name": "border_format_one_inch",
+      "value": "1 英寸 2.7×"
+    },
+    {
+      "name": "border_format_mf44",
+      "value": "中画幅 44×33 0.79×"
+    },
+    {
+      "name": "border_format_mf53",
+      "value": "中画幅 53×40 0.65×"
+    },
+    {
+      "name": "border_format_f645",
+      "value": "645 胶卷 0.62×"
+    },
+    {
+      "name": "border_format_f6x6",
+      "value": "6×6 胶卷 0.55×"
+    },
+    {
+      "name": "border_format_f6x7",
+      "value": "6×7 胶卷 0.48×"
+    },
+    {
+      "name": "border_format_f6x9",
+      "value": "6×9 胶卷 0.43×"
+    },
+    {
+      "name": "border_format_half",
+      "value": "半格 2.0×"
+    },
+    {
+      "name": "border_format_aps_film",
+      "value": "APS 胶卷 1.44×"
+    },
+    {
+      "name": "border_format_f4x5",
+      "value": "4×5 胶卷 0.27×"
+    },
+    {
       "name": "border_info_photographer",
       "value": "拍摄人"
     },

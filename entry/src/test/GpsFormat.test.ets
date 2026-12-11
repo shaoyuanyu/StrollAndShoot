@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
-  formatAltitude, formatClock, formatCoordinate, formatDistance,
+  cityDisplayName, formatAltitude, formatClock, formatCoordinate, formatDistance,
   formatDistanceCompact, formatDuration, formatDurationCompact
 } from '../main/ets/utils/GpsFormat';
 import { L10n } from '../main/ets/utils/L10n';
@@ -42,6 +42,19 @@ export default function gpsFormatTest() {
     args: Array<string | number>): string => testString(name, args));
 
   describe('GpsFormat', () => {
+    it('城市展示名：三字以上去掉结尾的「市」，两字地名与外文原样', 0, () => {
+      expect(cityDisplayName('上海市')).assertEqual('上海');
+      expect(cityDisplayName('北京市')).assertEqual('北京');
+      expect(cityDisplayName('杭州市')).assertEqual('杭州');
+      expect(cityDisplayName(' 广州市 ')).assertEqual('广州');
+      // 两字地名去掉「市」就成了「芒」「沙」
+      expect(cityDisplayName('芒市')).assertEqual('芒市');
+      expect(cityDisplayName('沙市')).assertEqual('沙市');
+      expect(cityDisplayName('大兴安岭地区')).assertEqual('大兴安岭地区');
+      expect(cityDisplayName('Tokyo')).assertEqual('Tokyo');
+      expect(cityDisplayName('')).assertEqual('');
+    });
+
     it('距离：米与公里', 0, () => {
       expect(formatDistance(0)).assertEqual('0 米');
       expect(formatDistance(820)).assertEqual('820 米');

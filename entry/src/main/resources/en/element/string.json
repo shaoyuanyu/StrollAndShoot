@@ -2721,6 +2721,90 @@
       "value": "Date"
     },
     {
+      "name": "border_info_location",
+      "value": "Location"
+    },
+    {
+      "name": "border_info_focal_eq",
+      "value": "Equivalent focal length"
+    },
+    {
+      "name": "border_format",
+      "value": "Format"
+    },
+    {
+      "name": "border_format_auto",
+      "value": "Auto"
+    },
+    {
+      "name": "border_format_none",
+      "value": "No conversion"
+    },
+    {
+      "name": "border_format_detected",
+      "value": "Detected %1$s"
+    },
+    {
+      "name": "border_format_unknown",
+      "value": "Format not recognized; choose one manually"
+    },
+    {
+      "name": "border_format_ff",
+      "value": "Full frame 1.0×"
+    },
+    {
+      "name": "border_format_apsc",
+      "value": "APS-C 1.5×"
+    },
+    {
+      "name": "border_format_apsc_canon",
+      "value": "Canon APS-C 1.6×"
+    },
+    {
+      "name": "border_format_m43",
+      "value": "Micro Four Thirds 2.0×"
+    },
+    {
+      "name": "border_format_one_inch",
+      "value": "1-inch 2.7×"
+    },
+    {
+      "name": "border_format_mf44",
+      "value": "Medium format 44×33 0.79×"
+    },
+    {
+      "name": "border_format_mf53",
+      "value": "Medium format 53×40 0.65×"
+    },
+    {
+      "name": "border_format_f645",
+      "value": "645 film 0.62×"
+    },
+    {
+      "name": "border_format_f6x6",
+      "value": "6×6 film 0.55×"
+    },
+    {
+      "name": "border_format_f6x7",
+      "value": "6×7 film 0.48×"
+    },
+    {
+      "name": "border_format_f6x9",
+      "value": "6×9 film 0.43×"
+    },
+    {
+      "name": "border_format_half",
+      "value": "Half frame 2.0×"
+    },
+    {
+      "name": "border_format_aps_film",
+      "value": "APS film 1.44×"
+    },
+    {
+      "name": "border_format_f4x5",
+      "value": "4×5 film 0.27×"
+    },
+    {
       "name": "border_info_photographer",
       "value": "Photographer"
     },

@@ -24,7 +24,7 @@ import {
 import { CameraBrand } from '../utils/CameraBrand';
 
 /** 快照版本。以后加字段时递增，旧版本仍按默认值兼容。 */
-const RECORD_VERSION = 1;
+const RECORD_VERSION = 2;
 
 const DEFAULT_BACKGROUND = '#FFFFFF';
 
@@ -40,6 +40,10 @@ export interface BorderOptionsData {
   showBrandName: boolean;
   showParams: boolean;
   showDate: boolean;
+  showLocation: boolean;
+  showFocalEq: boolean;
+  /** 手动指定的画幅 key；空 = 自动识别。 */
+  formatKey: string;
   showPhotographer: boolean;
   showBrandLogo: boolean;
   logoVariant: number;
@@ -56,6 +60,11 @@ export interface BorderMetaData {
   logoAvailable: boolean;
   params: string;
   date: string;
+  /** 位置（城市）；旧快照没有，按空串处理。 */
+  location: string;
+  /** EXIF 自带的 35mm 等效焦距 / 传感器宽度（mm）；旧快照没有，按 0 处理。 */
+  focal35: number;
+  sensorWidthMm: number;
   baseName: string;
 }
 
@@ -168,6 +177,9 @@ function emptyMeta(): BorderMetaData {
     logoAvailable: false,
     params: '',
     date: '',
+    location: '',
+    focal35: 0,
+    sensorWidthMm: 0,
     baseName: ''
   };
 }
@@ -187,6 +199,9 @@ export function borderOptionsToData(opt: BorderOptions): BorderOptionsData {
     showBrandName: opt.showBrandName,
     showParams: opt.showParams,
     showDate: opt.showDate,
+    showLocation: opt.showLocation,
+    showFocalEq: opt.showFocalEq,
+    formatKey: opt.formatKey,
     showPhotographer: opt.showPhotographer,
     showBrandLogo: opt.showBrandLogo,
     logoVariant: opt.logoVariant,
@@ -205,6 +220,9 @@ export function borderMetaToData(meta: BorderPhotoMeta): BorderMetaData {
     logoAvailable: meta.logoAvailable,
     params: meta.params,
     date: meta.date,
+    location: meta.location,
+    focal35: meta.focal35,
+    sensorWidthMm: meta.sensorWidthMm,
     baseName: meta.baseName
   };
 }
@@ -251,6 +269,9 @@ export function parseBorderRecord(text: string): BorderRecordData | null {
       showBrandName: asBool(optRaw['showBrandName'], false),
       showParams: asBool(optRaw['showParams'], true),
       showDate: asBool(optRaw['showDate'], true),
+      showLocation: asBool(optRaw['showLocation'], true),
+      showFocalEq: asBool(optRaw['showFocalEq'], true),
+      formatKey: asString(optRaw['formatKey'], ''),
       showPhotographer: asBool(optRaw['showPhotographer'], true),
       showBrandLogo: asBool(optRaw['showBrandLogo'], true),
       logoVariant: Math.round(asNumber(optRaw['logoVariant'], 0, 0, 99)),
@@ -267,6 +288,9 @@ export function parseBorderRecord(text: string): BorderRecordData | null {
         logoAvailable: asBool(metaRaw['logoAvailable'], false),
         params: asString(metaRaw['params'], ''),
         date: asString(metaRaw['date'], ''),
+        location: asString(metaRaw['location'], ''),
+        focal35: asNumber(metaRaw['focal35'], 0, 0, 5000),
+        sensorWidthMm: asNumber(metaRaw['sensorWidthMm'], 0, 0, 200),
         baseName: asString(metaRaw['baseName'], '')
       };
     }
@@ -295,6 +319,9 @@ export function borderOptionsFromData(data: BorderOptionsData): BorderOptions {
   opt.showBrandName = data.showBrandName;
   opt.showParams = data.showParams;
   opt.showDate = data.showDate;
+  opt.showLocation = data.showLocation;
+  opt.showFocalEq = data.showFocalEq;
+  opt.formatKey = data.formatKey;
   opt.showPhotographer = data.showPhotographer;
   opt.showBrandLogo = data.showBrandLogo;
   opt.logoVariant = data.logoVariant;
@@ -313,6 +340,9 @@ export function borderMetaFromData(data: BorderMetaData): BorderPhotoMeta {
   meta.logoAvailable = data.logoAvailable;
   meta.params = data.params;
   meta.date = data.date;
+  meta.location = data.location;
+  meta.focal35 = data.focal35;
+  meta.sensorWidthMm = data.sensorWidthMm;
   meta.baseName = data.baseName;
   return meta;
 }

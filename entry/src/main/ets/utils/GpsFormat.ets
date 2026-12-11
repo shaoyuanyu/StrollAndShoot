@@ -8,6 +8,20 @@
 
 import { L10n } from './L10n';
 
+/**
+ * 逆地理编码结果里的行政地名 → 边框说明文字用的城市名。
+ *
+ * 只在名字够长（≥3 个字）时去掉结尾的「市」：`上海市` → `上海`；`芒市`、`沙市`
+ * 这类两字地名保持原样，去掉就成了「芒」「沙」。非中文地名原样返回。
+ */
+export function cityDisplayName(raw: string): string {
+  const s = raw.trim();
+  if (s.length >= 3 && s.charAt(s.length - 1) === '市') {
+    return s.substring(0, s.length - 1);
+  }
+  return s;
+}
+
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }

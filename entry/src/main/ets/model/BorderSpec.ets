@@ -69,6 +69,15 @@ export class BorderPhotoMeta {
   @Trace photographer: string = '';
   /** 文件名（无扩展名），保存时作为标题的一部分。 */
   @Trace baseName: string = '';
+  /**
+   * 位置，精确到市（如 `上海`、`Tokyo`）。来自原图 EXIF 的 GPS，没有就按拍摄时间
+   * 匹配应用自己的轨迹，再逆地理编码成城市名；空串表示拿不到。
+   */
+  @Trace location: string = '';
+  /** EXIF 自带的 35mm 等效焦距（`FocalLengthIn35mmFilm`，mm）；0 = 没写。 */
+  @Trace focal35: number = 0;
+  /** 焦平面分辨率推出来的传感器宽度（mm）；0 = 推不出来。等效焦距换算的最后一个兜底。 */
+  @Trace sensorWidthMm: number = 0;
 }
 
 /** 边框选项。默认值 = 画册样式 + 纯白底。 */
@@ -93,6 +102,18 @@ export class BorderOptions {
   @Trace showDate: boolean = true;
   /** 拍摄人署名；名字来自设置，没有名字时这一行不会出现。 */
   @Trace showPhotographer: boolean = true;
+  /** 位置（城市）；拿不到位置时这一项不出现。 */
+  @Trace showLocation: boolean = true;
+  /**
+   * 等效焦距：实际焦距后面跟一个括号里的 35mm 等效值（`50mm (75mm)`）。
+   * 全画幅（等效值与实际值相同）不会重复写一遍。
+   */
+  @Trace showFocalEq: boolean = true;
+  /**
+   * 手动指定的画幅（`utils/SensorFormat` 的 key）：空 = 自动识别，`none` = 不换算。
+   * 胶片扫描件通常只有扫描仪型号，自动识别无从下手，靠这一项手动选。
+   */
+  @Trace formatKey: string = '';
   /** 品牌 Logo：识别出品牌且有素材时才会画。 */
   @Trace showBrandLogo: boolean = true;
   /** 品牌 Logo 的变体下标（品牌的 `variantsOf()` 顺序），越界时由页面夹回范围。 */
@@ -112,6 +133,7 @@ export function borderOptionsFor(preset: BorderPreset): BorderOptions {
     opt.showBrandName = false;
     opt.showParams = false;
     opt.showDate = false;
+    opt.showLocation = false;
     opt.showPhotographer = false;
     opt.showBrandLogo = false;
     return opt;
@@ -139,7 +161,7 @@ export function borderOptionsFor(preset: BorderPreset): BorderOptions {
 /** 是否有说明文字。 */
 export function borderHasCaption(opt: BorderOptions): boolean {
   return opt.showModel || opt.showBrandName || opt.showParams || opt.showDate ||
-    opt.showPhotographer;
+    opt.showLocation || opt.showPhotographer;
 }
 
 /** 边框底色是否走「照片自身模糊铺底」。只有 Blur 预设会用到。 */

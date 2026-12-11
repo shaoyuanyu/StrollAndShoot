@@ -22,9 +22,11 @@ import { CameraService } from '../services/CameraService';
 import { PhotographerStore } from '../model/PhotographerStore';
 import { PhotoShootingInfo } from '../services/PhotoShootingInfo';
 import { ShootingInfo } from '../utils/PhotoExifText';
+import { GpsGeocoder } from '../services/GpsGeocoder';
+import { GpsRecorder } from '../services/GpsRecorder';
 import { BorderComposer } from '../services/BorderComposer';
 import { BorderWorkRenderer } from '../services/BorderWorkRenderer';
-import { BorderLayout, computeBorderLayout, borderTextColor } from '../model/BorderLayout';
+import { BorderLayout, computeBorderLayout, borderTextColor, borderFocalMm } from '../model/BorderLayout';
 import { drawBorderFrame } from '../services/BorderRenderer';
 import {
   BorderAlign,
@@ -43,6 +45,14 @@ import {
 } from '../model/BorderRecord';
 import type { DownloadRecord } from '../model/PhotoEntry';
 import { CameraBrand, detectCameraBrand, parseCameraTitle } from '../utils/CameraBrand';
+import {
+  FORMAT_AUTO,
+  FORMAT_NONE,
+  FORMATS,
+  FocalInput,
+  FocalSource,
+  resolveFocalEquivalent
+} from '../utils/SensorFormat';
 import { BrandLogoStore } from '../services/BrandLogoStore';
 import { PageHeader } from '../components/PageHeader';
 import { FontSize, IconSize, Radius } from '../utils/UiTokens';
@@ -63,14 +73,16 @@ enum BorderSlider {
   Blur = 3
 }
 
-/** 说明文字的四个开关。@Builder 只传这个枚举，开关状态在构建期直接读 options。 */
+/** 说明文字的开关。@Builder 只传这个枚举，开关状态在构建期直接读 options。 */
 enum BorderToggle {
   Brand = 0,
   Model = 1,
   Params = 2,
   Date = 3,
   Logo = 4,
-  Photographer = 5
+  Photographer = 5,
+  Location = 6,
+  FocalEq = 7
 }
 
 /** 调整面板高度（vp）：面板是页面内的一块，不覆盖预览，预览区自动缩到它上方。 */
@@ -335,6 +347,9 @@ export struct BorderEditorPage {
     meta.photographer = PhotographerStore.getInstance().name;
     if (info !== null) {
       meta.params = info.formatParams();
+      // 等效焦距换算的两个兜底输入：EXIF 自带的 35mm 等效值、焦平面分辨率推出来的传感器宽度
+      meta.focal35 = info.focal35Mm;
+      meta.sensorWidthMm = info.sensorWidthMm;
       if (info.dateTime !== '') {
         meta.date = info.dateTime;
       }
@@ -343,6 +358,47 @@ export struct BorderEditorPage {
       return;
     }
     this.meta = meta;
+    // 位置要等逆地理编码（联网），不阻塞首屏：拿到后补进元数据并重排一次。
+    this.resolveLocation(info).then((location: string) => {
+      if (this.destroyed || location === '' || this.meta.location !== '') {
+        return;
+      }
+      this.meta.location = location;
+      this.rebuildLayout();
+    }).catch(() => {
+      // 拿不到位置就只是少一行
+    });
+  }
+
+  /**
+   * 位置（精确到市）：原图 EXIF 的 GPS 优先；相机没写 GPS 时，按拍摄时间匹配应用自己的
+   * 轨迹（与下载时的 GPS 标记同一套匹配）。逆地理编码不可用 / 没联网时返回空串。
+   */
+  private async resolveLocation(info: ShootingInfo | null): Promise<string> {
+    let lat = 0;
+    let lon = 0;
+    let has = false;
+    if (info !== null && info.hasGps) {
+      lat = info.latitude;
+      lon = info.longitude;
+      has = true;
+    } else if (this.captureDate !== '') {
+      try {
+        const gps = GpsRecorder.getInstance().findClosest(this.captureDate);
+        if (gps !== null) {
+          lat = gps.latitude;
+          lon = gps.longitude;
+          has = true;
+        }
+      } catch (_e) {
+        has = false;
+      }
+    }
+    if (!has) {
+      return '';
+    }
+    const city = await GpsGeocoder.getInstance().resolveCity(lat, lon);
+    return city !== null ? city : '';
   }
 
   /**
@@ -375,6 +431,15 @@ export struct BorderEditorPage {
     }
     if (meta.date === '') {
       meta.date = savedMeta.date;
+    }
+    if (meta.location === '') {
+      meta.location = savedMeta.location;
+    }
+    if (meta.focal35 === 0) {
+      meta.focal35 = savedMeta.focal35;
+    }
+    if (meta.sensorWidthMm === 0) {
+      meta.sensorWidthMm = savedMeta.sensorWidthMm;
     }
     meta.logoAvailable = BrandLogoStore.hasLogo(meta.brand);
     if (saved.outputUri !== '') {
@@ -1172,7 +1237,153 @@ export struct BorderEditorPage {
     this.adjustOpen = false;
   }
 
+  // ========== 等效焦距与画幅 ==========
+
+  /** 参数行里有没有焦距：没有焦距就没有可换算的对象，等效焦距相关控件整组不出现。 */
+  private hasFocal(): boolean {
+    return borderFocalMm(this.meta.params) > 0;
+  }
+
+  /** 自动识别到的画幅倍率；0 = 没认出来。 */
+  private autoCrop(): number {
+    const focal = borderFocalMm(this.meta.params);
+    if (focal <= 0) {
+      return 0;
+    }
+    const input = new FocalInput();
+    input.make = this.meta.brandName;
+    input.model = this.meta.modelName !== '' ? this.meta.modelName : this.meta.model;
+    input.focalMm = focal;
+    input.focal35Mm = this.meta.focal35;
+    input.sensorWidthMm = this.meta.sensorWidthMm;
+    input.imageAspect = this.photoH > 0 && this.photoW > 0 ? this.photoH / this.photoW : 0;
+    input.overrideKey = FORMAT_AUTO;
+    const eq = resolveFocalEquivalent(input);
+    return eq.source !== FocalSource.None ? eq.crop : 0;
+  }
+
+  /** 倍率的展示串：1.5×、2.0×、0.79×。 */
+  private cropText(crop: number): string {
+    return `${crop >= 1 ? crop.toFixed(1) : crop.toFixed(2)}×`;
+  }
+
+  /** 下拉里的画幅 key（顺序 = 选项顺序）：自动、不换算、各画幅。 */
+  private formatKeys(): string[] {
+    const keys: string[] = [FORMAT_AUTO, FORMAT_NONE];
+    for (let i = 0; i < FORMATS.length; i++) {
+      keys.push(FORMATS[i].key);
+    }
+    return keys;
+  }
+
+  private formatLabel(key: string): ResourceStr {
+    switch (key) {
+      case FORMAT_NONE:
+        return $r('app.string.border_format_none');
+      case 'ff':
+        return $r('app.string.border_format_ff');
+      case 'apsc':
+        return $r('app.string.border_format_apsc');
+      case 'apsc-canon':
+        return $r('app.string.border_format_apsc_canon');
+      case 'm43':
+        return $r('app.string.border_format_m43');
+      case 'one-inch':
+        return $r('app.string.border_format_one_inch');
+      case 'mf44':
+        return $r('app.string.border_format_mf44');
+      case 'mf53':
+        return $r('app.string.border_format_mf53');
+      case 'f645':
+        return $r('app.string.border_format_f645');
+      case 'f6x6':
+        return $r('app.string.border_format_f6x6');
+      case 'f6x7':
+        return $r('app.string.border_format_f6x7');
+      case 'f6x9':
+        return $r('app.string.border_format_f6x9');
+      case 'half':
+        return $r('app.string.border_format_half');
+      case 'aps-film':
+        return $r('app.string.border_format_aps_film');
+      case 'f4x5':
+        return $r('app.string.border_format_f4x5');
+      default:
+        return $r('app.string.border_format_auto');
+    }
+  }
+
+  private formatOptions(): SelectOption[] {
+    const keys = this.formatKeys();
+    const out: SelectOption[] = [];
+    for (let i = 0; i < keys.length; i++) {
+      const option: SelectOption = { value: this.formatLabel(keys[i]) };
+      out.push(option);
+    }
+    return out;
+  }
+
+  private formatIndex(): number {
+    const index = this.formatKeys().indexOf(this.options.formatKey);
+    return index >= 0 ? index : 0;
+  }
+
+  private setFormatKey(key: string): void {
+    if (this.options.formatKey === key) {
+      return;
+    }
+    const o = this.options;
+    o.formatKey = key;
+    this.touched(o, 400);
+  }
+
+  /**
+   * 画幅：等效焦距换算用哪套倍率。默认自动识别（EXIF → 机型表 → 传感器尺寸），
+   * 认不出来（胶片扫描件只有扫描仪型号）就手动选；自动识别时在下面写明认出来的倍率。
+   */
+  @Builder
+  FormatRow() {
+    Column() {
+      Row() {
+        Text($r('app.string.border_format'))
+          .fontSize(FontSize.Body)
+          .fontColor($r('app.color.text_primary'))
+          .layoutWeight(1)
+        Select(this.formatOptions())
+          .selected(this.formatIndex())
+          .value(this.formatLabel(this.options.formatKey))
+          .font({ size: FontSize.Body })
+          .fontColor($r('app.color.text_primary'))
+          .onSelect((index: number) => {
+            const keys = this.formatKeys();
+            if (index >= 0 && index < keys.length) {
+              this.setFormatKey(keys[index]);
+            }
+          })
+      }
+      .width('100%')
+      .height(44)
+
+      if (this.options.formatKey === FORMAT_AUTO) {
+        Text(this.autoCrop() > 0
+          ? $r('app.string.border_format_detected', this.cropText(this.autoCrop()))
+          : $r('app.string.border_format_unknown'))
+          .fontSize(FontSize.Caption)
+          .fontColor($r('app.color.text_secondary'))
+          .width('100%')
+          .padding({ left: 2, bottom: 6 })
+      }
+    }
+    .width('100%')
+  }
+
   private toggleValue(kind: BorderToggle): boolean {
+    if (kind === BorderToggle.Location) {
+      return this.options.showLocation;
+    }
+    if (kind === BorderToggle.FocalEq) {
+      return this.options.showFocalEq;
+    }
     if (kind === BorderToggle.Brand) {
       return this.options.showBrandName;
     }
@@ -1193,7 +1404,11 @@ export struct BorderEditorPage {
 
   private setToggle(kind: BorderToggle, v: boolean): void {
     const o = this.options;
-    if (kind === BorderToggle.Brand) {
+    if (kind === BorderToggle.Location) {
+      o.showLocation = v;
+    } else if (kind === BorderToggle.FocalEq) {
+      o.showFocalEq = v;
+    } else if (kind === BorderToggle.Brand) {
       o.showBrandName = v;
     } else if (kind === BorderToggle.Params) {
       o.showParams = v;
@@ -1317,7 +1532,18 @@ export struct BorderEditorPage {
             this.ToggleRow($r('app.string.border_info_brand'), BorderToggle.Brand)
             this.ToggleRow($r('app.string.border_info_model'), BorderToggle.Model)
             this.ToggleRow($r('app.string.border_info_params'), BorderToggle.Params)
+            // 等效焦距与画幅：参数行里没有焦距就没有可换算的对象，整组不出现
+            if (this.hasFocal()) {
+              this.ToggleRow($r('app.string.border_info_focal_eq'), BorderToggle.FocalEq)
+              if (this.options.showFocalEq) {
+                this.FormatRow()
+              }
+            }
             this.ToggleRow($r('app.string.border_info_date'), BorderToggle.Date)
+            // 位置：原图没有 GPS、应用轨迹也匹配不上时整行不出现（和品牌 Logo 同一套规矩）
+            if (this.meta.location !== '') {
+              this.ToggleRow($r('app.string.border_info_location'), BorderToggle.Location)
+            }
             // 拍摄人：名字来自设置页，没设置就整行不出现（和品牌 Logo 同一套规矩）
             if (this.meta.photographer !== '') {
               this.ToggleRow($r('app.string.border_info_photographer'), BorderToggle.Photographer)

@@ -76,6 +76,50 @@ export default function borderRecordTest() {
       expect(backMeta.photographer).assertEqual('');
     });
 
+    it('位置、等效焦距与画幅：往返保留，旧快照按默认值补齐', 0, () => {
+      const opt = borderOptionsFor(BorderPreset.Album);
+      opt.showLocation = false;
+      opt.showFocalEq = false;
+      opt.formatKey = 'f6x7';
+      const m = meta();
+      m.location = '杭州';
+      m.focal35 = 82;
+      m.sensorWidthMm = 23.4;
+      const data = parseBorderRecord(borderRecordToJson(opt, m, '', 'title', '2026-12-11T00:00:00.000Z'));
+      expect(data === null).assertFalse();
+      if (data === null) {
+        return;
+      }
+      expect(data.options.showLocation).assertFalse();
+      expect(data.options.showFocalEq).assertFalse();
+      expect(data.options.formatKey).assertEqual('f6x7');
+      expect(data.meta.location).assertEqual('杭州');
+      expect(data.meta.focal35).assertEqual(82);
+      expect(data.meta.sensorWidthMm).assertEqual(23.4);
+
+      const back = borderOptionsFromData(data.options);
+      expect(back.showLocation).assertFalse();
+      expect(back.showFocalEq).assertFalse();
+      expect(back.formatKey).assertEqual('f6x7');
+      const backMeta = borderMetaFromData(data.meta);
+      expect(backMeta.location).assertEqual('杭州');
+      expect(backMeta.focal35).assertEqual(82);
+      expect(backMeta.sensorWidthMm).assertEqual(23.4);
+
+      // 旧版本（1）快照没有这些字段：位置为空、等效焦距与画幅回到默认
+      const legacy = parseBorderRecord('{"version":1,"options":{"preset":"album"},"meta":{"params":"50mm f/1.8"}}');
+      expect(legacy === null).assertFalse();
+      if (legacy === null) {
+        return;
+      }
+      expect(legacy.options.showLocation).assertTrue();
+      expect(legacy.options.showFocalEq).assertTrue();
+      expect(legacy.options.formatKey).assertEqual('');
+      expect(legacy.meta.location).assertEqual('');
+      expect(legacy.meta.focal35).assertEqual(0);
+      expect(legacy.meta.sensorWidthMm).assertEqual(0);
+    });
+
     it('空串 / 坏 JSON / 缺 options 返回 null', 0, () => {
       expect(parseBorderRecord('') === null).assertTrue();
       expect(parseBorderRecord('{') === null).assertTrue();
