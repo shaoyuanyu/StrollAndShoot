@@ -51,6 +51,32 @@ export interface DownloadRecord {
    * 只影响绿点显示，不删除记录；恢复后下一次校验会自动清掉。
    */
   missingSince?: number;
+
+  // ---- 以下字段用于「下载后再编辑边框」 ----
+  // 旧记录没有这些字段，读取时按「没有 EXIF 兜底信息、没有边框」兼容。
+
+  /** 下载时相机上报的厂商；相册照片读不到 EXIF 时兜底品牌识别。 */
+  cameraMake?: string;
+  /** 下载时相机上报的型号；相册照片读不到 EXIF 时兜底机型标题。 */
+  cameraModel?: string;
+  /** PTP 上报的拍摄时间（YYYYMMDDThhmmss），EXIF 日期缺失时兜底。 */
+  captureDate?: string;
+  /**
+   * 边框快照（JSON，见 model/BorderRecord.ets）：选项 + 元数据 + 成片标题。
+   * 没有该字段表示这张下载照片还没在边框页保存过。
+   */
+  border?: string;
+  /**
+   * 边框成片在系统图库里的 URI（用户明确「保存到系统相册」后才写入；
+   * 旧版本的边框保存也会写这里）。边框版本本身不落盘，按参数 + 原图实时渲染。
+   */
+  borderUri?: string;
+
+  /**
+   * 原图的本地沙箱路径。只有「还没下载、直接加边框」时才有值：
+   * 原图先存在应用里，等用户下载时再写进系统相册；写成功后清空并删本地文件。
+   */
+  localSourcePath?: string;
 }
 
 /**
@@ -74,6 +100,12 @@ export interface DownloadResult {
   key: string;
   success: boolean;
   localPath: string;
+  /**
+   * 原图本来就在系统相册，本次跳过传输，`localPath` 是相册 URI 而不是沙箱文件。
+   * 相册阶段不能把这类结果再送一次 `showAssetsCreationDialog`，更不能拿这条 URI
+   * 当临时文件删除；它只用于进度统计。
+   */
+  alreadyInAlbum?: boolean;
   error?: string;
 }
 

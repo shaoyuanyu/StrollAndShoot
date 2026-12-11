@@ -19,6 +19,15 @@ import nikonWifiExposureTest from './NikonWifiExposure.test';
 import nikonWifiCameraSettingsTest from './NikonWifiCameraSettings.test';
 import nikonRecipeQueryTest from './NikonRecipeQuery.test';
 import nikonCloudMockFlowTest from './NikonCloudMockFlow.test';
+import borderLayoutTest from './BorderLayout.test';
+import photoExifTextTest from './PhotoExifText.test';
+import cameraBrandTest from './CameraBrand.test';
+import borderRecordTest from './BorderRecord.test';
+import downloadActionStoreTest from './DownloadActionStore.test';
+import albumGroupUtilTest from './AlbumGroupUtil.test';
+import jpegExifTest from './JpegExif.test';
+import exifReaderTest from './ExifReader.test';
+import sensorFormatTest from './SensorFormat.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -42,4 +51,13 @@ export default function testsuite() {
   nikonWifiCameraSettingsTest();
   nikonRecipeQueryTest();
   nikonCloudMockFlowTest();
+  borderLayoutTest();
+  photoExifTextTest();
+  cameraBrandTest();
+  borderRecordTest();
+  downloadActionStoreTest();
+  albumGroupUtilTest();
+  jpegExifTest();
+  exifReaderTest();
+  sensorFormatTest();
 }

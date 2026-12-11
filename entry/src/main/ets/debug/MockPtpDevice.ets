@@ -24,7 +24,9 @@ const DAY_COUNT: number = 5;
  *
  * 以前每张图是一条同色系水平渐变：截图里几乎是一块纯色，看不出 Contain / Cover
  * 的裁切差异、也看不出缩放锚点与方向。现在原图与缩略图都是 4×3 色块网格：
- * 白框标出图片边界、中心十字标出几何中心、左上角固定深色块作为不对称参照。
+ * 细白框标出图片边界、中心十字标出几何中心、左上角固定深色块作为不对称参照。
+ * 白框只有 0.25% 短边宽：以前用 1.2% 时，边框编辑页里白底 + 白框会把照片的圆角
+ * 整个吃掉（同色看不见），圆角好不好看根本没法在模拟器上验。
  */
 const MOCK_GRID: number[][] = [
   [0xE5, 0x39, 0x35], [0xFB, 0x8C, 0x00], [0xFD, 0xD8, 0x35], [0x43, 0xA0, 0x47],
@@ -68,7 +70,7 @@ async function makeJpeg(w: number, h: number, paletteIndex: number): Promise<Uin
   const rows = 3;
   const blockW = Math.max(1, Math.ceil(w / cols));
   const bandH = Math.max(1, Math.ceil(h / rows));
-  const frame = Math.max(2, Math.round(Math.min(w, h) * 0.012));
+  const frame = Math.max(1, Math.round(Math.min(w, h) * 0.0025));
   const cx = Math.floor(w / 2);
   // 行缓冲仍然只算一遍再 memcpy：每个「色带行」内部横向只由 4 个色块组成，
   // 与旧的水平渐变同一量级，不会把生成成本推回 100ms+（AGENTS.md 记过这个坑）。

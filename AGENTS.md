@@ -484,13 +484,13 @@ $HDC -t $T file recv <上面那个路径> /tmp/app_shot.jpg
 
 | 文件 | 作用 |
 |---|---|
-| `debug/MockPtpDevice.ets` | 虚拟相机的“硬件”：USB 描述符、DeviceInfo、1 个 storage、`DCIM → 100MOCK / 101MOCK` 两层目录树、38 张照片的元数据，以及按 handle 现场编码出的 JPEG（缩略图 180×120，原图 1200×800；4×3 多色块 + 白框 + 中心十字，左上角固定深色块做方向参照） |
+| `debug/MockPtpDevice.ets` | 虚拟相机的“硬件”：USB 描述符、DeviceInfo、1 个 storage、`DCIM → 100MOCK / 101MOCK` 两层目录树、38 张照片的元数据，以及按 handle 现场编码出的 JPEG（缩略图 180×120，原图 1200×800；4×3 多色块 + 细白框 + 中心十字，左上角固定深色块做方向参照） |
 | `debug/MockPtpSession.ets` | `PtpTransport` 的第二个实现：`connect` / `getDeviceInfo` / `getStorageIDs` / `getObjectHandles` / `getObjectInfo` / `getThumb` / `getObject` / `getPartialObject`，每个调用带少量延迟让进度条可见。**`getObject` 固定 520ms/张**（靠近真实 USB 单张原图耗时）：之前 120ms 时 38 张几秒就传完，进度浮岛的下载中 / 保存中 / 完成三种状态根本来不及看 |
 | `debug/MockWifiLive.ets` | 假 Wi-Fi 实时取景传输：出 1200×800 色块帧、带 1024B Ex 头，能读写白平衡 / 曝光模式 / AF 模式与区域；`createMockWifiLiveView()` 供调试开关和 `wifi_remote` 预演共用，不反向依赖 `CameraService` |
 
 **`makeJpeg` 必须保持「按色带算一行 + 逐行 memcpy」的写法**（2026-11-07 实测，2026-11-09 改成多色块后复核）：原先是 1200×800 逐像素写 RGBA，96 万次 JS 循环、每次 4 次写入，`hilog` 实测 **fill 就要 127–167ms，整张 130–175ms**，而且跑在 UI 线程上；打开一张照片会连续生成「当前 + 邻近预加载」好几张，真机上表现就是「一开图 / 一传输就卡」。现在 4×3 色块图每个「色带行」只算一条行缓冲（横向 4 个色块 + 中心竖线 + 左右白框），再 `u8.set(row, offset)` 复制到该带所有行，fill 仍是 **1–2ms**、整张 10–17ms（余下是原生的 `createPixelMap` + `packToData`）。日志里每次生成会打一行 `MockPtp: jpeg 1200x800 10ms (fill 1ms)`，改这块时先看这个数。
 
-多色块 + 白框 + 中心十字是刻意的：纯色渐变看不出 `Contain`/`Cover` 的裁切差异，也看不出缩放锚点是否在几何中心、缩略图是否把边框裁掉。左上角固定深色块是方向/翻转的不对称参照。改图案时保持「每个色带只算一行」的结构，不要退回逐像素写。
+多色块 + 细白框 + 中心十字是刻意的：纯色渐变看不出 `Contain`/`Cover` 的裁切差异，也看不出缩放锚点是否在几何中心、缩略图是否把边框裁掉。白框宽度是 **0.25% 短边（原图 2px）**：以前是 1.2%（9.6px），白底边框编辑页里白框与白底同色，会把照片的圆角整段吃掉、让圆角看起来像斜切，所以改细了。左上角固定深色块是方向/翻转的不对称参照。改图案时保持「每个色带只算一行」的结构，不要退回逐像素写。
 
 `PtpHost.ets` 里 `PtpSession` 与 `MockPtpSession` 共用 `PtpTransport` 接口，`CameraService.session` 声明为该接口，`scanForCamera()` 开头用 `syncSessionMode()` 按调试开关选实现。于是：
 
@@ -556,6 +556,16 @@ hdc shell aa start -a EntryAbility -b <bundle> --ps shot ap_connected
 ### 构建缓存会造成假象
 
 改动回退之后直接重新构建，hvigor 可能复用旧的构建产物，看起来像是回退没有生效。回退代码之后先清理：Linux 用 `hvigorw clean --no-daemon`，macOS 用 `devecocli build clean`。
+
+### `hdc install -r` 报成功，但包可能根本没换（2026-11-17 实测）
+
+改完代码 `install -r` 回了 `install bundle successfully`，设备上跑的还是旧界面——底部操作栏少一项、新页面打不开，代码和构建产物都查不出问题。
+
+- **证据**：包状态停在 11-15 21:49——`-r` 两次之后 `installTime` 仍是 11-15；`hdc uninstall` + `hdc install` 之后变成当下时间，界面也对了。
+- **`installTime` 只说明「发生过全新安装」**：后续再正常 `-r` 一次，它同样不会更新（2026-11-17 复核）。所以它**不能**单独用来判断某次 `-r` 是否生效，**判据以界面 / 功能是否变化为准**。
+- **结论**：`-r` 在同版本（`versionCode` 不变，子分支构建都沿用 `main` 的版本号）覆盖时可能是个不报错的 no-op；**构建产物里明明有新代码、设备上却是旧界面/旧操作栏时，直接卸载重装**，不要在代码里找 bug。
+- **代价**：`uninstall` 会清空应用数据（`SettingsStore`、模拟相机开关、下载记录、缩略图缓存）。模拟器上重开「模拟相机设备」再扫一次即可；真机上不要为验证随手卸载。
+- 覆盖安装前先 `aa force-stop`，别让旧进程在安装期间继续跑。
 
 ### 「取消」标记不要塞进通用的断开方法
 
@@ -763,6 +773,12 @@ HarmonyOS 开发者知识库 MCP（工具名前缀 `mcp__harmonyos_developer_kno
 | `services/NikonCloudService.ets` | 尼康云创（仅调试）：Keycloak 登录、色彩方案/相机接口与离线演示 |
 | `services/NikonCredentialStore.ets` | 尼康云创「保存密码」：Asset Store Kit 加密存储账号密码 |
 | `services/AppLog.ets` | 内存环形缓冲 + `app_log.txt` 追加写 + hilog |
+| `services/BorderComposer.ets` + `model/BorderLayout.ets` | 照片后处理（边框）：布局计算、离屏合成、模糊铺底与导出 |
+| `services/BorderWorkRenderer.ets` + `services/PhotoWorkService.ets` + `utils/JpegExif.ets` | 照片详情：按参数实时渲染边框、把原图 EXIF 搬进边框 JPEG、原图/边框两版分享与存系统相册（2026-11-18） |
+| `services/BorderThumbCache.ets` + `services/SavedThumbCache.ets` + `components/SavedPhotosGrid.ets` | 画廊「走走拍拍」来源：已保存照片网格、边框版与原图缩略图磁盘缓存（2026-11-18） |
+| `components/ZoomableImage.ets` + `utils/PinchPerf.ets` | 预览器与「走走拍拍」照片详情共用的双击/捏合/拖动缩放层（2026-11-18） |
+| `components/SavedPhotoPage.ets` + `pages/PhotoViewer.ets` | 预览器 saved 模式：与相机侧共用主 Swiper / 缩略图条 / 标题栏 / 操作栏 / 一镜到底 / info 详情，每页渲染原图或实时边框；`PhotoViewerScreen` 负责翻页、页签与分享/存相册（2026-11-18） |
+| `services/BrandLogoStore.ets` + `utils/CameraBrand.ets` | 边框的品牌机型（`Nikon Z8`）与品牌 Logo 着色 |
 | `services/SavedCameraStore.ets` | 多相机配对记录、旧单相机身份迁移、当前/上次连接选择 |
 | `services/UsbAttachWatcher.ets` | USB 相机插入监听：前台提示扫描、后台通知 |
 | `pages/PtpHost.ets` | USB/PTP 会话层 |
@@ -821,7 +837,7 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 2026-11-05 / 2026-11-08 实测：
 
 1. `Repeat` 命中相同 key **不会重跑 `each`**。把 `Image(pm)` 直接写在 `@Builder` 里，缩略图解码完成后单元格会永远停在占位图。正确做法是把单元格内容抽成独立 `@ComponentV2`（见 `GalleryPage.ets` 末尾的 `ThumbImage`），并在 `build()` 里调 `svc.thumbForRender(handle)`——该方法内部先读一次 `thumbnailVersion`，从而让组件订阅材质变化（Map 本身不可观测）。
-2. `@Builder` 的**值参数不会刷新**。例如 `WideChip(label, selected, onTap)` 这种写法，点击后 `selected` 变了但高亮不跟随。凡是会变化的状态，都要在构建期直接读（`this.settings.darkMode === ...`），不要经由 `@Builder` 形参传入。
+2. `@Builder` 的**值参数不会刷新**。例如 `WideChip(label, selected, onTap)` 这种写法，点击后 `selected` 变了但高亮不跟随。凡是会变化的状态，都要在构建期直接读（`this.settings.darkMode === ...`），不要经由 `@Builder` 形参传入。边框编辑页的说明文字开关同样踩过：把 `isOn` 当参数传进 `ToggleRow(label, isOn, onToggle)`，「恢复该样式默认值」后 `options.showBrandLogo` 已经变回 true、预览也画出来了，开关却停在关闭位置；改成只传 `BorderToggle` 枚举、构建期读 `this.options` 才修好。
 3. `Tabs.onChange` 在**切换动画结束后**才触发（本项目动画 220ms）。用它驱动标题栏、自定义底部页签、浮岛等视觉状态，旧页的按钮会在新页上停留整个动画时长。视觉索引要用独立的 `visualTab`，在 `Tabs.onSelected`（点击页签 / 滑动离手开始切换动画时触发）里更新；`onChange` 只负责 `Tabs({ index })` 的受控索引与持久化。官方 `Tabs` 示例 17 与 `onChange` 说明就是这个用法；`onSelected` 里不能回写 `Tabs` 的受控 `index`，所以两个索引必须分开。
 
 更多按页面的应用方式见 [PAGES.md](PAGES.md)。
@@ -913,7 +929,7 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 - `position` 的原点是标题栏顶部（= 屏幕顶部，因为 `windowLayoutFullScreen`），所以可以直接用屏幕绝对 vp 坐标（`WindowUtils.windowHeightPx` 换算）；
 - **标题栏容器不裁剪超出边界的子节点**，所以能画到屏幕中部和底部；材质照样生效，且**不会拦截其他区域的点击**（实测点「全选」、点缩略图、滚列表都正常）。
 
-**全屏预览器的底部操作栏（2026-11-10，用户已确认保留）**：内容区需要一条「下载 / 收藏 / 分享」玻璃操作栏时，用一个高度 56vp、`TabContent` 为空的 `Tabs` 当材质背板（`barOverlap(true)` + `barPosition: End` + `barFloatingStyle.systemMaterial`），照片区域仍由外层 `Column` 承担；直接给内容区的 `Row` 设 `systemMaterial` 不生效。这是为拿系统材质而接受的**设计语义例外**（不符合《底部页签》3–5 个一级导航的规范），2026-11-10 用户确认保留；若要严格合规，改成普通底部工具栏 + `backgroundBlurStyle`/渐变。
+**全屏预览器的底部操作栏（2026-11-10，用户已确认保留）**：内容区需要一条「下载 / 收藏 / 分享」玻璃操作栏时，用一个高度 56vp、`TabContent` 为空的 `Tabs` 当材质背板（`barOverlap(true)` + `barPosition: End` + `barFloatingStyle.systemMaterial`），照片区域仍由外层 `Column` 承担；直接给内容区的 `Row` 设 `systemMaterial` 不生效。这是为拿系统材质而接受的**设计语义例外**（不符合《底部页签》3–5 个一级导航的规范），2026-11-10 用户确认保留；若要严格合规，改成普通底部工具栏 + `backgroundBlurStyle`/渐变。照片预览器的 saved 模式（`PhotoViewerScreen` 的 `downloadKey` 分支，正文是 `SavedPhotoPage`）的「编辑边框 / 分享 / 保存到相册」同样用这条方案（2026-11-18，用户主动要求「做成系统页签，用沉浸光感」），没有边框时只有两项，胶囊宽度随项目数收窄。**这两条 56vp 胶囊贴 64vp Tabs 底边时必须给材质设 `applyShadow: false`**：默认投影会被 Tabs 边界截成一条硬边灰带（2026-11-18 用户真机截图反馈）；操作栏不需要投影分层。
 
 **全屏标题栏承载整页的例外（1.83.0，Wi-Fi 遥控页）**：遥控页需要一整块底部玻璃控制台，做法是把 `.title({ builder, height: 屏幕高度 })` 的标题栏铺满整屏，把背景、取景台、顶部胶囊和控制台都放进同一个标题栏 builder。**不要**退回“58vp 标题栏 + 绝对定位控制台”（超出标题栏高度的部分会被裁掉），也**不要**把取景台留在内容区、靠 `HitTestMode.Transparent` 把点按透传回下层（模拟器实测点画面无效）。整页都在标题栏树里时，材质拿到、取景台点按也正常。
 

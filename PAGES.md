@@ -12,7 +12,7 @@
 
 ### MainScreen.ets
 
-NavDestination，标签页容器。持有标签状态、下载进度、已下载集合、GPS 开关状态、选择模式。订阅 `cachingDialogRequired` 弹出“发现新相机”对话框。点击缩略图时取该缩略图的屏幕矩形（`getRectangleById('thumb_<handle>')`，px）与附近 81 个单元格的位置缓存，连同 `positionLookup` 回调一起作为 NavPathStack 参数传给预览器，再 `pushPath('PhotoViewerScreen')` 触发一镜到底转场。缩略图位图不必传：预览器自己从 `svc.thumbnailPixelMapMap` 取。返回键在选择模式下先退出选择模式。标题栏是自己写的 `@Builder`（`NormalTitleRow` / `SelectTitleRow`）：大标题 + 右侧玻璃胶囊（格式筛选是 `Select` 下拉、加一颗「选择」胶囊），材质用通用属性 `systemMaterial`。USB 插入相机时，`@Monitor('usbWatcher.attachVersion')` 会切到相机页并弹「发现相机」确认框；预览器/二级页在栈顶时不抢前台。确认框的「稍后」在左、「开始扫描」在右（`secondaryButton` + `fontColor: primary`），点击走 `scanForCamera(true, true)`（有缓存走快速扫描，否则自动全量）。
+NavDestination，标签页容器。持有标签状态、下载进度、已下载集合、GPS 开关状态、选择模式。订阅 `cachingDialogRequired` 弹出“发现新相机”对话框。点击缩略图时取该缩略图的屏幕矩形（`getRectangleById('thumb_<handle>')`，px）与附近 81 个单元格的位置缓存，连同 `positionLookup` 回调一起作为 NavPathStack 参数传给预览器，再 `pushPath('PhotoViewerScreen')` 触发一镜到底转场。缩略图位图不必传：预览器自己从 `svc.thumbnailPixelMapMap` 取。返回键在选择模式下先退出选择模式。标题栏是自己写的 `@Builder`（`NormalTitleRow` / `SelectTitleRow`）：大标题 + 右侧玻璃胶囊（格式筛选是 `Select` 下拉、加一颗「选择」胶囊），材质用通用属性 `systemMaterial`。画廊标题由 `gallerySource` 决定：连上相机时显示品牌+机型（有缓存照片时标题旁多一颗来源下拉，可切到「走走拍拍」）；没连相机时，有保存记录就显示「走走拍拍」，一张都没有则回到「画廊」空态。USB 插入相机时，`@Monitor('usbWatcher.attachVersion')` 会切到相机页并弹「发现相机」确认框；预览器/二级页在栈顶时不抢前台。确认框的「稍后」在左、「开始扫描」在右（`secondaryButton` + `fontColor: primary`），点击走 `scanForCamera(true, true)`（有缓存走快速扫描，否则自动全量）。
 
 标签页索引拆成两个：`currentTab` 是 `Tabs({ index })` 的受控索引，只在 `onChange`（切换动画结束后）更新；`visualTab` 是标题栏、底部页签、浮岛等视觉状态用的索引，在 `Tabs.onSelected`（点击页签 / 滑动离手开始切换动画时）更新。**不要把 `currentTab` 用于标题栏条件**，否则旧页的按钮会在新页上停留整个 220ms 动画。官方 `Tabs` 的 `onChange` 说明与示例 17 就是这个用法。
 
@@ -27,6 +27,24 @@ NavDestination，标签页容器。持有标签状态、下载进度、已下载
 - 日期标题：左侧 16fp 粗体、上下各 24vp 留白、左右 16vp；多选态右侧多一个整组勾选圆圈（三态，见下文）。
 - 格式筛选是标题栏右侧的 `Select` 下拉（选项 = 全部 + 照片里出现过的扩展名，只在“文件优先”模式下出现）。**不要**再做成「点一下轮换到下一个格式」的循环按钮 —— 用户猜不到下一下会到哪，设计很差。
 - **「文件优先」下一个文件一格，但同一张照片的多个文件必须相邻**（JPG 在前、RAW 在后），2026-11-09 真机修复（R3-001）。排序与配对全部由 `utils/PhotoGroupUtil.ets` 的 `buildDisplayGroups()` 负责：内容优先按 basename 合组，文件优先按「拍摄时间倒序 → 同名词条收成相邻块」排。**内容优先的兜底键必须是 basename 降序**（2026-11-09 真机反馈“顺序乱”）：相机时间戳只到秒，连拍会有多张落在同一秒（Z50_2 的 1288 个文件只有 360 个不同时间），原来用升序兜底，与整体“时间降序”方向相反，表现为 `4482 → 4480 → 4481 → 4477` 来回跳；改降序后整条列表单调。`GalleryPage.allDisplayGroups()` **不要再按 `captureDate` 重排一次**：那会把 EXIF 时间差 1 秒的同名文件重新拆开。为什么不能只靠时间 + handle 兜底，见 [ISSUES.md](ISSUES.md) R3-001（连拍同秒 + 相机按格式分段分配 handle，1288 个文件里 438 组被拆）。
+- **「走走拍拍」来源（2026-11-18）**：同一个 `GalleryPage`，`source = 'album'` 时改由
+  `components/SavedPhotosGrid.ets` 渲染已保存照片；相机侧的网格、多选、筛选、扫描卡全部不参与。
+  标题与来源切换在 `MainScreen`：
+  - 没连相机、已保存记录为 0 → 标题「画廊」，相机侧空态「连接相机以浏览照片」；
+  - 没连相机、有记录 → 标题「走走拍拍」，显示保存的照片；
+  - 连上相机（`svc.connected`）→ 默认回到相机来源，标题是品牌+机型；
+    同时存在保存记录时标题旁出现来源下拉（`bindMenu`），列出相机型号与「走走拍拍」。
+  - 连接状态变化由 `@Monitor('svc.connected')` 处理：连接后回相机来源；断开后有空相册就停在
+    「走走拍拍」，否则回「画廊」空态。切来源时退出多选，避免底部下载栏留在相册上。
+- **保存照片的网格**：按拍摄日期分组（没有 `captureDate` 时用下载时间），**一张照片只出现一次**；
+  有边框时直接显示边框版缩略图（`BorderThumbCache` 按参数渲染 480px 小图写进
+  `filesDir/border_thumbs`），没有边框才显示原图。**网格必须和相机侧画廊完全同一套**：
+  贴边、方形、`ImageFit.Cover`、无圆角、无额外底色、同一间距；边框版缩略图因此会按方形
+  裁切，完整边框在点开后的预览器里看。点开进照片预览器的 saved 模式。
+  **数据源仍是下载注册表，不是遍历系统图库**：应用没有 `READ_IMAGEVIDEO`，无法枚举整个
+  「来自应用 → 走走拍拍」相册；记录里的 `localPath` 是应用自己保存/建记录时的 URI。
+  记录被系统图库删掉时由 `missingSince` 过滤掉。**设置里不再有「应用相册」入口，
+  `DownloadsPage` 已删除**。
 - 长按进入多选（或点标题栏的「选择」胶囊）。多选态标题栏左叉 + 左对齐「已选择 N 项」+ 全选胶囊，底部悬浮胶囊操作栏只有「下载」一项。详见下文「多选模式」。
 - 缩略图按整行显示：一行（当前列数）全部解码完成才同时出现，否则该行显示占位。
 - `buildFlatItems()` 把日期标题与行拍平成一个数组交给 `Repeat` + `.virtualScroll()`，按 `photosVersion`、显示模式、筛选值、**当前列数**、宽度做缓存。日期分组另外缓存在 `ensureGrouping()` 里（只依赖照片与筛选）：捏合换列只需要重新分行，不要再扫一遍全量照片。
@@ -1680,9 +1698,20 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **主题色的全局壳**：`Index` 用 `WithTheme({ theme: this.customTheme })` 包住 `Navigation`，`Select` / `Toggle` / `Slider` / `Progress` 等系统组件的默认品牌色跟着换；页面自己的品牌色一律走 `ThemeColor.text() / fill() / onFill() / soft() / pale()`，不要再引用 `app.color.primary`（已删除）。
 - **金属质感开关**：只有当前主题是尼康黄 / 索尼银时才出现在主题色块下面，默认开，存在 `ThemeColorStore.metalEnabled`（PersistenceV2，不并进 `SettingsStore`）。打开时主行动按钮、选中胶囊、主题色块、画廊/定位记录的选中圈等关键面用 `ThemeColor.metalGradient()` / `metalBorder()` 的静态金属表面；关掉后回落实色。系统组件、正文、图标、Canvas 始终是实色——主题 token 本身不能是渐变。
 - 开关（GPS 记录、模拟相机）用 `Toggle(Switch)`，**不要设 `selectedColor`**，否则会覆盖系统预设的沉浸光感样式。
-- **分组顺序**：外观 → **相机** → **蓝牙相机** → **Wi-Fi STA** → 画廊 → 定位记录 → 存储 → 关于 → 调试（1.65.0 新增「相机」分组，1.66.17 新增「蓝牙相机」分组，1.75.0 新增「Wi-Fi STA」分组）。
+- **分组顺序**：外观 → **相机** → **蓝牙相机** → **Wi-Fi STA** → **照片** → 画廊 → 定位记录 → 存储 → 关于 → 调试（1.65.0 新增「相机」分组，1.66.17 新增「蓝牙相机」分组，1.75.0 新增「Wi-Fi STA」分组，2026-11-17 新增「照片」分组）。
   「相机」分组两行：默认相机立牌（看板）、已配对相机（`chevron_right`，副标题是台数）。
   默认立牌从「外观」搬到这里：它和「已配对相机」一样属于相机本身，不是外观偏好。
+- **「照片」分组（2026-11-17）**：一行双行卡「拍摄人」+ 下载动作两行。
+  「拍摄人」：副标题是姓名，未设置时显示「未设置」。点开是半模态（`bindSheet` FIT_CONTENT + `TRANSLATE_AND_SCROLL`）：
+  一句说明 + 输入框（`maxLength 20`）+「保存」；回车与按钮都是保存，空串即清除。
+  取值放在独立的 `model/PhotographerStore.ets`（PersistenceV2 key `photographer`），
+  **不要并进 `SettingsStore`**——同样的理由：旧对象恢复时不会补新 `@Trace` 字段。
+  姓名只用于边框的说明文字，不写 EXIF（导出 JPEG 不带 Artist / Copyright）。
+  **不再有「应用相册」入口**：已保存照片统一在画廊的「走走拍拍」来源里看（2026-11-18）。
+- **下载按钮的短按 / 长按（2026-11-18）**：紧跟在「拍摄人」下面，两行 `Select`：
+  「短按下载」「长按下载」，取值「仅原图 / 原图 + 边框」，默认短按仅原图、长按原图 + 边框。
+  两项必须不同；`model/DownloadActionStore.ets` 在把一项改成和另一项相同时，会自动交换
+  另一项。存 `download_actions` 这个独立 PersistenceV2 key，不并进 `SettingsStore`。
 - **「Wi-Fi STA」分组（1.75.0）**：一行开关「热点未开时弹窗提醒」，默认关。取值在独立的
   `model/StaHotspotStore.ets`（PersistenceV2 key `sta_hotspot`），**不要并进 `SettingsStore`**
   （旧对象恢复时不会补新字段）。打开后只在 STA 空闲态、`isHotspotActive()` 明确为 false
@@ -1771,7 +1800,12 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 
 ### PhotoViewer.ets
 
-预览器，一个文件里有这些结构：`ZoomState`、`ZoomLayer`、`ZoomableImage`、`MainImageView`、`ThumbCellView`、`PhotoViewerScreen`。
+预览器，同时承载相机照片与「走走拍拍」保存照片两种模式：
+`downloadKey` 非空时是 saved 模式（跳过相机初始化，但复用同一套标题栏、主 Swiper、
+缩略图条与操作栏，每页正文是 `SavedPhotoPage`）；否则走原来的 PTP 相机照片流程。
+`ZoomState` / `ZoomLayer` / `ZoomableImage` 已抽到 `components/ZoomableImage.ets`
+（两种模式共用同一套手势），`PinchPerf` 在 `utils/PinchPerf.ets`；
+`PhotoViewer` 里保留 `MainImageView`、`ThumbCellView`、`SavedThumbCellView`、`PhotoViewerScreen`。
 
 - `ZoomableImage`：单张图片的缩放与拖动。捏合用 `pinchCenterX/Y`（屏幕绝对坐标）计算锚点；**拖动位移直接用 `GestureEvent.offsetX/Y`（屏幕空间 vp），不要再乘缩放倍数**——乘上去会让 5x 缩放时手指划 100vp、照片走 500vp（ISSUE-015-B，2026-11-09 修正）。捏合期间 `PanGesture` 会持续累计位移，必须记录并在捏合结束后扣除，否则松手时会跳变。缩放范围 1x–5x，双击在 1x 与 2.5x 之间切换。捏合与拖动都要接 `onActionCancel`（来电、三指会取消手势），否则页面会永远停在「捏合中」。
 - **逐帧变化的缩放值必须放在 `ZoomState`（`@ObservedV2` 的 `@Trace scale/x/y`）里，由叶子组件 `ZoomLayer` 订阅，`ZoomableImage` 自己不许再持有 `@Local scaleVal/offX/offY`**：一旦把这三个值写成 `ZoomableImage` 的 `@Local`，每个捏合事件都会重跑它的 `build()`，`GestureGroup` + 3 个手势连同 `PanGesture` 的触发距离每帧重建并重新绑定——这是预览器缩放卡顿的根因（2026-11-07）。`ZoomableImage` 里只保留一个 `@Local zoomed`，它只在 1x 边界翻转时才变，用来切换 `PanGesture` 的 `distance`（1x 时 80vp，让主 Swiper 先接管滑动；放大后 3vp）。
@@ -1780,9 +1814,17 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - `fullResMap`、`loadingHandle` 必须是**普通字段/普通 Map**，`thumbnailPixelMapMap` 也是普通 Map；界面刷新靠 `PhotoRenderState` 和 `MainImageView` 内部读 `svc.thumbnailVersion`。
 - 缩放/翻页期间主图每帧都在动，标题栏与缩略图条的 `backgroundBlurStyle` 会跟着每帧重算（渲染成本高）。`chromeMotion` 为真时换成半透明纯色（`chromeBg()` / `chromeBlur()`），静止时恢复模糊。捏合、`onGestureSwipe`、缩略图条滑动都要切换它，且只在状态翻转时写 `@Local`。
 - `updateScales()` 只在值真的变化时写 `scaleArr/offsetArr`，并且**不要再引入逐帧变化的 `thumbFrac`**：`@Local` 数组每次赋值都会通知订阅者，逐帧全写会让窗口内 11 个缩略图单元格反复重算并重启自身的 150ms 动画。中间项的选中高亮由 `scaleArr[i] >= MAX_S` 判定。
-- `ThumbCellView`：底部缩略图条的单元。
-- `PhotoViewerScreen`：**打开时调用 `svc.suspendNeighborPreload()`，关闭时 `resumeNeighborPreload()`**（并把 `loadingPaused` 置真）：预览器自己有一套「当前优先、前后各 3 张」的串行加载队列，后台再跑一套邻近预加载只会在串行的 USB 管道上插队，把用户正在等的那张拖慢——2026-11-07 实测手机上预览期间每秒都有 `预加载[N]` 时，第一次开图要 1.0–1.4s，挂起后回到 0.5s（mock 的固定 520ms）。
-- `PhotoViewerScreen`：NavDestination。主 `Swiper` 与缩略图 `Swiper` 双向联动（`startFakeDrag` / `fakeDragBy` 同步），缩略图中心项放大到 1.3x。
+- `ThumbCellView`：相机侧底部缩略图条的单元；`SavedThumbCellView` 是 saved 模式的单元
+  （同一个尺寸/圆角/选中放大，内容换成 `BorderThumbCache` / `SavedThumbCache` 的小图）。
+- `PhotoViewerScreen`：**打开时调用 `svc.suspendNeighborPreload()`，关闭时 `resumeNeighborPreload()`**
+  （并把 `loadingPaused` 置真）：预览器自己有一套「当前优先、前后各 3 张」的串行加载队列，
+  后台再跑一套邻近预加载只会在串行的 USB 管道上插队，把用户正在等的那张拖慢——2026-11-07
+  实测手机上预览期间每秒都有 `预加载[N]` 时，第一次开图要 1.0–1.4s，挂起后回到 0.5s
+  （mock 的固定 520ms）。saved 模式没有 PTP 下载，但这段生命周期仍共用。
+- `PhotoViewerScreen`：NavDestination。主 `Swiper` 与缩略图 `Swiper` 双向联动
+  （`startFakeDrag` / `fakeDragBy` 同步），缩略图中心项放大到 1.3x。**相机与 saved 模式
+  共用这两个 Swiper**：saved 模式只是把数据源换成下载记录、把单元格换成
+  `SavedPhotoPage` / `SavedThumbCellView`。
 - **缩略图条不再自定义惯性**（2026-11-09）：以前手指还没抬起就置 `_inertiaAnim` 让主图停跟，抬手后又自己算跳数 + Friction/5000ms 动画，观感是“飘”。现在把 fling 交还 Swiper 自身（固定 `Curve.Linear` + 150ms），`_inertiaAnim` 只表示“缩略图条正在落位”，用于在这段时间暂停全量图加载；落位结束再补一次 `scheduleFullResLoad()`，并带 `THUMB_SETTLE_GUARD_MS` 安全超时（ISSUE-014-C）。
 - **手势期间预加载必须一直暂停**：`gestureDepth` 在 `onGestureStart/End` 增减，300ms 冷却到点时若计数仍 > 0 就继续排下一次冷却。以前冷却结束无条件恢复，捏合超过 300ms 后后台又开始每 1–2 秒读 7MB + 解码，与捏合渲染抢带宽（ISSUE-015-A）。
 - **全尺寸加载不能被静默丢弃**：USB 忙（另一张正在下载且不可取消）时把请求记进 `pendingFullResHandle`，当前下载结束的 `finally` 里优先补投「当前页」，其次补投排队的那张（ISSUE-014-A/B）。
@@ -1794,7 +1836,10 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - **底部操作栏（2026-11-10）**：下载 / 收藏 / 分享放在一个只有 56vp 高的 `Tabs` 悬浮底部页签里（`barOverlap(true)` + `barPosition: End` + `barFloatingStyle.systemMaterial`），`TabContent` 为空，照片区域仍由内容 `Column` 承担。材质底色跟随主题（浅色给白底、深色给黑底），避免胶囊与页面背板撞色。操作栏放在缩略图条**上方**（底部让出导航条 + `thumbStripHeight()` + 8vp），随单击照片与标题栏一起淡出；缩略图条常驻。
   - **产品决策（2026-11-10，用户确认）**：保留「Tabs 当材质背板」的 workaround，接受它与《底部页签》规范（页签放 3–5 个一级导航、不放次要动作）的语义偏差；不改成普通工具栏。以后若要求严格合规，按「普通底部工具栏 + backgroundBlurStyle/渐变」替换即可。
 - **照片显示区域上移（2026-11-11）**：底部控件（缩略图条 + 间距 + 操作栏）占掉图片区域一截，照片原来在整块区域里居中，视觉上偏下。现在主 `Swiper` 底部让出 `bottomChromeHeight() = thumbItemW + 16 + 8 + 56`，照片在剩余可见区域居中；`MorphGeometry.containRect(aspect, bottomChrome)` 使用同一个值，保证一镜到底落点不偏。以 365vp 屏宽、9 个缩略图为例：`itemW ≈ 35.3vp`，底部控件 `≈ 115.3vp`，照片中心上移 `≈ 57.6vp`。
-- **保存到系统相册**：底部操作栏的下载项未保存时是下载图标、已保存是绿色对勾、保存中显示转圈。复用画廊的 `svc.downloadPhotos`（USB 读取 → 写沙箱 → GPS → 系统相册确认框 → 下载记录）；先清空并暂停预览器自己的邻近预加载，避免抢同一条 USB 管道。保存成功后通过 NavPathStack 传入的 `onDownloadSaved` 回调让 `MainScreen.syncDownloadedKeys()` 刷新画廊绿点。扫描中拒绝保存；系统确认框取消时以「下载记录里没有这条」为准提示「已取消保存」。
+- **保存到系统相册（2026-11-18 短/长按）**：下载项未保存时是下载图标、已保存是绿色对勾、保存中显示转圈；绿色对勾只代表**原图**已经在系统相册，应用本地原图不算。单击 / 长按分别执行设置页 `DownloadActionStore` 里的动作：默认短按仅原图、长按原图 + 边框。
+  - 没有记录、或记录已从系统相册删除（`missingSince` 有值）：走 `svc.downloadPhotos`（USB 读取 → 写沙箱 → GPS → 系统相册确认框 → 下载记录），只保存原图。**删掉相册里的照片后绿点消失，必须允许重新下载**——不能拿 `missingSince` 的记录去提示「已在系统相册中」；重新下载会覆盖旧记录、保留边框参数，如果长按动作要求「原图 + 边框」，传完再按新记录补存边框。
+  - 已有可用记录：走 `PhotoWorkService.saveToGallery`。原图还在应用本地时，用 `saveImagesWithOriginal` 一次确认框保存原图 + 边框（或只存原图），成功后换成相册 URI 并删本地源；原图已在相册时只处理边框，已有 `borderUri` 就覆盖、没有就新建。
+  - 先清空并暂停预览器自己的邻近预加载；保存成功后 `savedKeys = getDownloadedKeys()`，并通过 `onDownloadSaved` 刷新画廊绿点。扫描中拒绝保存；取消时提示「已取消保存」。
 - **收藏（2026-11-10）**：`model/FavoritesStore.ets` 用 `PersistenceV2`（key `photo_favorites`）持久化键列表，键与下载记录同源（`cameraKey::filename::size`）。预览器底部切换收藏，画廊单元格左下角显示书签角标，跨重启保留。
 - **分享（2026-11-11）**：**单击分享 = 原图**、**长按分享 = 压缩图**，两者都不弹选择框，直接走 `systemShare.SharedData` + `fileUri.getUriFromPath` 拉起系统面板。原图走 `CameraService.getOriginalBytes()`（相机原始压缩字节，优先命中 `compressedCache`，未命中时串行取一次 USB），不重新编码、保留 EXIF；压缩图把已解码 `PixelMap` 重编码为高质量 JPEG。取原图期间会暂停预览器的邻近预加载；扫描中拒绝取原图并提示。
 - **浅色模式适配（2026-11-10）**：预览器不再固定深色，页面背板、顶部压色、标题/操作栏文字、占位图、缩略图条与系统栏都跟随应用深浅色。`MorphBackdrop` 用 `viewer_backdrop`（浅色 `#F1F3F5` / 深色 `#000000`），与画廊页面同色，所以一镜到底的背景在浅色下不会先压黑再亮回来。`viewer_scrim_top/clear`、`viewer_glass_button`、`viewer_material_tint`、`viewer_chrome`、`viewer_chrome_motion`、`viewer_placeholder_*` 在 `base` / `dark` 各一套；标题与操作栏文字用 `viewer_chrome_text` / `viewer_chrome_text_secondary`。压在照片上的加载转圈（`text_on_dark` + `viewer_scrim`）与扫描横幅（`viewer_text_on_dark_*` + `viewer_banner_bg`）保持深色，避免照片底色变化时对比度丢失。`backgroundBlurStyle` 的 `colorMode`、系统栏图标由 `WindowUtils.isDarkMode()` 决定；进入/退出预览器时用 `applyThemeSystemBars()` 与全局主题对齐。浅色下标题栏、底部操作栏与详情面板的材质需在真机复核，模拟器只能验证布局、配色与材质形状。
@@ -1840,6 +1885,301 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - 转场日志：`push morph <l,t> <w>x<h> pm=…` 与 `pop: handle=… pm=… rect=… -> …`（AppLog），排查时先看这两行矩形是否等于缩略图格子 / `Contain` 矩形。
 
 相关：缩略图与原图的加载、预加载队列见 [SERVICES.md](SERVICES.md)；预览器返回后画廊滚动依赖的 `@Monitor` 数据流见本文「主界面与画廊」。
+
+## 照片后处理：边框编辑页
+
+> 照片后处理的第一项。入口有两处：预览器底部操作栏的 **边框**（还没下载的照片也能先看效果），
+> 以及「画廊 → 走走拍拍 → 一张照片 → 编辑边框」（相机断开后也能继续改）。
+>
+> **操作栏宽度是显式给的**：悬浮胶囊（`barOverlap` + `barFloatingStyle`）默认宽约 168vp，
+> 且不随页签内容变化——四项塞进去会把后两项裁掉，`barSideMargin` 在本平台实测也不生效。
+> 现在用 API 26 的 `barFloatingStyle.barWidth`（`smallBarWidth` / `mediumBarWidth` /
+> `largeBarWidth` 三档同值）显式指定胶囊宽度：**每项 56vp（与底部三页签的单项同宽）
+> × 项数 + 24vp 内边距**，即四项 248vp（约 68% 屏宽），窄屏再夹到「屏宽 − 24」。
+> 不要按屏宽铺满：实测满宽会变成一条通栏，四角留白过大，反而难看；168vp 的默认宽
+> 又会把四项挤成一团。改项数时这两个数值要一起改。
+> 图标用 `sys.symbol.text_below_photo_rectangle_portrait`（照片下方带说明文字的符号）。
+
+### BorderEditorPage（`pages/BorderEditorPage.ets`）
+
+- **路由**：`route_map.json` 的 `BorderEditorPage`，参数是 `Record<string, Object>`（与
+  `GpsTrackViewerPage` 同一种传参方式）：
+  - 从预览器进入：`handle` / `size` / `filename` / `captureDate`，照片走 PTP `loadFullPhoto`；
+  - 从「走走拍拍」进入：`downloadKey`，照片走记录里的原图 URI（系统图库 URI 或应用本地
+    沙箱 URI 都走 `readImageBytes`），解码复用同一条 EXIF 方向 + TaskPool 管线。
+  `size` 用来把当前照片映射回下载记录：已下载的照片从预览器进来也会恢复/写回同一条边框快照。
+- **入口守卫**：`PhotoViewer.openBorderEditor()` 在扫描中直接 toast 拒绝（USB 管道被目录遍历占着，
+  这时取原图必失败）；不暂停预览器的邻近预加载队列，编辑页自己以 FOREGROUND 优先级取图。
+  从「走走拍拍」进入不需要这条守卫——读的是记录里的原图 URI（相册或应用本地），与 PTP 管道无关。
+- **结构**（从上到下）：`PageHeader`（标题「边框」、副标题品牌机型（如 `Nikon Z8`）、右侧「保存 / 保存中」）→
+  预览 `Canvas`（按可用区域等比缩放，带投影）→ 预设条 →「调整」按钮 / 展开后的调整面板。
+- **预设条**：原图 / 画册 / 卡片 / 拍立得 / 模糊。**卡片**（2026-12-12）是画册的双栏说明文字
+  加上照片四周留边 5%、圆角 2%、投影，像一张卡片；底色同样由「底色」一行决定。**预设只描述版式，不描述颜色**（2026-11-17 起
+  取消了「白边 / 黑边」两个只差底色的样式，画布颜色只由面板里的「底色」一行决定，
+  否则「黑边 + 白色底色」这种组合会自相矛盾）。缩略图是自绘的小色块示意（照片区 +
+  留白区），留白区直接取**当前底色**，所以既不会和色块重复，也不会显示成一个用户没选的
+  颜色；不渲染真实合成图，避免四张离屏画布同时占内存。
+- **调整面板（页面内，不是半模态）**：`bindSheet`（MEDIUM）盖住页面下半屏、还带一层遮罩，
+  照片正好在那片区域，等于闭着眼睛调参数。所以「调整」展开的是**页面底部的一块实体面板**
+  （高 336vp、顶部圆角、内部 `Scroll`），面板占多高预览区就缩多少：照片始终完整可见、不被压暗，
+  预设条留在面板上方可以随时切换。「调整」按钮与面板互斥。
+  **收起时的入口是一枚居中的 36vp 小胶囊**（`ADJUST_CHIP_HEIGHT`，滑块图标
+  `sys.symbol.slider_horizontal_2` + 「调整」，宽度随内容、不设通栏）：40vp 通栏白底压在小尺寸
+  预设块下面太重，整屏被这一条白带占掉，和这一屏的节奏不搭（2026-11-17 用户反馈「太大、不协调」）。
+  图标在这里不是装饰——单独一枚白药丸看不出是参数入口。
+  **面板头部只留一条 36×4vp 的抓手**（点一下或向下拖都能收起）：页面顶部已经有「边框 / 保存」，
+  再来一行「调整边框 / 收起」会抢注意力；抓手的样式对齐系统半模态的拖动条，不再放标题与文字按钮。
+  **参数是一行一个控件的平铺列表，没有分组标题**：边距 → 圆角 →
+  底色（色块）/ 模糊强度（仅模糊样式）→ 字号 → 对齐（仅单栏样式）→ 品牌名 / 机型 /
+  拍摄参数 / 等效焦距（参数行里有焦距才出现）+ 画幅 / 日期 / 位置（拿得到位置才出现）/
+  拍摄人（设置里填了姓名才出现）/ 品牌 Logo 开关 → Logo 变体。参数只有十来个，靠小标题分类反而比内容更抢眼
+  （小标题既没有配套的视觉语言，又多占近 20vp），所以每行只留「标签 + 控件」。
+  面板底部是「恢复该样式默认值」——**图标 + 灰字的居中文链接**，不是通栏按钮：
+  通栏 + 分隔线 + 居中灰字整条铺满，看起来像一行「被禁用的设置项」（2026-11-17 用户反馈「很丑」）。
+  **横向内边距必须放在 `Scroll` 的内容里，不要放在外层 `Column` 上**：Scroll 铺满整行，
+  滚动条才会贴着屏幕右缘；放在外层时滚动条被推到离边缘 20vp 的地方，很扎眼。
+  剩下的约 4vp 是系统滚动条自身的避让距离（官方文档：`scrollBarMargin` 是在「滚动条避让
+  滚动组件圆角区域距离」的基础上再加的，且它控制的是滚动方向两端、不是横向间距）。
+  **原图样式不产生任何留白，所有参数都不参与渲染**，所以面板只显示一句提示，不摆空控件。
+  **字号只有两档**：字段名 15 正文色、取值 12 次级色（分组标题已去掉）。
+  **所有控制行同为 44vp**：标签在左；滑杆 / 分段按钮紧跟其后、吃满中间剩余宽度，
+  取值 44vp 固定右缘（固定宽度滑杆会让标签和滑杆之间空出一大截，不好看也浪费行程）。
+  **对齐用官方 `TabSegmentButtonV2` 分段按钮**（灰轨道 + 浮起的选中胶囊、
+  `enableStateAnimation`）：自己画的「浅灰胶囊 + 主色字」几颗排在一起像几个散按钮，
+  轨道能把它们收成一个控件。**画布比例（原比例 / 1:1 / 4:5 / 16:9）已经去掉**（2026-11-17）：
+  裁剪、旋转、调色会由后续专门的图片编辑功能统管，边框页只负责留白与说明文字。面板内容比一屏长，滚动时给一条 2vp、`divider` 色的细滚动条
+  （系统默认那条太粗）。
+  **圆角范围 0–8%（视觉半径占照片短边，滑块 0.5% 一格）**：画的是**连续圆角**（超椭圆角，
+  过渡长度 1.53 × 半径、交界处曲率为 0），不是一段正圆弧——正圆弧能看出「圆弧从哪开始」，
+  半径一大就变成「切掉一片」。画册是满幅照片 + 纯色底，底色选白时照片自带的白框会与
+  白底连成一片，圆弧两端看不见，所以模拟相机的合成图白框已从 1.2% 改细到 0.25%。详见
+  [SERVICES.md](SERVICES.md)「照片后处理：边框合成」。
+
+  **品牌 Logo 有多个变体时（尼康：字标 / 黄标，徕卡：字标 / 红标），开关下面直接铺
+  一排 Logo 缩略图**——不写「字标 / 黄标」这类文字，用户看的就是 Logo 本身。缩略图的
+  小方块用当前边框底色作底、按当前文字颜色渲染（黑底就是深色块 + 浅色 Logo），
+  选中的描主色边；只有一个变体的品牌不显示选择器。
+  **模糊样式不显示「底色」**——背景由照片自身铺底，选了也没有效果。
+  **品牌 Logo 那一行只在识别出品牌、且该品牌有内置素材时出现**（认不出的机型不显示空的开关）。
+- **等效焦距与画幅（2026-12-11）**：「等效焦距」开关默认开，参数行写成 `40mm (64mm) · f/8 · …`
+  （括号里是 35mm 等效值，全画幅不写）。开关下面跟一行「画幅」下拉（官方 `Select`）：
+  自动识别 / 不换算 / 14 种画幅（全画幅、APS-C、佳能 APS-C、M43、1 英寸、两种中画幅、
+  645 / 6×6 / 6×7 / 6×9 / 半格 / APS / 4×5 胶卷）。选「自动识别」时下面用一行小字写明
+  认出来的倍率，认不出来就提示手动指定——胶片扫描件只有扫描仪型号，靠的就是这一项。
+  换算规则见 [SERVICES.md](SERVICES.md)「等效焦距」。**没有焦距的照片整组不出现**。
+- **位置（2026-12-11）**：精确到市，和日期排在同一行（`2026.01.10 15:56 · 上海`）。
+  原图 EXIF 的 GPS 优先，没有就按拍摄时间匹配应用自己的轨迹，再逆地理编码（**需要联网**）；
+  解析是异步的，不阻塞首屏，拿不到就只是这一行不出现。位置会随边框快照保存。
+- **即时预览**：任何改动都重算 `BorderLayout` 并重绘；模糊图按 120ms 防抖重新生成，
+  拖动边距 / 圆角时不会每帧都跑 effectKit。
+- **恢复已有边框（2026-11-18）**：下载记录里的 `border` 字段是一份 JSON 快照
+  （`model/BorderRecord.ets`：选项 + 品牌机型 / 参数 / 日期 / 位置等元数据 + 成片标题；
+  2026-12-11 起版本 2 增加 `showLocation` / `showFocalEq` / `formatKey` 与
+  `location` / `focal35` / `sensorWidthMm`，旧快照按默认值补齐）。
+  从「走走拍拍」或预览器打开时，有快照就整体恢复选项；元数据只补空字段，
+  EXIF 优先、快照兜底（模拟相机没有 EXIF，快照就是唯一来源）。拍摄人永远读当前设置，
+  不写进快照。
+- **保存（2026-11-18 重构）**：顶栏「保存」**只写参数，不写系统相册**。
+  - 已有记录：把选项 / 元数据 JSON 写回 `DownloadRecord.border`；如果这张照片之前
+    明确「保存过边框到系统相册」（`borderUri` 非空），同一帧顺带按当前参数重画并覆盖
+    那张图库资产，避免相册里停着旧版。
+  - 没有记录（还没下载、直接加边框）：先取相机原图字节，写进应用沙箱
+    `filesDir/border_sources/<uuid>.jpg`，补一条 `DownloadRecord`（`localPath` 是本地 URI，
+    `localSourcePath` 是文件路径），再写边框参数。**不弹系统确认框**。
+  - 边框版本本身不落盘：查看、分享、存系统相册时由 `BorderWorkRenderer` 按参数实时渲染。
+    这样系统相册默认只有原图，应用里仍然有两版。
+- **移除边框**：调整面板底部的「移除边框」红色文字链接，`hasSavedBorder` 为真时出现
+  （只看参数，不要求已经存过系统相册）。确认后清掉 `border`（如有系统相册副本，
+  先用原图覆盖那张并清 `borderUri`）。应用本地的原图保留，记录退化成「仅原图」。
+  **不能真正删除系统图库资产**：`deleteAssets` 需要 `WRITE_IMAGEVIDEO`，实测返回 201；
+  有相册副本时确认框会说明「成片被覆盖成无边框原图，原图另留一张」。
+  选「原图」预设再点保存时不再生成新图：有边框就触发移除确认，没有就提示
+  「原图样式没有可保存的边框」。
+- **加载失败**：预览区显示失败文案 +「重试」按钮（相册照片重新读 URI / 解码，
+  PTP 照片复用 `loadFullPhoto`）。
+
+### 走走拍拍（画廊的相册来源）/ 照片预览器 saved 模式
+
+**不再有独立的「应用相册」页**：已保存照片作为画廊的一个来源显示，入口是画廊标题旁的下拉。
+
+- **标题与来源规则**（`MainScreen`）：
+  - 没连相机、下载记录为 0 → 标题「画廊」，相机侧空态「连接相机以浏览照片」；
+  - 没连相机、有下载记录 → 标题「走走拍拍」，直接显示已保存照片；
+  - 连上相机（`svc.connected`）→ 默认来源是相机，标题显示品牌+机型（`cameraStandeeLabel`），
+    页面是相机照片。只有同时存在下载记录时，**整组标题（文字 + 箭头）才是来源下拉的锚点**：
+    受控 `bindMenu(..., { placement: BottomLeft })`，菜单固定 200vp，带相机 / 相册
+    `symbolStartIcon` 与右侧「当前」标签，从标题左缘展开。之前把菜单挂到末尾 28vp 的
+    小箭头上，卡片只有内容宽、两行字挤在一起，还浮在标题中间（2026-11-18 修）。
+  - `@Monitor('svc.connected')`：连上后回相机来源；断开后相册非空就停在「走走拍拍」，
+    否则回「画廊」空态。切来源时退出多选（多选/下载只属于相机照片）。
+  - 已保存照片数来自 `CameraService.getDownloadRecordCount()`；**不要**在标题每帧调用
+    `getDownloadRecords()`（它会克隆整份列表）。
+- **保存照片网格**（`components/SavedPhotosGrid.ets`）：同一个画廊视觉，日期分组（优先
+  `captureDate`，没有则下载时间，分组/排序纯函数在 `utils/AlbumGroupUtil.ets`）、方形格、
+  捏合换列、底部 104vp 尾占位。**一张照片只出现一次**；有边框时缩略图就是边框版，
+  没有边框才显示原图。点击进照片预览器（`PhotoViewerScreen` 的 `downloadKey` 模式），
+  可以左右翻页、拖底部缩略图条跳转，仍然是原图 / 边框两版 + 共享缩放。
+- **EXIF 方向**：网格里的原图是 `Image(record.localPath)`，而 `Image` 默认
+  `ImageRotateOrientation.UP`，会忽略 JPEG 的 EXIF Orientation——真机上竖拍照片
+  会横着显示。必须显式 `.orientation(ImageRotateOrientation.AUTO)`。相机侧缩略图
+  是解码时已旋转的 PixelMap，所以这个问题只在「走走拍拍」的原图缩略图上暴露；
+  边框小图由 `BorderWorkRenderer` 解码时已转正，AUTO 只是兜底。预览器的文件级
+  兜底图与底部缩略图条也加了 AUTO。
+- **不要用方形 `sourceSize`**：给网格 / 缩略图设
+  `.sourceSize({ width: 480, height: 480 })` 会把 4:3 / 3:2 原图按 480×480 解码，
+  宽高比直接丢失；后面的 `objectFit(Cover)` 只能裁一张已经被压扁的图，救不回来
+  （2026-11-18 真机反馈缩略图被压扁）。网格直接 `Image(localPath) + Cover`，让组件
+  按格子尺寸解码/裁切；要降解码成本只能用**保持宽高比**的缓存小图（边框版已有
+  `BorderThumbCache`），不要给方形 `sourceSize`。
+- **原图缩略图**：无边框照片由 `services/SavedThumbCache.ets` 生成最长边 480px、
+  保持宽高比、已按 EXIF 转正的 JPEG，写到 `filesDir/saved_thumbs`；网格、底部缩略图条
+  与预览器的兜底都用它。有边框照片仍优先 `BorderThumbCache`。
+  **首次进入网格时缓存就绪前只显示占位色块**：不要先画 `Image(localPath)` 再换成小图，
+  那会看到原图和小图先后替换的闪烁。缓存生成失败才退回原图。
+- **边框缩略图**：`services/BorderThumbCache.ets` 按参数渲染最长边 480px 的 JPEG，
+  写到 `filesDir/border_thumbs/<文件名>_<hash>.jpg`，网格用 `Image(file://…)` 显示。
+  缓存键包含边框 JSON 的哈希，改边框后自动重建；目录最多 240 张，超过后按 mtime 删到 180 张。
+  **不要只用内存 PixelMap 缓存**：网格滚动时缓存收回会把单元格正在显示的图提前 release。
+  `fileIo.access` 返回 `Promise<boolean>`（不存在时是 `false`，不 reject），判断缓存命中
+  必须看返回值；漏掉会把不存在的文件当命中、永远显示原图。
+- **数据源**：`CameraService.getDownloadRecords()`（下载注册表），不是遍历系统图库。
+  应用没有 `READ_IMAGEVIDEO`，无法枚举整个「来自应用 → 走走拍拍」相册；记录里的
+  `localPath` 是应用自己保存/建记录时的 URI，`missingSince` 非空的记录会被过滤。
+  因此「相册为空」的判定是**没有可展示的下载记录**，不是系统图库资产数。
+- **滚动刷新**：`MainScreen` 的 `NavDestination.onShown` 在从详情/编辑页返回时调用
+  `syncAlbumCount(true)`，但它只比较 `registryVersion` 与上次刷新时的版本；没变就完全
+  不动网格。**不能无条件让网格重建**：`SavedPhotosGrid` 每次 `refresh()` 都会把
+  `gridVersion` 编进所有单元格 key，导致全部缩略图重读文件，真机上表现就是「每次从预览器
+  返回都卡一下、缩略图重新加载」。只有注册表真的变了（下载、加/改边框、记录失效）才
+  `albumRefreshVersion++`，网格重新取记录并重建。记录对象是原地改字段的，网格 key 里
+  编 `gridVersion`，保证改边框后缩略图单元格重建。`SavedPhotosGrid.refresh()` 还会
+  比较 `CameraService.registryVersion`；首次 `aboutToAppear` 之后紧跟着的 `onShown`
+  刷新如果版本没变就直接返回，不重建 `flatItems` / `gridVersion`，否则所有格子换 key、
+  首次进入画廊会整体闪一下。
+- **空态**：没有记录时显示「还没有保存的照片」+「从相机下载或加边框后，会出现在这里」
+  （`album_empty_title` / `album_empty_hint`）；连接相机且相册为空时来源下拉不出现。
+
+#### PhotoViewerScreen 的 saved 模式（`components/SavedPhotoPage.ets`）
+
+- **页面归属**：不再有 `PhotoWorkPage` 这个独立 NavDestination。相册点开后
+  `MainScreen` push 的仍是 `PhotoViewerScreen`，参数是 `downloadKey`；预览器的
+  `onReady` 进入 saved 模式，跳过相机/PTP 初始化，但**不另起一套壳**：
+  标题栏、主 Swiper、底部缩略图条、底部操作栏、一镜到底转场都复用相机侧那一套，
+  每一页的正文才是 `SavedPhotoPage`。返回、`onBackPressed`、`onShown` 刷新都由
+  预览器统一处理。
+- **一镜到底（2026-11-18 补齐）**：网格 `AlbumCell` 挂 `id('album_thumb_<key>')`，
+  `AlbumThumb` 把当前显示的 480px 小图 URI 上报给网格；点开时 `openAlbumWork` 用
+  `getRectInfoById` 取格子 px 矩形、小图 URI 与宽高比（`ImageSource.getImageInfoSync`）
+  一起塞进 NavPathStack。预览器 saved 分支按同样方式注册 `CustomTransition`：
+  `PhotoMorphLayer` 通过 `imageUri` 直接显示 480px 小图，落点用
+  `savedContainRect()`（有页签时 `containRect(..., topExtra=52vp)`）。返回时
+  `savedPositionLookup` 按 key 查当前格子矩形，`playSavedPop` 收回同一格。
+  **saved 页不能再铺不透明背景**，否则共享层下面看不到画廊；背板统一交给
+  `MorphBackdrop`，页签行也要跟 `chromeAlpha` 一起淡入。
+- **翻页与缩略图条**：saved 模式的列表顺序 = 网格的视觉顺序
+  （`AlbumGroupUtil.flatten()`：日期倒序、组内时间倒序、未知日期最后），所以点网格第 N 张，
+  预览器就停在第 N 张，左右滑动的顺序与网格一致。主 Swiper 与底部缩略图条双向联动；
+  缩略图条固定按 9 格排（记录不足 9 张时两端补占位），缩略图优先显示边框版
+  （`BorderThumbCache`），与网格一致。
+- **标题栏**：与相机侧共用 `TitleBar`，不再 `hideTitleBar(true)`。左侧返回、中间
+  `拍摄时间 + i / n`（没有 `captureDate` 时退回文件名），右侧 info 两种模式都出现；
+  单击照片仍然显隐标题栏 / 缩略图条 / 操作栏。
+- **详情面板（2026-11-18 补齐）**：相机与 saved 共用同一个 `bindSheet` 详情页，
+  info 按钮和上滑都能打开。saved 的行来自 `DownloadRecord`：文件名、拍摄时间、
+  原图尺寸（打开后异步读文件头，`DetailValueRow` 组件会跟着刷新）、文件大小、格式、相机（`cameraMake + cameraModel`，
+  没有就退回 `DownloadRecord.border` 里的品牌/型号）、位置（`GpsRecorder` 按
+  `captureDate` 找最近点，有轨迹时同样可以点进当天轨迹页）。系统相册里的边框成片
+  也会由 `utils/JpegExif.ets` 带上原图 EXIF（方向归一、尺寸改成边框画布）。
+- **原图 / 边框页签**：固定在主 Swiper 上方（不随照片翻页），只在「当前这张有边框」时
+  出现。边框选中后用 `BorderWorkRenderer.renderPreview(record, ctx, 1600)` 实时渲染，
+  显示 `Image(PixelMap)`，渲染期间显示转圈。
+  - **默认页签**：第一次进入时，有边框就直接落在「边框」（与网格缩略图一致），
+    没有边框才显示原图；翻到另一张时重新按该张的边框状态决定；同一张照片刷新时保留
+    用户当前页签，只有边框被移除才退回原图。页签状态由 `PhotoViewerScreen` 持有，
+    `SavedPhotoPage` 只按 `selected` 渲染。
+  - **记录要按 key 重新取**：`SavedPhotoPage` 拿的是稳定的 `downloadKey`，不是
+    Swiper 缓存里的 `DownloadRecord` 对象；`onShown` 时先
+    `CameraService.getDownloadRecord(downloadKey)` 重新取记录（注册表是原地改字段），
+    再比较边框 JSON / 原图路径，只有内容变了才推进 `borderSeq` 重新渲染。否则编辑返回后
+    会继续显示旧边框。
+  - **渲染不能直接 return**：`onReady` / `onShown` 可能先后各刷新一次，第二次刷新会推进
+    `borderSeq`，把第一次渲染的结果判为过期。`loadBorder` 用串行循环丢弃过期结果并重新渲染，
+    否则会永远停在「正在加载」。
+- **每页只解码当前页**：Swiper 会预缓存前后页，`SavedPhotoPage` 在 `active=false` 时
+  释放原图 / 边框的 PixelMap，并且不再解原图大图；只尝试读缓存小图（有边框
+  `BorderThumbCache`，无边框 `SavedThumbCache`）供左右滑预览。`active=true` 才解码
+  原图（最长边 1600）或渲染边框。这样不会同时持有 6 套大图，也不会在打开时让两侧
+  预缓存页各解一张原图。
+- **打开速度（2026-11-18）**：
+  - 首次 `onShown` 紧跟在 `onReady` 后，`onReady` 已经建好记录列表，首次显示不再重复
+    `getDownloadRecords()` + 排序 + 重置 Swiper；
+  - 默认边框页先用 `BorderThumbCache.cachedUri()` 的 480px 边框小图占位，再等
+    `BorderWorkRenderer` 渲染 1600px；查缓存期间（几毫秒）不启动原图大图解码；
+  - 底部缩略图条只读 `BorderThumbCache` / `SavedThumbCache` 的 480px 小图，不再
+    `Image(localPath)` 解原图；缓存缺失时只有中心项现场生成，避免一进预览器就排队
+    9 张原图解码或 480px 合成；
+  - 无边框原图先用 `SavedThumbCache` 的 480px 小图占位；边框页用 480px 边框小图；
+    都不做方形 `sourceSize`，避免把图压扁。
+  - **小图要一直垫在 `ZoomableImage` 下面**：高分辨率 PixelMap 到位时只叠加不拆小图，
+    否则预览器会在「小图消失、原图还没画出来」的那一帧闪白。
+- **图片层与缩放**：共享 `components/ZoomableImage.ets`——和相机侧预览器同一套
+  **双击 2.5x / 捏合 / 放大后拖动**。切换页签或翻页时 `pageKey` 复位到 1x；放大状态通过
+  `onZoomChange` 回报给预览器，主 Swiper 用 `disableSwipe(isZoomed)` 避免拖动被识别成翻页；
+  图片区 `clip(true)` 防止放大后画到标题栏或操作栏上。
+- **底部操作栏（2026-11-18 改为系统悬浮页签）**：不再是一排药丸按钮，而是一个 56vp 高的
+  空 `Tabs` 当材质背板（`barOverlap(true)` + `barPosition: End` +
+  `barFloatingStyle.systemMaterial`，`ImmersiveStyle.REGULAR`），胶囊里是「图标在上、
+  文字在下」的操作项：编辑 / 添加边框、分享、保存到相册（没有边框时这一项不出现，
+  胶囊自动收窄）。分享与保存的处理期间，对应操作项原地换成 `LoadingProgress`
+  （`savedBusyAction`）。操作项宽度用「每项 64vp + 左右各 12vp」算，再夹到屏宽以内；
+  默认宽度约 168vp，三项会被裁掉。底边距由外层
+  `padding-bottom = 导航手势条避让区 + 缩略图条高度 + 8vp` 提供，胶囊在缩略图条上方。
+  - **材质必须显式 `applyShadow: false`**：胶囊只有 56vp、贴着 64vp Tabs 的底边，
+    材质自带的投影会被 Tabs 边界截成一条硬边灰带（2026-11-18 用户真机截图反馈）；
+    操作栏靠材质本身的边缘分层，不需要投影。预览器底部操作栏同样处理。
+- **底部控件不能穿透成单击照片**：缩略图条 / 操作栏用 `Transparent` 叠在主图之上，
+  点击缩略图时事件仍可能到达下面的 Swiper。`onViewerTouch` 在 `TouchType.Down` 时用
+  `_swiperHeight - bottomChromeHeight()` 判断是否落在底部控件区域，落在那里的触摸不参与
+  「单击照片显隐控件」和上滑详情；否则点一下缩略图就会把标题栏和操作栏一起收起来。
+- **操作行行为**：编辑边框（没有边框时是「添加边框」）→ 回 `BorderEditorPage`；分享 →
+  `systemShare`，原图直接读字节，边框先渲染 JPEG；保存到相册 → 只处理边框版本
+  （已有 `borderUri` 就覆盖，否则走系统确认框；成功后写 `borderUri`）。
+- **边框版本不落盘**：预览器每次进入按参数渲染，返回编辑页改完参数后由 `onShown`
+  重新取记录并渲染；用 `borderSeq` 防止旧渲染覆盖新参数。
+
+### 四种样式的视觉约定
+
+| 样式 | 构图 | 默认参数 |
+|---|---|---|
+| 原图 | 不加边框，用于对照 | 无说明文字 |
+| 画册 | 照片满幅（边距 0），底部信息带，左品牌机型 / 右参数+日期+拍摄人 / 右下品牌 Logo | 字号 1.0×，无圆角，无投影 |
+| 拍立得 | 四周留白、底部更宽、居中署名、轻投影 | 边距 6%，圆角 0.8% |
+| 模糊 | 照片自身模糊铺满画布，原图居中带圆角 + 投影，居中文字 | 边距 16%，圆角 2%，模糊 42 |
+
+**底色不写在样式里**：四个预设的 `backgroundColor` 都是同一个默认白，改颜色只走面板的
+「底色」一行；换样式时页面把当前底色带过去（`applyPreset` 里显式搬一次），
+只有「恢复该样式默认值」才回到白色。深浅底决定的文字颜色按亮度自动切换
+（`borderTextColor`，`luma > 0.55` 用深色字），所以黑底不需要单独的「黑边」样式。
+
+说明文字的内容来自 EXIF（`PhotoShootingInfo`）：`50mm f/1.8 1/1600s ISO64`、`2026-01-10 15:56`；
+读不到的项自动不占行，日期用 PTP 拍摄时间兜底。**拍摄人是「我的身份」，不是照片的属性**：
+只在设置页填一次（见 SettingsPage 的「照片」分组），边框面板里只留一个开关，画在说明文字最后一行。
+**品牌名与机型是两段独立内容**：
+标题由「品牌名 + 机型」按开关拼成一行（`Nikon` + `Z8` → `Nikon Z8`），
+默认**关品牌名、开机型**（品牌交给 Logo 表达，默认画面就是 `[Nikon logo] Z8`）。**模拟相机的 JPEG 没有 EXIF**，
+所以模拟器上只能验收「品牌机型 + 日期 + 品牌 Logo」，参数行必须用真相机照片在真机确认。
+
+品牌机型的写法与品牌 Logo 的取用规则见 [SERVICES.md](SERVICES.md)「照片后处理：边框合成」：
+品牌在前、型号去重（`NIKON CORPORATION` + `NIKON Z 8` → `Nikon Z8`）。Logo 紧贴机型：
+**画册样式在机型左侧、同一行**，机型文字整体右移；**拍立得 / 模糊在机型上方**，
+水平方向跟随「对齐」。开关默认打开；关掉后这段空间一起收回。
+
+### 渲染注意
+
+预览和导出共用 `BorderRenderer`，但**不要把画布缩放交给 `ctx.setTransform`**：Canvas 的字号
+按自己的量纲解析（vp / 物理 px），和几何变换不同源，叠在一起会让说明文字永远按默认 10px 渲染。
+现在的写法是几何全部预乘 `scale`、预览字体用 `vp`、导出字体用 `px`。细节见
+[SERVICES.md](SERVICES.md)「照片后处理：边框合成」。
 
 ## 定位记录与轨迹页
 

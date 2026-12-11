@@ -1,7 +1,13 @@
 import { image } from '@kit.ImageKit';
-import { curves, uiMaterial } from '@kit.ArkUI';
+import {
+  ColorMetrics,
+  curves,
+  LengthMetrics,
+  SegmentButtonV2Items,
+  TabSegmentButtonV2,
+  uiMaterial
+} from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { displaySync } from '@kit.ArkGraphics2D';
 import { AbilityConstant, common, Configuration, EnvironmentCallback } from '@kit.AbilityKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor as utd } from '@kit.ArkData';
@@ -11,8 +17,10 @@ import { GpsRecorder } from '../services/GpsRecorder';
 import { GpsTrack, type GpsDayTrack } from '../utils/GpsTrack';
 import { GpsTrackMap } from '../components/GpsTrackMap';
 import { FavoritesStore } from '../model/FavoritesStore';
+import { DownloadActionStore, DOWNLOAD_ACTION_BOTH } from '../model/DownloadActionStore';
+import { PhotoWorkService } from '../services/PhotoWorkService';
 import { PtpPriority } from './PtpHost';
-import type { DownloadProgress, GpsRecord, PhotoEntry } from '../model/PhotoEntry';
+import type { DownloadProgress, DownloadRecord, GpsRecord, PhotoEntry } from '../model/PhotoEntry';
 import { CustomTransition } from '../CustomTransition/CustomNavigationUtils';
 import {
   MorphGeometry,
@@ -23,12 +31,24 @@ import {
   VIEWER_TITLE_BAR_HEIGHT
 } from '../CustomTransition/PhotoMorph';
 import { RectInfoInPx } from '../utils/ComponentAttrUtils';
+import { parseBorderRecord, type BorderMetaData } from '../model/BorderRecord';
 import { PhotoFrame, PhotoFrameSize } from '../utils/PhotoFrame';
 import { DoubleTap } from '../utils/DoubleTap';
 import { WindowUtils } from '../utils/WindowUtils';
 import { ControlHeight, FontSize, IconSize, Radius } from '../utils/UiTokens';
 import { formatCaptureTime } from '../utils/DateTimeText';
 import { GlassEffect } from '../utils/GlassEffect';
+import {
+  EMPTY_SAVED_RECORD,
+  SAVED_TAB_BORDER,
+  SAVED_TAB_ORIGINAL,
+  SavedPhotoPage
+} from '../components/SavedPhotoPage';
+import { BorderThumbCache } from '../services/BorderThumbCache';
+import { SavedThumbCache } from '../services/SavedThumbCache';
+import { AlbumGroupUtil } from '../utils/AlbumGroupUtil';
+import { PinchPerf } from '../utils/PinchPerf';
+import { ZoomableImage } from '../components/ZoomableImage';
 import { ThemeColor } from '../utils/ThemeColor';
 
 const TAG = 'PhotoViewer';
@@ -48,79 +68,6 @@ const DOMAIN = 0x0001;
  *   - fps 正常但不跟手   → 渲染侧（模糊、图层、大位图）
  * 只在手势结束时打一行，不落在逐帧热路径上。
  */
-class PinchPerf {
-  private frames: number = 0;
-  private lastFrameNs: number = 0;
-  private maxFrameGapMs: number = 0;
-  private lateFrames: number = 0;
-  private updates: number = 0;
-  private workMaxMs: number = 0;
-  private startMs: number = 0;
-  private sync: displaySync.DisplaySync | null = null;
-
-  begin(): void {
-    this.frames = 0;
-    this.lastFrameNs = 0;
-    this.maxFrameGapMs = 0;
-    this.lateFrames = 0;
-    this.updates = 0;
-    this.workMaxMs = 0;
-    this.startMs = Date.now();
-    try {
-      if (this.sync === null) {
-        this.sync = displaySync.create();
-        this.sync.setExpectedFrameRateRange({ expected: 60, min: 30, max: 120 });
-        this.sync.on('frame', (info: displaySync.IntervalInfo) => { this.onFrame(info); });
-      }
-      this.sync.start();
-    } catch (_e) {
-      // 拿不到帧回调也不影响手势，只是少了 fps 数据
-      this.sync = null;
-    }
-  }
-
-  private onFrame(info: displaySync.IntervalInfo): void {
-    this.frames++;
-    if (this.lastFrameNs > 0) {
-      const gapMs = (info.timestamp - this.lastFrameNs) / 1000000;
-      if (gapMs > this.maxFrameGapMs) { this.maxFrameGapMs = gapMs; }
-      if (gapMs > 20) { this.lateFrames++; }
-    }
-    this.lastFrameNs = info.timestamp;
-  }
-
-  /** 记录一次 onActionUpdate 的处理耗时（ms）。 */
-  update(workMs: number): void {
-    this.updates++;
-    if (workMs > this.workMaxMs) { this.workMaxMs = workMs; }
-  }
-
-  /** 结束采样并返回帧摘要；不要求有 update() 调用（转场用）。 */
-  endFramesOnly(): string {
-    if (this.sync !== null) {
-      try { this.sync.stop(); } catch (_e) { /* ignore */ }
-    }
-    if (this.frames === 0) { return ''; }
-    const ms = Math.max(1, Date.now() - this.startMs);
-    const fps = this.frames * 1000 / ms;
-    return `frames=${this.frames}, fps=${fps.toFixed(0)}, ` +
-      `lateFrames=${this.lateFrames}, gapMax=${this.maxFrameGapMs.toFixed(0)}ms`;
-  }
-
-  /** 结束一次捏合，返回一行摘要；没收到捏合事件时返回空串。 */
-  end(): string {
-    if (this.sync !== null) {
-      try { this.sync.stop(); } catch (_e) { /* ignore */ }
-    }
-    if (this.updates === 0) { return ''; }
-    const ms = Math.max(1, Date.now() - this.startMs);
-    const fps = this.frames > 0 ? this.frames * 1000 / ms : 0;
-    return `updates=${this.updates}, frames=${this.frames}, fps=${fps.toFixed(0)}, ` +
-      `lateFrames=${this.lateFrames}, gapMax=${this.maxFrameGapMs.toFixed(0)}ms, ` +
-      `workMax=${this.workMaxMs}ms`;
-  }
-}
-
 // ---- 一镜到底转场参数 ----
 /** 照片长到位的时长。官方图库观感是「起步快、尾巴长」，用缓出贝塞尔而不是弹簧。 */
 const PUSH_MS = 380;
@@ -155,10 +102,21 @@ const CHROME_OUT_MS = 140;
 const CHROME_FADE_MS = 180;
 /** 底部操作栏高度（vp）。与 Tabs 悬浮页签的默认高度一致。 */
 const ACTION_BAR_HEIGHT = ControlHeight.Bar;
+/** 操作栏单项宽度：与底部三页签的单页签宽度一致，四项并排也不显挤。 */
+const ACTION_BAR_ITEM_WIDTH = 56;
+/** 「走走拍拍」操作项稍宽：「保存到相册」五个字需要 64vp。 */
+const SAVED_ACTION_ITEM_WIDTH = 64;
 /** 操作栏浮层总高：多留 8vp 给悬浮胶囊的阴影，避免被 Tabs 边界裁掉。 */
 const ACTION_BAR_OVERLAY_HEIGHT = ACTION_BAR_HEIGHT + 8;
 /** 上滑打开详情面板的最小竖直位移（vp）。 */
 const DETAILS_SWIPE_UP_VP = 40;
+/** 「原图 / 边框」页签行高度（40 按钮 + 上下 4/8 padding）：saved 一镜到底的顶部内缩。 */
+const SAVED_SEGMENT_HEIGHT = 52;
+
+const SAVED_TAB_ITEMS: SegmentButtonV2Items = new SegmentButtonV2Items([
+  { text: $r('app.string.work_original') },
+  { text: $r('app.string.work_border') }
+]);
 
 /**
  * 单张照片的可渲染状态。
@@ -193,374 +151,6 @@ class PhotoRenderState {
   constructor(w: number = 1, h: number = 1) {
     this.photoW = w;
     this.photoH = h;
-  }
-}
-
-// ---- Zoom transform state ----
-/**
- * 缩放 / 位移状态。
- *
- * 为什么要单独抽一个 `@ObservedV2` 对象：如果把 scale/offset 写成
- * ZoomableImage 自己的 `@Local`，每个捏合事件都会重跑它的 build()，于是
- * `GestureGroup(...)` 连同 3 个手势每帧重建、每帧重新绑定到节点上（ArkUI 会把
- * 识别器整套换掉）。这里把逐帧变化的值交给叶子组件 ZoomLayer 订阅，手势树就
- * 只在「缩放是否越过 1x」时重建一次。
- */
-@ObservedV2
-class ZoomState {
-  @Trace scale: number = 1.0;
-  @Trace x: number = 0;
-  @Trace y: number = 0;
-}
-
-/** 只负责把 transform 画出来的叶子组件：每帧重建的只有这一个 Image。 */
-@ComponentV2
-struct ZoomLayer {
-  @Param pixelMap: image.PixelMap | null = null;
-  @Param zoom: ZoomState = new ZoomState();
-
-  build() {
-    if (this.pixelMap !== null) {
-      Image(this.pixelMap)
-        .draggable(false)
-        .objectFit(ImageFit.Contain)
-        .width('100%').height('100%')
-        .scale({ x: this.zoom.scale, y: this.zoom.scale })
-        .translate({ x: this.zoom.x, y: this.zoom.y })
-    }
-  }
-}
-
-// ---- ZoomableImage ----
-@ComponentV2
-struct ZoomableImage {
-  @Param pixelMap: image.PixelMap | null = null;
-  @Param photoW: number = 1;
-  @Param photoH: number = 1;
-  @Param pageKey: number = 0;
-  @Event onZoomChange: (zoomed: boolean) => void = () => {};
-  @Event onGestureStart: () => void = () => {};
-  @Event onGestureEnd: () => void = () => {};
-  /** 捏合真正的开始/结束（含取消）：页面据此关闭背景模糊。 */
-  @Event onPinchState: (active: boolean) => void = () => {};
-  /** 缩放/位移。逐帧变化，但刻意不在本组件的 build 里读（见 ZoomState 注释）。 */
-  private zoom: ZoomState = new ZoomState();
-  /**
-   * 手势结束时汇报当前变换（scale + 平移，单位 vp，相对照片居中位置）。
-   * 返回转场要靠它把「放大后的画面」当成收回动画的起点，否则放大状态一按返回
-   * 画面会先跳回等比显示，再缩回缩略图。
-   */
-  @Event onTransform: (scale: number, offX: number, offY: number) => void = () => {};
-  /** 是否已放大到 1x 以上：只用于切换 PanGesture 的触发距离。 */
-  @Local zoomed: boolean = false;
-  private lastScale: number = 1.0;
-  private lastOffX: number = 0;
-  private lastOffY: number = 0;
-  private compW: number = 0;
-  private compH: number = 0;
-  private imgW: number = 1;
-  private imgH: number = 1;
-  private pinching: boolean = false;
-  /** Normalized zoom center (0-1) within the image, saved at pinch start */
-  private zoomCenterX: number = 0.5;
-  private zoomCenterY: number = 0.5;
-  private panEndAt: number = 0;
-  private readonly PAN_DBLTAP_DEBOUNCE_MS: number = 200;
-  /** Accumulated pan offset saved when pinch is active, to prevent double-counting */
-  private accumPanOffX: number = 0;
-  private accumPanOffY: number = 0;
-  private panActive: boolean = false;
-  private perf: PinchPerf = new PinchPerf();
-
-  @Monitor('pageKey')
-  onPageChange(): void {
-    this.getUIContext().animateTo({ duration: 120, curve: Curve.EaseOut }, () => { this.reset(); });
-    this.updateImgCache();
-  }
-
-  @Monitor('photoW')
-  onPhotoWChange(): void {
-    this.updateImgCache();
-  }
-
-  aboutToAppear(): void {
-    this.updateImgCache();
-  }
-
-  private updateImgCache(): void {
-    const s = Math.min(this.compW > 0 ? this.compW / this.photoW : 1,
-      this.compH > 0 ? this.compH / this.photoH : 1);
-    this.imgW = this.photoW * s;
-    this.imgH = this.photoH * s;
-  }
-
-  /** 让 PanGesture 的触发距离跟随缩放状态；只在 1x 边界翻转时重建一次手势树。 */
-  private syncZoomed(): void {
-    const z = this.zoom.scale > 1.0;
-    if (this.zoomed !== z) { this.zoomed = z; }
-  }
-
-  /** 汇报一次当前变换（只在手势/动画结束时调用，不在逐帧热路径上）。 */
-  private reportTransform(): void {
-    this.onTransform(this.zoom.scale, this.zoom.x, this.zoom.y);
-  }
-
-  private reset(): void {
-    this.zoom.scale = 1.0;
-    this.zoom.x = 0;
-    this.zoom.y = 0;
-    this.lastScale = 1.0;
-    this.lastOffX = 0;
-    this.lastOffY = 0;
-    this.pinching = false;
-    this.zoomCenterX = 0.5;
-    this.zoomCenterY = 0.5;
-    this.panActive = false;
-    this.accumPanOffX = 0;
-    this.accumPanOffY = 0;
-    this.syncZoomed();
-  }
-
-  private applyTransform(scale: number, panOffX: number, panOffY: number): void {
-    const ns = Math.max(1.0, Math.min(5.0, this.lastScale * scale));
-    this.zoom.scale = ns;
-    // Zoom compensation: keep the zoomCenter point fixed on screen
-    // Formula: offX = (lastOffX + panOffX) + (zoomCenterX - 0.5) * imgW * lastScale * (1 - scale)
-    this.zoom.x = (this.lastOffX + panOffX) +
-      (this.zoomCenterX - 0.5) * this.imgW * (1 - scale) * this.lastScale;
-    this.zoom.y = (this.lastOffY + panOffY) +
-      (this.zoomCenterY - 0.5) * this.imgH * (1 - scale) * this.lastScale;
-    this.clampAndCheckEdge();
-    this.syncZoomed();
-  }
-
-  private clampAndCheckEdge(): void {
-    const iw = this.imgW * this.zoom.scale;
-    const ih = this.imgH * this.zoom.scale;
-    const mx = iw > this.compW ? (iw - this.compW) / 2 : 0;
-    const my = ih > this.compH ? (ih - this.compH) / 2 : 0;
-    if (iw > this.compW) {
-      this.zoom.x = Math.max(-mx, Math.min(mx, this.zoom.x));
-    } else {
-      this.zoom.x = 0;
-    }
-    if (ih > this.compH) {
-      this.zoom.y = Math.max(-my, Math.min(my, this.zoom.y));
-    } else {
-      this.zoom.y = 0;
-    }
-  }
-
-  private onPinchStart(e: GestureEvent): void {
-    if (!e) return;
-    this.onGestureStart();
-    this.onPinchState(true);
-    this.perf.begin();
-    this.pinching = true;
-    this.lastScale = this.zoom.scale;
-    this.lastOffX = this.zoom.x;
-    this.lastOffY = this.zoom.y;
-    const iw = this.imgW * this.lastScale;
-    const ih = this.imgH * this.lastScale;
-    const il = (this.compW - iw) / 2 + this.lastOffX;
-    const it = (this.compH - ih) / 2 + this.lastOffY;
-    this.zoomCenterX = iw > 0 ? Math.max(0, Math.min(1, (e.pinchCenterX - il) / iw)) : 0.5;
-    this.zoomCenterY = ih > 0 ? Math.max(0, Math.min(1, (e.pinchCenterY - it) / ih)) : 0.5;
-  }
-
-  private onPinchUpdate(e: GestureEvent): void {
-    if (!e) return;
-    const t0 = Date.now();
-    // Compute new scale
-    const ns = Math.max(1.0, Math.min(5.0, this.lastScale * e.scale));
-    this.zoom.scale = ns;
-    // Compute offset directly from pinchCenter (screen-space absolute position)
-    // This follows the official HarmonyOS example pattern:
-    //   pointX = (compW - newDisplayW) / 2 + newDisplayW * centerX
-    //   offX = pinchCenterX - pointX
-    // where centerX is the normalized pinch position within the image.
-    const newW = this.imgW * ns;
-    const newH = this.imgH * ns;
-    const pointX = (this.compW - newW) / 2 + newW * this.zoomCenterX;
-    const pointY = (this.compH - newH) / 2 + newH * this.zoomCenterY;
-    this.zoom.x = e.pinchCenterX - pointX;
-    this.zoom.y = e.pinchCenterY - pointY;
-    this.clampAndCheckEdge();
-    this.syncZoomed();
-    this.perf.update(Date.now() - t0);
-  }
-
-  private onPinchEnd(_e: GestureEvent): void {
-    if (!this.pinching) return;
-    this.pinching = false;
-    this.onPinchState(false);
-    this.logPinchPerf();
-    if (this.zoom.scale < 1.05) {
-      this.onZoomChange(false);
-      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => { this.reset(); });
-      this.reportTransform();
-      this.onGestureEnd();
-      return;
-    }
-    this.lastScale = this.zoom.scale;
-    this.lastOffX = this.zoom.x;
-    this.lastOffY = this.zoom.y;
-    this.onZoomChange(true);
-    this.reportTransform();
-    this.onGestureEnd();
-  }
-
-  /**
-   * 捏合被系统取消（来电、三指、手势冲突）时也要收尾。
-   * 少了这一步，页面会永远停在「捏合中」：标题栏没有模糊。
-   */
-  private onPinchCancel(): void {
-    if (!this.pinching) return;
-    this.pinching = false;
-    this.onPinchState(false);
-    this.logPinchPerf();
-    this.lastScale = this.zoom.scale;
-    this.lastOffX = this.zoom.x;
-    this.lastOffY = this.zoom.y;
-    this.onZoomChange(this.zoom.scale > 1.0);
-    this.reportTransform();
-    this.onGestureEnd();
-  }
-
-  private logPinchPerf(): void {
-    const summary = this.perf.end();
-    if (summary) {
-      hilog.info(DOMAIN, 'ViewerPerf', 'pinch %{public}s', summary);
-    }
-  }
-
-  private onPanStart(_e: GestureEvent): void {
-    this.panActive = true;
-    this.accumPanOffX = 0;
-    this.accumPanOffY = 0;
-    if (this.pinching) return;
-    this.onGestureStart();
-    this.lastOffX = this.zoom.x;
-    this.lastOffY = this.zoom.y;
-  }
-
-  private onPanUpdate(e: GestureEvent): void {
-    if (!e || this.zoom.scale <= 1.0) return;
-    if (this.pinching) {
-      // While pinch is active, PanGesture keeps accumulating offset for the tracked finger.
-      // Save this offset so we can subtract it when the pinch ends,
-      // preventing a jump from accumulated finger movement during pinch.
-      if (this.panActive) {
-        this.accumPanOffX = e.offsetX;
-        this.accumPanOffY = e.offsetY;
-      }
-      return;
-    }
-    // Subtract offset that accumulated during pinch; only apply NEW finger movement.
-    const effectiveOffX = e.offsetX - this.accumPanOffX;
-    const effectiveOffY = e.offsetY - this.accumPanOffY;
-    // GestureEvent.offsetX/offsetY 是「相对手指按下位置」的屏幕空间位移（vp），
-    // 不会被 .scale() 缩小。`applyTransform` / `clampAndCheckEdge` 里的
-    // zoom.x/zoom.y 同样是屏幕空间（捏合路径用 pinchCenterX 直接算），
-    // 所以这里**不能再乘 scale**：以前乘上去导致 5 倍缩放时手指划 100vp、
-    // 照片走 500vp（ISSUE-015-B）。
-    this.applyTransform(1, effectiveOffX, effectiveOffY);
-  }
-
-  private onPanEnd(_e: GestureEvent): void {
-    this.panActive = false;
-    if (this.pinching) return;
-    this.lastOffX = this.zoom.x;
-    this.lastOffY = this.zoom.y;
-    this.panEndAt = Date.now();
-    this.reportTransform();
-    this.onGestureEnd();
-  }
-
-  private onPanCancel(): void {
-    this.panActive = false;
-    if (this.pinching) return;
-    this.lastOffX = this.zoom.x;
-    this.lastOffY = this.zoom.y;
-    this.reportTransform();
-    this.onGestureEnd();
-  }
-
-  private onDblTap(e: GestureEvent): void {
-    // Debounce: ignore double-tap shortly after panning to avoid conflicting with rapid successive drags
-    if (Date.now() - this.panEndAt < this.PAN_DBLTAP_DEBOUNCE_MS) {
-      return;
-    }
-    const fl = e?.fingerList;
-    const tx = (fl && fl.length > 0) ? fl[0].localX : this.compW / 2;
-    const ty = (fl && fl.length > 0) ? fl[0].localY : this.compH / 2;
-    // 双击只在照片上生效：图片区域比照片大（Contain 的信箱区），
-    // 以前点空白也会放大，锚点落在画面外，照片被推到一侧（横拍照片尤其明显）。
-    if (!this.tapOnPhoto(tx, ty)) {
-      return;
-    }
-    if (this.zoom.scale > 1.0) {
-      this.onZoomChange(false);
-      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => { this.reset(); });
-      // 复位后必须把「当前变换」同步给页面：返回转场拿 curZoomScale 当收回起点，
-      // 漏报的话会拿着上一次放大到 2.5x 的矩形开始收，画面先跳到放大态再缩
-      // （真机/模拟器日志里是 `pop: rect=-274.3,75.8 914.3x609.5` 这种 2.5x 起点）。
-      this.reportTransform();
-      this.onGestureEnd();
-      return;
-    }
-    const iw = this.imgW;
-    const ih = this.imgH;
-    const il = (this.compW - iw) / 2;
-    const it = (this.compH - ih) / 2;
-    this.zoomCenterX = iw > 0 ? Math.max(0, Math.min(1, (tx - il) / iw)) : 0.5;
-    this.zoomCenterY = ih > 0 ? Math.max(0, Math.min(1, (ty - it) / ih)) : 0.5;
-    this.lastScale = 1.0;
-    this.lastOffX = 0;
-    this.lastOffY = 0;
-    this.onZoomChange(true);
-    this.getUIContext().animateTo({ duration: 250, curve: Curve.EaseOut }, () => {
-      this.applyTransform(2.5, 0, 0);
-      this.lastScale = this.zoom.scale;
-      this.lastOffX = this.zoom.x;
-      this.lastOffY = this.zoom.y;
-      this.reportTransform();
-    });
-    this.onGestureEnd();
-  }
-
-  /** 点（本组件局部坐标）是否落在当前显示的照片上（含缩放与平移）。 */
-  private tapOnPhoto(x: number, y: number): boolean {
-    return PhotoFrame.hit(x, y, this.compW, this.compH,
-      this.imgW * this.zoom.scale, this.imgH * this.zoom.scale, this.zoom.x, this.zoom.y);
-  }
-
-  build() {
-    Stack() {
-      ZoomLayer({ pixelMap: this.pixelMap, zoom: this.zoom })
-    }
-    .width('100%').height('100%')
-    .gesture(
-      GestureGroup(GestureMode.Parallel,
-        PinchGesture({ fingers: 2, distance: 1 })
-          .onActionStart((e: GestureEvent) => { this.onPinchStart(e); })
-          .onActionUpdate((e: GestureEvent) => { this.onPinchUpdate(e); })
-          .onActionEnd((e: GestureEvent) => { this.onPinchEnd(e); })
-          .onActionCancel(() => { this.onPinchCancel(); }),
-        PanGesture({ fingers: 1, direction: PanDirection.All, distance: this.zoomed ? 3 : 80 })
-          .onActionStart((e: GestureEvent) => { this.onPanStart(e); })
-          .onActionUpdate((e: GestureEvent) => { this.onPanUpdate(e); })
-          .onActionEnd((e: GestureEvent) => { this.onPanEnd(e); })
-          .onActionCancel(() => { this.onPanCancel(); }),
-        TapGesture({ count: 2 })
-          .onAction((e: GestureEvent) => { this.onDblTap(e); })
-      )
-    )
-    .onAreaChange((_o: Area, n: Area) => {
-      this.compW = n.width as number;
-      this.compH = n.height as number;
-      this.updateImgCache();
-    })
   }
 }
 
@@ -740,8 +330,7 @@ function buildDisplayIndices(total: number): number[] {
 }
 
 // ---- Formatting helpers ----
-function formatCaptureDate(entry: PhotoEntry): string {
-  const raw = entry.captureDate;
+function formatCaptureRaw(raw: string): string {
   if (!raw || raw.length < 14) return '';
   // PTP format: YYYYMMDDThhmmss
   const y = parseInt(raw.substring(0, 4), 10);
@@ -805,10 +394,166 @@ struct ThumbCellView {
   }
 }
 
+/**
+ * 「走走拍拍」缩略图条里的一格。
+ *
+ * 与相机缩略图同一套尺寸 / 圆角 / 选中放大；有边框时优先显示
+ * `BorderThumbCache` 的小图，缓存未就绪先显示原图文件。
+ */
+@ComponentV2
+struct SavedThumbCellView {
+  @Param record: DownloadRecord = EMPTY_SAVED_RECORD;
+  @Param placeholder: boolean = false;
+  @Param s: number = 1.0;
+  @Param ox: number = 0;
+  @Param borderWeight: number = 0;
+  @Param emphasized: boolean = false;
+  @Param refreshKey: number = 0;
+  @Event onCellClick: () => void = () => {};
+
+  @Local borderUri: string = '';
+  /** 无边框照片的 480px 原图缩略图；有边框时仍优先 borderUri。 */
+  @Local plainUri: string = '';
+  private destroyed: boolean = false;
+
+  aboutToAppear(): void {
+    this.loadThumbUris();
+  }
+
+  aboutToDisappear(): void {
+    this.destroyed = true;
+  }
+
+  @Monitor('refreshKey')
+  onRefreshRequest(): void {
+    this.borderUri = '';
+    this.plainUri = '';
+    this.loadThumbUris();
+  }
+
+  /** 只有当前格才值得现场渲染边框小图；两边的格子先显示原图，别抢主图渲染。 */
+  @Monitor('emphasized')
+  onEmphasisChanged(): void {
+    if (this.emphasized) {
+      this.loadThumbUris();
+    }
+  }
+
+  /**
+   * 缩略图条只读磁盘小图，不再用 `Image(localPath)` 解原图。
+   *
+   * 有边框时用 480px 边框小图；没有边框时用 480px 原图缩略图。缓存缺失时
+   * 只有中心项现场生成，其他格子保持占位，避免一进预览器就排队解 9 张原图。
+   */
+  private async loadThumbUris(): Promise<void> {
+    if (this.placeholder) {
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!ctx) { return; }
+    if (PhotoWorkService.hasBorder(this.record)) {
+      const cache = BorderThumbCache.getInstance();
+      const cached = await cache.cachedUri(this.record, ctx);
+      if (this.destroyed) { return; }
+      if (cached !== '') {
+        this.borderUri = cached;
+        return;
+      }
+      if (!this.emphasized) {
+        return;
+      }
+      const uri = await cache.ensure(this.record, ctx);
+      if (!this.destroyed && uri !== '') {
+        this.borderUri = uri;
+      }
+      return;
+    }
+    const cache = SavedThumbCache.getInstance();
+    const cached = await cache.cachedUri(this.record, ctx);
+    if (this.destroyed) { return; }
+    if (cached !== '') {
+      this.plainUri = cached;
+      return;
+    }
+    if (!this.emphasized) {
+      return;
+    }
+    const uri = await cache.ensure(this.record, ctx);
+    if (!this.destroyed && uri !== '') {
+      this.plainUri = uri;
+    }
+  }
+
+  build() {
+    Column() {
+      if (!this.placeholder) {
+        Stack() {
+          if (this.borderUri !== '') {
+            Image(this.borderUri)
+              .orientation(ImageRotateOrientation.AUTO)
+              .draggable(false)
+              .objectFit(ImageFit.Cover)
+              .width('100%').height('100%')
+          } else if (this.plainUri !== '') {
+            Image(this.plainUri)
+              .orientation(ImageRotateOrientation.AUTO)
+              .draggable(false)
+              .objectFit(ImageFit.Cover)
+              .width('100%').height('100%')
+          }
+        }
+        .width('100%').height('100%')
+      }
+    }
+    .width('100%')
+    .aspectRatio(1)
+    .borderRadius(Radius.Thumb)
+    .clip(true)
+    .border({
+      width: this.borderWeight * 2,
+      color: ThemeColor.fill(),
+      radius: Radius.Thumb
+    })
+    .backgroundColor(this.placeholder ? Color.Transparent : $r('app.color.viewer_placeholder_thumb'))
+    .offset({ x: this.ox })
+    .scale({ x: this.s, y: this.s })
+    .opacity(this.emphasized ? 1 : 0.68)
+    .animation({ duration: 150, curve: Curve.Linear })
+    .onClick(() => {
+      if (!this.placeholder) { this.onCellClick(); }
+    })
+  }
+}
+
 // ---- PhotoViewerScreen @Builder export (NavDestination) ----
 @Builder
 export function PhotoViewerScreenBuilder() {
   PhotoViewerScreen();
+}
+
+@ComponentV2
+struct DetailValueRow {
+  @Param label: ResourceStr = '';
+  @Param value: ResourceStr = '';
+
+  build() {
+    Row({ space: 16 }) {
+      Text(this.label)
+        .fontSize(FontSize.Body)
+        .fontColor($r('app.color.text_secondary'))
+        .width(88)
+        .flexShrink(0)
+      Text(this.value)
+        .fontSize(FontSize.Body)
+        .fontColor($r('app.color.text_primary'))
+        .layoutWeight(1)
+        .maxLines(3)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+    .padding({ top: 12, bottom: 12 })
+  }
 }
 
 @ComponentV2
@@ -826,6 +571,29 @@ export struct PhotoViewerScreen {
    * 转场期间不会重建整页（标题栏 + 两个 Swiper + Repeat）。
    */
   private morph: PhotoMorphState = new PhotoMorphState();
+  /** true 时为「走走拍拍」保存照片模式：不初始化相机/PTP 链路，数据源是下载记录。 */
+  @Local savedMode: boolean = false;
+  /** 进入时被点击的记录键，只用于定位初始页。 */
+  private savedKey: string = '';
+  /** 与画廊「走走拍拍」同一份视觉顺序（日期倒序，组内时间倒序）。 */
+  @Local savedRecords: DownloadRecord[] = [];
+  /** 当前照片的页签：0 原图 / 1 边框。 */
+  @Local savedTab: number = SAVED_TAB_ORIGINAL;
+  /** 保存 / 分享的进行中标记，只影响操作栏那一项。 */
+  @Local savedBusyAction: string = '';
+  /** 记录刷新后 +1，缩略图单元格据此重新检查边框缓存。 */
+  @Local savedStripVersion: number = 0;
+  /** 预览器 onShown 时递增，通知当前页重新取记录（从边框编辑返回）。 */
+  @Local savedRefreshVersion: number = 0;
+  /** 首次 onShown 紧跟在 onReady 后：记录已经初始化过，不要再整份重取一次。 */
+  private savedFirstShow: boolean = true;
+  /** saved 一镜到底的起点小图（480px 边框版或原图版）。 */
+  @Local savedMorphUri: string = '';
+  private savedMorphAspect: number = 1;
+  private savedPositionLookup: ((key: string) => string) | undefined = undefined;
+  private savedRequestScroll: ((key: string) => void) | undefined = undefined;
+  /** saved 返回时已经算好的目标格子矩形。 */
+  private savedPopTarget: MorphRect | null = null;
   /** 转场期间共享层显示的照片（push 用缩略图；pop 用当前已解码的位图）。 */
   private morphPm: image.PixelMap | null = null;
   /** 返回动画的终点（当前照片在画廊里的矩形），由 handleBack / startPopRect 计算。 */
@@ -898,6 +666,8 @@ export struct PhotoViewerScreen {
   private _isDragging: boolean = false;
   private _lastMainFrac: number = 0;
   @Local _swiperWidth: number = 360;
+  /** 主 Swiper 的实际高度（vp）：判断触摸是否落在底部缩略图条 / 操作栏区域。 */
+  private _swiperHeight: number = 0;
   @Local _thumbItemW: number = 60;
   @Local _inertiaAnim: boolean = false;
   @Local _overlayVisible: boolean = true;
@@ -915,11 +685,15 @@ export struct PhotoViewerScreen {
   @Local favStore: FavoritesStore = FavoritesStore.getInstance();
   /** 详情面板是否显示。上滑照片或点标题栏右侧的 info 钮打开。 */
   @Local detailsOpen: boolean = false;
+  /** saved 详情的分辨率：打开面板时异步读原图尺寸。 */
+  @Local savedResolutionText: string = '';
   /** 当前照片匹配到的 GPS 点与单点轨迹（详情面板里的地图）。 */
   @Local photoGps: GpsRecord | null = null;
   @Local photoTrack: GpsDayTrack | null = null;
   /** 正在把当前原图编码成分享文件。 */
   @Local shareBusy: boolean = false;
+  /** 下载按钮短按 / 长按行为（单独 PersistenceV2 key）。 */
+  @Local downloadActions: DownloadActionStore = DownloadActionStore.getInstance();
   /** 上滑手势采样：按下点与当前最大上移量（相对照片区域）。 */
   private swipeDownX: number = 0;
   private swipeDownY: number = 0;
@@ -1012,6 +786,114 @@ export struct PhotoViewerScreen {
 
   private getPhotos(): PhotoEntry[] {
     return this.mainPhotos;
+  }
+
+  /** 主 Swiper / 缩略图条的条目数：相机照片或已保存照片。 */
+  private itemCount(): number {
+    return this.savedMode ? this.savedRecords.length : this.mainPhotos.length;
+  }
+
+  private currentSavedRecord(): DownloadRecord | null {
+    if (!this.savedMode) { return null; }
+    if (this.mainIdx >= 0 && this.mainIdx < this.savedRecords.length) {
+      return this.savedRecords[this.mainIdx];
+    }
+    return null;
+  }
+
+  /** 缩略图条的显示下标（含两端占位）→ 记录。 */
+  private savedRecordAt(displayIdx: number): DownloadRecord {
+    if (this.isPlaceholder(displayIdx)) { return EMPTY_SAVED_RECORD; }
+    const real = this.toReal(displayIdx);
+    if (real < 0 || real >= this.savedRecords.length) { return EMPTY_SAVED_RECORD; }
+    return this.savedRecords[real];
+  }
+
+  private currentSavedHasBorder(): boolean {
+    const record = this.currentSavedRecord();
+    return record !== null && PhotoWorkService.hasBorder(record);
+  }
+
+  /** 上一次同步页签时的照片下标：只有真正换照片才重新套用「有边框就默认边框」。 */
+  private savedTabIndex: number = -1;
+
+  /**
+   * 当前照片的默认页签。
+   *
+   * 换照片时：有边框落在「边框」，没有落「原图」（与网格缩略图一致）；
+   * 同一张照片刷新时保留用户选的页签，只有边框被移除才退回原图。
+   */
+  private syncSavedTab(index: number): void {
+    if (index < 0 || index >= this.savedRecords.length) {
+      return;
+    }
+    const changed = index !== this.savedTabIndex;
+    this.savedTabIndex = index;
+    const bordered = PhotoWorkService.hasBorder(this.savedRecords[index]);
+    if (changed) {
+      this.savedTab = bordered ? SAVED_TAB_BORDER : SAVED_TAB_ORIGINAL;
+      return;
+    }
+    if (!bordered && this.savedTab === SAVED_TAB_BORDER) {
+      this.savedTab = SAVED_TAB_ORIGINAL;
+    }
+  }
+
+  /**
+   * 重新读取「走走拍拍」记录。
+   *
+   * 从边框编辑返回 / 保存成片后调用：记录可能新增、边框参数可能变化，
+   * 但当前照片的 key 不变，所以尽量停在原处并保留页签。
+   */
+  private refreshSavedRecords(): void {
+    if (!this.savedMode) {
+      return;
+    }
+    const current = this.currentSavedRecord();
+    const key = current !== null ? current.key : this.savedKey;
+    // 与「走走拍拍」网格的视觉顺序一致：日期倒序、组内时间倒序、未知日期最后。
+    const list = AlbumGroupUtil.flatten(this.svc.getDownloadRecords());
+    if (list.length === 0) {
+      this.savedRecords = [];
+      this.rebuildDisplayArrays();
+      this.pageInfos.pop();
+      return;
+    }
+    this.savedRecords = list;
+    let index = -1;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].key === key) {
+        index = i;
+        break;
+      }
+    }
+    if (index < 0) {
+      index = Math.max(0, Math.min(this.mainIdx, list.length - 1));
+    }
+    const after = list[index];
+    const beforeBorder = current !== null && current.border !== undefined ? current.border : '';
+    const afterBorder = after !== undefined && after.border !== undefined ? after.border : '';
+    const changed = current === null || after === undefined ||
+      current.border !== after.border ||
+      current.localPath !== after.localPath ||
+      current.borderUri !== after.borderUri ||
+      current.captureDate !== after.captureDate;
+    this.mainIdx = index;
+    this.thumbIdx = index;
+    this.rebuildDisplayArrays();
+    this.updateScales(index);
+    this.syncSavedTab(index);
+    // 刚添加边框：编辑页里看到的就是边框版，返回后直接落在「边框」。
+    if (beforeBorder === '' && afterBorder !== '') {
+      this.savedTab = SAVED_TAB_BORDER;
+    }
+    // 页面会按 downloadKey 重新从注册表取记录；只有内容真的变了才重新渲染边框。
+    if (changed) {
+      this.savedRefreshVersion++;
+    }
+    this.savedStripVersion++;
+    this.mainCtrl.changeIndex(index, false);
+    this.thumbCtrl.changeIndex(index, false);
   }
 
   // ---- Scanning guards and auto-recovery ----
@@ -1198,8 +1080,7 @@ export struct PhotoViewerScreen {
   }
 
   private rebuildDisplayArrays(): void {
-    const photos = this.getPhotos();
-    const realTotal = photos.length > 0 ? photos.length : 0;
+    const realTotal = this.itemCount();
     if (realTotal === 0) {
       this._realTotal = 0;
       this._displayTotal = 0;
@@ -1208,7 +1089,8 @@ export struct PhotoViewerScreen {
       this.offsetArr = [];
       return;
     }
-    const displayCount = Math.min(9, realTotal);
+    // 相册照片数量可能很少；缩略图条仍按 9 格排，避免一张照片时缩略图被拉成整屏宽。
+    const displayCount = this.savedMode ? 9 : Math.min(9, realTotal);
     const half = Math.floor(displayCount / 2);
     const displayTotal = realTotal + half * 2;
 
@@ -1392,6 +1274,13 @@ export struct PhotoViewerScreen {
       : (event.changedTouches.length > 0 ? event.changedTouches[0] : null);
     if (event.type === TouchType.Down) {
       if (t === null) { return; }
+      // 底部缩略图条 / 操作栏虽然用 Transparent 叠加在主图之上，点击仍可能
+      // 穿透到 Swiper；落在底部控件区域的触摸不能当成「点照片切控件」。
+      if (this._swiperHeight > 0 &&
+          t.y >= this._swiperHeight - this.bottomChromeHeight()) {
+        this.swipeActive = false;
+        return;
+      }
       if (event.touches.length > 1) {
         // 第二根手指按下：这是捏合，不是单击/上滑
         this.multiTouchSeen = true;
@@ -1446,7 +1335,7 @@ export struct PhotoViewerScreen {
           }
         } else if (!this.isZoomed && this.swipeUpDy <= -DETAILS_SWIPE_UP_VP &&
                    Math.abs(dx) < DETAILS_SWIPE_UP_VP * 1.5) {
-          // 上滑打开详情面板
+          // 上滑打开详情面板（相机与「走走拍拍」共用）
           this.openDetails();
         }
       }
@@ -1505,14 +1394,22 @@ export struct PhotoViewerScreen {
     this.thumbIdx = index;
     this.thumbCtrl.changeIndex(index, false);
     this.updateScales(index);
+    if (this.savedMode) {
+      this.syncSavedTab(index);
+      return;
+    }
     this.svc.setDetailIndex(index, this.getPhotos());
     this.scheduleFullResLoad();
   }
 
   private onMainChange(idx: number): void {
-    hilog.info(DOMAIN, TAG, `onMainChange idx=${idx} mainIdx=${this.mainIdx} total=${this.mainPhotos.length}`);
+    hilog.info(DOMAIN, TAG, `onMainChange idx=${idx} mainIdx=${this.mainIdx} total=${this.itemCount()}`);
     if (idx !== this.mainIdx) {
       this.swipeDir = idx > this.mainIdx ? 1 : -1;
+      if (this.savedMode) {
+        // 旧页的缩放状态不能带到新页（缩略图条也可以直接跳页）。
+        this.isZoomed = false;
+      }
     }
     this.mainIdx = idx;
     this.clearDeferredLoading(this.currentHandle());
@@ -1531,7 +1428,9 @@ export struct PhotoViewerScreen {
       this.updateScales(idx);
     }
     // Skip full-res download during inertial scrolling — only show what's already cached
-    if (!this._inertiaAnim) {
+    if (this.savedMode) {
+      this.syncSavedTab(idx);
+    } else if (!this._inertiaAnim) {
       this.svc.setDetailIndex(idx, this.getPhotos());
       this.scheduleFullResLoad();
     }
@@ -1584,6 +1483,10 @@ export struct PhotoViewerScreen {
     this.thumbIdx = index;
     this.updateScales(realIdx);
     this.setChromeMotion(false);
+    if (this.savedMode) {
+      this.syncSavedTab(realIdx);
+      return;
+    }
     // 动画结束后补投当前页的全尺寸加载（动画期间是被暂停的）
     this.scheduleFullResLoad();
   }
@@ -1596,11 +1499,21 @@ export struct PhotoViewerScreen {
     const realIdx = Math.max(0, Math.min(this.toReal(centerIdx), this._realTotal - 1));
     this.mainIdx = realIdx;
     this.updateScales(realIdx);
+    if (this.savedMode) {
+      this.syncSavedTab(realIdx);
+    }
   }
 
   private onThumbClick(realIdx: number): void {
     if (realIdx === this.mainIdx) return;
     this._fromMain = true;
+    if (this.savedMode) {
+      // 点到另一张：旧页的缩放不能把新页也锁在放大状态。
+      this.isZoomed = false;
+      this.curZoomScale = 1;
+      this.curZoomX = 0;
+      this.curZoomY = 0;
+    }
     this.thumbCtrl.changeIndex(realIdx, true);
     this.mainCtrl.changeIndex(realIdx, true);
   }
@@ -1612,6 +1525,10 @@ export struct PhotoViewerScreen {
    * When the timer fires, begin downloading the full-resolution photo.
    */
   private scheduleFullResLoad(): void {
+    // 「走走拍拍」的照片已经在本地，没有 PTP 全尺寸下载队列。
+    if (this.savedMode) {
+      return;
+    }
     // Scanning guard: no full-res loading until scan completes
     if (this.svc.scanning) {
       return;
@@ -1655,6 +1572,7 @@ export struct PhotoViewerScreen {
   }
 
   private currentHandle(): number {
+    if (this.savedMode) { return -1; }
     const photos = this.getPhotos();
     if (this.mainIdx >= 0 && this.mainIdx < photos.length) {
       return photos[this.mainIdx].handle;
@@ -2006,6 +1924,7 @@ export struct PhotoViewerScreen {
   // ========== Title helpers ==========
 
   private currentPhoto(): PhotoEntry | null {
+    if (this.savedMode) { return null; }
     const photos = this.getPhotos();
     if (this.mainIdx >= 0 && this.mainIdx < photos.length) {
       return photos[this.mainIdx];
@@ -2014,9 +1933,19 @@ export struct PhotoViewerScreen {
   }
 
   private getMainTitle(): ResourceStr {
+    if (this.savedMode) {
+      const record = this.currentSavedRecord();
+      if (record === null) {
+        return $r('app.string.album_title');
+      }
+      const capture = record.captureDate !== undefined
+        ? formatCaptureRaw(record.captureDate) : '';
+      if (capture !== '') { return capture; }
+      return record.filename !== '' ? record.filename : $r('app.string.album_title');
+    }
     const p = this.currentPhoto();
     if (!p) return $r('app.string.viewer_title_fallback');
-    return formatCaptureDate(p) || p.filename;
+    return formatCaptureRaw(p.captureDate !== undefined ? p.captureDate : '') || p.filename;
   }
 
 
@@ -2051,7 +1980,7 @@ export struct PhotoViewerScreen {
    * 复用画廊的下载管线（USB 读取 → 写沙箱 → 按拍摄时间写入 GPS → 系统相册确认框 →
    * 下载记录），所以保存后回到画廊会立刻显示已下载绿点。
    */
-  private async saveCurrentPhoto(): Promise<void> {
+  private async saveCurrentPhoto(includeBorder: boolean = false): Promise<void> {
     if (this.savingHandle >= 0) { return; }
     const photo = this.currentPhoto();
     if (photo === null) { return; }
@@ -2059,13 +1988,32 @@ export struct PhotoViewerScreen {
       this.toast($r('app.string.viewer_save_scanning'));
       return;
     }
-    if (this.isSaved(photo)) {
-      this.toast($r('app.string.viewer_already_saved'));
-      return;
-    }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     if (!ctx) {
       this.toast($r('app.string.viewer_save_failed'));
+      return;
+    }
+    // 页面开着时图库可能刚被删过（validateRegistry 异步标记了 missingSince）。
+    // 点按的一刻以注册表为准重算一次，避免用进入页面时的旧快照把重新下载拦掉。
+    this.savedKeys = this.svc.getDownloadedKeys();
+    const record = this.svc.findDownloadRecordByPhoto(photo.filename, photo.size);
+    // `missingSince` 只说明这条记录还在图库「最近删除」的恢复窗口里，原图本身
+    // 已经打不开了：它不能参与「已在系统相册中」的判断，否则用户把照片从系统
+    // 相册删掉后（绿点已消失）永远无法重新下载。
+    const activeRecord = record !== null && record.missingSince === undefined ? record : null;
+    const hasBorder = activeRecord !== null && PhotoWorkService.hasBorder(activeRecord);
+    this.svc.getLog().add(`[PhotoViewer] 下载动作 border=${includeBorder} ` +
+      `record=${record !== null} active=${activeRecord !== null} hasBorder=${hasBorder}`);
+    if (activeRecord === null && this.isSaved(photo)) {
+      // savedKeys 是进入页面时的快照；正常不会与注册表冲突，保留这条兜底，
+      // 避免旧快照绕过去重下载。
+      this.toast($r('app.string.viewer_already_saved'));
+      return;
+    }
+    if (activeRecord !== null && this.svc.isAlbumUri(activeRecord.localPath) &&
+        (!includeBorder || !hasBorder)) {
+      // 原图已经进相册，而且这次没有要补的边框。
+      this.toast($r('app.string.viewer_already_saved'));
       return;
     }
 
@@ -2075,8 +2023,34 @@ export struct PhotoViewerScreen {
     this.cancelStableTimer();
     this.preloadQueue = [];
     this.pausePreloading();
-    this.svc.getLog().add(`[PhotoViewer] 保存到相册: ${photo.filename} (${photo.size} B)`);
+    this.svc.getLog().add(`[PhotoViewer] 保存到相册: ${photo.filename} ` +
+      `(${photo.size} B, border=${includeBorder})`);
     try {
+      if (activeRecord !== null) {
+        // 已经有一条可用记录（原图还在应用本地，或原图还在系统相册、
+        // 这次只是补存边框）：直接走应用相册的导出，不再重复下载一遍。
+        const outcome = await PhotoWorkService.saveToGallery(activeRecord.key, includeBorder, ctx);
+        if (this.destroyed) { return; }
+        this.savedKeys = this.svc.getDownloadedKeys();
+        if (outcome.ok) {
+          if (outcome.savedBorder) {
+            this.toast($r('app.string.viewer_saved_original_border'));
+          } else {
+            this.toast($r('app.string.viewer_saved_original'));
+          }
+          if (this.notifyDownloadSaved !== undefined) {
+            try { this.notifyDownloadSaved(); } catch (_e) { /* ignore */ }
+          }
+        } else if (outcome.cancelled) {
+          this.toast($r('app.string.viewer_save_cancelled'));
+        } else {
+          this.toast(includeBorder && hasBorder
+            ? $r('app.string.viewer_border_render_failed')
+            : $r('app.string.viewer_save_failed'));
+        }
+        return;
+      }
+
       await this.svc.downloadPhotos([photo.handle],
         (_progress: DownloadProgress) => { /* 顶栏用按钮转圈表达进度，不需要逐张回调 */ },
         ctx);
@@ -2085,7 +2059,20 @@ export struct PhotoViewerScreen {
       // downloadPhotos 也会以 complete 结束，但记录不会写入。
       this.savedKeys = this.svc.getDownloadedKeys();
       if (this.isSaved(photo)) {
-        this.toast($r('app.string.viewer_saved_to_album'));
+        // 重新下载会覆盖旧记录，但 `addDownloadRecord` 会保留边框参数；
+        // 如果这次要的是「原图 + 边框」，再按新记录把边框补存一次。
+        let borderSaved = false;
+        if (includeBorder) {
+          const fresh = this.svc.findDownloadRecordByPhoto(photo.filename, photo.size);
+          if (fresh !== null && PhotoWorkService.hasBorder(fresh)) {
+            const outcome = await PhotoWorkService.saveToGallery(fresh.key, true, ctx);
+            if (this.destroyed) { return; }
+            borderSaved = outcome.ok && outcome.savedBorder;
+          }
+        }
+        this.toast(borderSaved
+          ? $r('app.string.viewer_saved_original_border')
+          : $r('app.string.viewer_saved_to_album'));
         if (this.notifyDownloadSaved !== undefined) {
           try { this.notifyDownloadSaved(); } catch (_e) { /* ignore */ }
         }
@@ -2103,6 +2090,95 @@ export struct PhotoViewerScreen {
         this.scheduleResumePreloading();
       }
     }
+  }
+
+  /**
+   * 打开边框编辑页（照片后处理的第一项）。
+   *
+   * 与保存一样，扫描中拒绝：USB 管道正被目录遍历 / 缩略图占着，这时取原图
+   * 大概率失败。这里不暂停预览器的邻近预加载队列——编辑页会用 FOREGROUND
+   * 优先级取图，返回后队列由下一次交互重新调度。
+   */
+  private openBorderEditor(): void {
+    const photo = this.currentPhoto();
+    if (photo === null) {
+      return;
+    }
+    if (this.svc.scanning) {
+      this.toast($r('app.string.viewer_save_scanning'));
+      return;
+    }
+    const param: Record<string, Object> = {};
+    param['handle'] = photo.handle;
+    param['filename'] = photo.filename;
+    param['size'] = photo.size;
+    param['captureDate'] = photo.captureDate !== undefined ? photo.captureDate : '';
+    this.pageInfos.pushPath({ name: 'BorderEditorPage', param: param });
+  }
+
+  // ========== 「走走拍拍」照片的操作（编辑 / 分享 / 保存边框） ==========
+
+  private openSavedEditor(): void {
+    const record = this.currentSavedRecord();
+    if (record === null || this.savedBusyAction !== '') {
+      return;
+    }
+    const param: Record<string, Object> = {};
+    param['downloadKey'] = record.key;
+    param['filename'] = record.filename;
+    param['size'] = record.size;
+    param['captureDate'] = record.captureDate !== undefined ? record.captureDate : '';
+    this.pageInfos.pushPath({ name: 'BorderEditorPage', param: param });
+  }
+
+  private async shareSaved(): Promise<void> {
+    const record = this.currentSavedRecord();
+    if (record === null || this.savedBusyAction !== '') {
+      return;
+    }
+    this.savedBusyAction = 'share';
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      if (!ctx) { return; }
+      this.toast($r('app.string.work_share_preparing'));
+      const ok = await PhotoWorkService.share(
+        record, this.savedTab === SAVED_TAB_BORDER, ctx);
+      if (!this.destroyed && !ok) {
+        this.toast($r('app.string.work_share_failed'));
+      }
+    } finally {
+      if (!this.destroyed) {
+        this.savedBusyAction = '';
+      }
+    }
+  }
+
+  private async saveSavedBorder(): Promise<void> {
+    const record = this.currentSavedRecord();
+    if (record === null || this.savedBusyAction !== '' ||
+        !PhotoWorkService.hasBorder(record)) {
+      return;
+    }
+    this.savedBusyAction = 'save';
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      if (!ctx) { return; }
+      const ok = await PhotoWorkService.saveBorderToAlbum(record.key, ctx);
+      if (!this.destroyed) {
+        this.toast(ok ? $r('app.string.work_saved_border') : $r('app.string.work_render_failed'));
+        if (ok) {
+          this.refreshSavedRecords();
+        }
+      }
+    } finally {
+      if (!this.destroyed) {
+        this.savedBusyAction = '';
+      }
+    }
+  }
+
+  private savedActionCount(): number {
+    return this.currentSavedHasBorder() ? 3 : 2;
   }
 
   /**
@@ -2286,7 +2362,7 @@ export struct PhotoViewerScreen {
         .layoutWeight(1)
         .margin({ left: 12 })
 
-        // 详情：也提供按钮入口，上滑手势不是所有用户都会发现
+        // 详情：按钮入口 + 上滑手势，相机与「走走拍拍」共用同一块面板。
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.info_circle'))
             .fontSize(IconSize.Nav)
@@ -2316,7 +2392,35 @@ export struct PhotoViewerScreen {
     .visibility(this.chromeVisible ? Visibility.Visible : Visibility.Hidden)
   }
 
-  // ========== 底部操作栏（下载 / 收藏 / 分享） ==========
+  /**
+   * 操作栏每一项的宽度。
+   *
+   * 悬浮胶囊（barOverlap + barFloatingStyle）的宽度是**按页签内容撑开的**：
+   * 写 `width('25%')` 时百分比在内容测量阶段不可靠，胶囊会缩到只包住图标，
+   * 四项挤成一团；`barSideMargin` 在 API 26 上实测也不生效。这里直接按窗口
+   * 宽度给每一项一个固定宽度，胶囊随内容铺开，且左右各留出边距。
+   */
+  private actionBarWidth(): number {
+    const screenW = WindowUtils.windowWidthPx > 0 ? px2vp(WindowUtils.windowWidthPx) : 360;
+    if (this.savedMode) {
+      // 相册操作项更宽：「保存到相册」五个字需要 64vp。
+      const wanted = SAVED_ACTION_ITEM_WIDTH * this.savedActionCount() + 24;
+      return Math.min(wanted, screenW - 24);
+    }
+    // 每项 56vp（与底部三页签的单页签宽度一致），加左右各 12vp 内边距。
+    // 比按屏宽铺满克制：四项各有 56vp 的落点，胶囊仍是居中一小条。
+    const wanted = ACTION_BAR_ITEM_WIDTH * 4 + 24;
+    return Math.min(wanted, screenW - 24);
+  }
+
+  private actionItemWidth(): number {
+    if (this.savedMode) {
+      return (this.actionBarWidth() - 24) / Math.max(1, this.savedActionCount());
+    }
+    return (this.actionBarWidth() - 24) / 4;
+  }
+
+  // ========== 底部操作栏（下载 / 边框 / 收藏 / 分享） ==========
 
   /**
    * 底部操作栏。
@@ -2327,6 +2431,16 @@ export struct PhotoViewerScreen {
    */
   @Builder
   ActionBar() {
+    if (this.savedMode) {
+      this.SavedActionBar()
+    } else {
+      this.CameraActionBar()
+    }
+  }
+
+  /** 相机照片：下载 / 边框 / 收藏 / 分享。 */
+  @Builder
+  CameraActionBar() {
     Row() {
       // 下载 / 已保存
       Column({ space: 2 }) {
@@ -2355,10 +2469,33 @@ export struct PhotoViewerScreen {
           .fontColor($r('app.color.viewer_chrome_text_secondary'))
           .maxLines(1)
       }
-      .width('33.33%')
+      .width(this.actionItemWidth())
       .height('100%')
       .justifyContent(FlexAlign.Center)
-      .onClick(() => { this.saveCurrentPhoto(); })
+      .onClick(() => {
+        this.saveCurrentPhoto(this.downloadActions.shortAction === DOWNLOAD_ACTION_BOTH);
+      })
+      // 长按走设置里的另一种动作；默认短按只存原图、长按原图 + 边框。
+      .gesture(LongPressGesture({ repeat: false, duration: 500 })
+        .onAction(() => {
+          this.saveCurrentPhoto(this.downloadActions.longAction === DOWNLOAD_ACTION_BOTH);
+        }))
+
+      // 边框（照片后处理入口）
+      Column({ space: 2 }) {
+        SymbolGlyph($r('sys.symbol.text_below_photo_rectangle_portrait'))
+          .fontSize(IconSize.Large)
+          .fontColor([$r('app.color.viewer_chrome_text')])
+          .width(IconSize.Large).height(IconSize.Large)
+        Text($r('app.string.viewer_action_border'))
+          .fontSize(FontSize.Micro)
+          .fontColor($r('app.color.viewer_chrome_text_secondary'))
+          .maxLines(1)
+      }
+      .width(this.actionItemWidth())
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .onClick(() => { this.openBorderEditor(); })
 
       // 收藏 / 已收藏
       Column({ space: 2 }) {
@@ -2378,7 +2515,7 @@ export struct PhotoViewerScreen {
           .fontColor($r('app.color.viewer_chrome_text_secondary'))
           .maxLines(1)
       }
-      .width('33.33%')
+      .width(this.actionItemWidth())
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .onClick(() => { this.toggleFavorite(); })
@@ -2404,7 +2541,7 @@ export struct PhotoViewerScreen {
           .fontColor($r('app.color.viewer_chrome_text_secondary'))
           .maxLines(1)
       }
-      .width('33.33%')
+      .width(this.actionItemWidth())
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .onClick(() => { this.shareCurrentPhoto(); })
@@ -2416,9 +2553,101 @@ export struct PhotoViewerScreen {
     .height('100%')
   }
 
+  /** 「走走拍拍」照片：编辑边框 / 分享 / 保存到相册（没有边框时只有前两项）。 */
+  @Builder
+  SavedActionBar() {
+    Row() {
+      Column({ space: 2 }) {
+        SymbolGlyph($r('sys.symbol.text_below_photo_rectangle_portrait'))
+          .fontSize(IconSize.Large)
+          .fontColor([$r('app.color.viewer_chrome_text')])
+          .width(IconSize.Large).height(IconSize.Large)
+        Text(this.currentSavedHasBorder()
+          ? $r('app.string.work_edit')
+          : $r('app.string.work_add_border'))
+          .fontSize(FontSize.Micro)
+          .fontColor($r('app.color.viewer_chrome_text_secondary'))
+          .maxLines(1)
+      }
+      .width(this.actionItemWidth())
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .onClick(() => { this.openSavedEditor(); })
+
+      Column({ space: 2 }) {
+        Stack() {
+          if (this.savedBusyAction === 'share') {
+            LoadingProgress()
+              .width(IconSize.Large)
+              .height(IconSize.Large)
+              .color($r('app.color.viewer_chrome_text'))
+          } else {
+            SymbolGlyph($r('sys.symbol.share'))
+              .fontSize(IconSize.Large)
+              .fontColor([$r('app.color.viewer_chrome_text')])
+          }
+        }
+        .width(IconSize.Large).height(IconSize.Large)
+        Text($r('app.string.work_share'))
+          .fontSize(FontSize.Micro)
+          .fontColor($r('app.color.viewer_chrome_text_secondary'))
+          .maxLines(1)
+      }
+      .width(this.actionItemWidth())
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .onClick(() => { this.shareSaved(); })
+
+      if (this.currentSavedHasBorder()) {
+        Column({ space: 2 }) {
+          Stack() {
+            if (this.savedBusyAction === 'save') {
+              LoadingProgress()
+                .width(IconSize.Large)
+                .height(IconSize.Large)
+                .color($r('app.color.viewer_chrome_text'))
+            } else {
+              SymbolGlyph($r('sys.symbol.arrow_down_to_line'))
+                .fontSize(IconSize.Large)
+                .fontColor([$r('app.color.viewer_chrome_text')])
+            }
+          }
+          .width(IconSize.Large).height(IconSize.Large)
+          Text($r('app.string.work_save_border'))
+            .fontSize(FontSize.Micro)
+            .fontColor($r('app.color.viewer_chrome_text_secondary'))
+            .maxLines(1)
+        }
+        .width(this.actionItemWidth())
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .onClick(() => { this.saveSavedBorder(); })
+      }
+    }
+    .width('100%')
+    .height('100%')
+  }
+
   // ========== 上滑详情面板 ==========
 
   private openDetails(): void {
+    if (this.savedMode) {
+      const record = this.currentSavedRecord();
+      if (record === null) { return; }
+      const capture = record.captureDate !== undefined ? record.captureDate : '';
+      const gps = capture !== '' ? GpsRecorder.getInstance().findClosest(capture) : null;
+      this.photoGps = gps;
+      if (gps !== null && capture.length >= 8) {
+        const day = `${capture.substring(0, 4)}-${capture.substring(4, 6)}-${capture.substring(6, 8)}`;
+        this.photoTrack = GpsTrack.buildDayTrack(day, [gps]);
+      } else {
+        this.photoTrack = null;
+      }
+      this.savedResolutionText = '';
+      this.loadSavedResolution(record, record.key);
+      this.detailsOpen = true;
+      return;
+    }
     const p = this.currentPhoto();
     if (p === null) { return; }
     const gps = p.captureDate ? GpsRecorder.getInstance().findClosest(p.captureDate) : null;
@@ -2433,14 +2662,47 @@ export struct PhotoViewerScreen {
     this.detailsOpen = true;
   }
 
+  /** saved 原图尺寸：异步读文件头，失败就留空。 */
+  private async loadSavedResolution(record: DownloadRecord, key: string): Promise<void> {
+    if (record.localPath === '') {
+      return;
+    }
+    let src: image.ImageSource | null = null;
+    let file: fileIo.File | null = null;
+    try {
+      // 保存后的记录是 file://media/...，ImageSource 直接吃 URI 读不到，
+      // 必须先拿 fd；这和 CameraService.readImageBytes 的入口一致。
+      file = await fileIo.open(record.localPath, fileIo.OpenMode.READ_ONLY);
+      src = image.createImageSource(file.fd);
+      const info = await src.getImageInfo();
+      const current = this.currentSavedRecord();
+      if (this.savedMode && current !== null && current.key === key &&
+          info.size.width > 0 && info.size.height > 0) {
+        this.savedResolutionText = `${info.size.width} × ${info.size.height}`;
+      }
+    } catch (_e) {
+      // 相册 URI 暂不可读时详情保持空白，不影响面板
+    } finally {
+      if (src !== null) {
+        try { src.release(); } catch (_e2) { /* ignore */ }
+      }
+      if (file !== null) {
+        try { fileIo.closeSync(file); } catch (_e3) { /* ignore */ }
+      }
+    }
+  }
+
   private detailFormatText(): string {
-    const p = this.currentPhoto();
-    if (p === null) { return ''; }
-    const ext = p.filename.substring(p.filename.lastIndexOf('.') + 1).toUpperCase();
+    const filename = this.getCurrentFilename();
+    if (filename === '') { return ''; }
+    const ext = filename.substring(filename.lastIndexOf('.') + 1).toUpperCase();
     return ext !== '' ? ext : '';
   }
 
   private detailResolutionText(): string {
+    if (this.savedMode) {
+      return this.savedResolutionText;
+    }
     const p = this.currentPhoto();
     if (p === null) { return ''; }
     const st = this.renderStates.get(p.handle);
@@ -2463,10 +2725,14 @@ export struct PhotoViewerScreen {
 
   /** 打开当前照片当天在「定位记录」里的轨迹页（地图定位的落点）。 */
   private openPhotoDayTrack(): void {
-    const p = this.currentPhoto();
-    if (p === null || !p.captureDate || p.captureDate.length < 8) { return; }
+    const p = this.savedMode ? null : this.currentPhoto();
+    const saved = this.savedMode ? this.currentSavedRecord() : null;
+    const capture = saved !== null
+      ? (saved.captureDate !== undefined ? saved.captureDate : '')
+      : (p !== null && p.captureDate !== undefined ? p.captureDate : '');
+    if (capture.length < 8) { return; }
     if (!this.currentPhotoHasGps()) { return; }
-    const day = `${p.captureDate.substring(0, 4)}-${p.captureDate.substring(4, 6)}-${p.captureDate.substring(6, 8)}`;
+    const day = `${capture.substring(0, 4)}-${capture.substring(4, 6)}-${capture.substring(6, 8)}`;
     this.detailsOpen = false;
     const stack = this.pageInfos;
     // 等半模态收起再 push，避免新页面和面板动画叠在一起
@@ -2475,26 +2741,6 @@ export struct PhotoViewerScreen {
       param['day'] = day;
       stack.pushPath({ name: 'GpsTrackViewerPage', param: param });
     }, 250);
-  }
-
-  @Builder
-  DetailRow(label: ResourceStr, value: ResourceStr) {
-    Row({ space: 16 }) {
-      Text(label)
-        .fontSize(FontSize.Body)
-        .fontColor($r('app.color.text_secondary'))
-        .width(88)
-        .flexShrink(0)
-      Text(value)
-        .fontSize(FontSize.Body)
-        .fontColor($r('app.color.text_primary'))
-        .layoutWeight(1)
-        .maxLines(3)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }
-    .width('100%')
-    .alignItems(VerticalAlign.Top)
-    .padding({ top: 12, bottom: 12 })
   }
 
   /**
@@ -2533,17 +2779,17 @@ export struct PhotoViewerScreen {
 
       Scroll() {
         Column() {
-          this.DetailRow($r('app.string.viewer_detail_filename'), this.getCurrentFilename())
+          DetailValueRow({ label: $r('app.string.viewer_detail_filename'), value: this.getCurrentFilename() })
           Divider().color($r('app.color.divider'))
-          this.DetailRow($r('app.string.viewer_detail_capture'), this.getMainTitle())
+          DetailValueRow({ label: $r('app.string.viewer_detail_capture'), value: this.getMainTitle() })
           Divider().color($r('app.color.divider'))
-          this.DetailRow($r('app.string.viewer_detail_resolution'), this.detailResolutionText())
+          DetailValueRow({ label: $r('app.string.viewer_detail_resolution'), value: this.detailResolutionText() })
           Divider().color($r('app.color.divider'))
-          this.DetailRow($r('app.string.viewer_detail_size'), this.getCurrentSizeText())
+          DetailValueRow({ label: $r('app.string.viewer_detail_size'), value: this.getCurrentSizeText() })
           Divider().color($r('app.color.divider'))
-          this.DetailRow($r('app.string.viewer_detail_format'), this.detailFormatText())
+          DetailValueRow({ label: $r('app.string.viewer_detail_format'), value: this.detailFormatText() })
           Divider().color($r('app.color.divider'))
-          this.DetailRow($r('app.string.viewer_detail_camera'), this.getCameraText())
+          DetailValueRow({ label: $r('app.string.viewer_detail_camera'), value: this.getCameraText() })
           Divider().color($r('app.color.divider'))
           if (this.photoTrack !== null) {
             Column({ space: 8 }) {
@@ -2591,7 +2837,7 @@ export struct PhotoViewerScreen {
             }
             .width('100%')
           } else {
-            this.DetailRow($r('app.string.viewer_detail_location'), this.detailLocationText())
+            DetailValueRow({ label: $r('app.string.viewer_detail_location'), value: this.detailLocationText() })
           }
         }
         .width('100%')
@@ -2611,17 +2857,50 @@ export struct PhotoViewerScreen {
   }
 
   private getCurrentFilename(): string {
+    if (this.savedMode) {
+      const record = this.currentSavedRecord();
+      return record !== null ? record.filename : '';
+    }
     const p = this.currentPhoto();
     return p !== null ? p.filename : '';
   }
 
   private getCurrentSizeText(): string {
+    if (this.savedMode) {
+      const record = this.currentSavedRecord();
+      return record !== null && record.size > 0 ? formatFileSize(record.size) : '';
+    }
     const p = this.currentPhoto();
     return p !== null && p.size > 0 ? formatFileSize(p.size) : '';
   }
 
-  private getCameraText(): string {
+  private getCameraText(): ResourceStr {
+    if (this.savedMode) {
+      const record = this.currentSavedRecord();
+      if (record === null) {
+        return $r('app.string.viewer_detail_unknown');
+      }
+      const make = record.cameraMake !== undefined ? record.cameraMake.trim() : '';
+      const model = record.cameraModel !== undefined ? record.cameraModel.trim() : '';
+      if (model !== '') {
+        return make !== '' && !model.startsWith(make) ? `${make} ${model}` : model;
+      }
+      const meta = this.savedBorderMeta(record);
+      if (meta !== null) {
+        const name = `${meta.brandName} ${meta.model}`.trim();
+        if (name !== '') { return name; }
+      }
+      return $r('app.string.viewer_detail_unknown');
+    }
     return this.svc.cameraName !== '' ? this.svc.cameraName : this.svc.cameraIdentity;
+  }
+
+  private savedBorderMeta(record: DownloadRecord): BorderMetaData | null {
+    if (record.border === undefined || record.border === '') {
+      return null;
+    }
+    const parsed = parseBorderRecord(record.border);
+    return parsed !== null ? parsed.meta : null;
   }
 
   // ========== 一镜到底转场 ==========
@@ -2745,12 +3024,22 @@ export struct PhotoViewerScreen {
 
   /** 当前照片的显示宽高比（按已解码原图 / 缩略图的定向尺寸）。 */
   private currentAspect(): number {
+    if (this.savedMode) {
+      return this.savedMorphAspect > 0 ? this.savedMorphAspect : 1;
+    }
     const h = this.currentHandle();
     if (h < 0) {
       return 1;
     }
     const st = this.stateFor(h);
     return MorphGeometry.aspectOf(st.photoW, st.photoH);
+  }
+
+  /** saved 模式的落点：标题栏下如果有「原图/边框」行，再让出 52vp。 */
+  private savedContainRect(): MorphRect {
+    const topExtra = this.currentSavedHasBorder() ? SAVED_SEGMENT_HEIGHT : 0;
+    return MorphGeometry.containRect(
+      this.currentAspect(), this.bottomChromeHeight(), topExtra);
   }
 
   /**
@@ -2800,7 +3089,9 @@ export struct PhotoViewerScreen {
       return;
     }
     const ui = this.getUIContext();
-    const end: MorphRect = MorphGeometry.containRect(this.currentAspect(), this.bottomChromeHeight());
+    const end: MorphRect = this.savedMode
+      ? this.savedContainRect()
+      : MorphGeometry.containRect(this.currentAspect(), this.bottomChromeHeight());
     this.startRectAnimation(this.currentMorphRect(), end, PUSH_MS, MORPH_CURVE, () => {
       // 与共享层同一帧换手：矩形比例已等于照片比例，Cover/Contain 完全重合
       this.morph.visible = false;
@@ -2822,6 +3113,10 @@ export struct PhotoViewerScreen {
 
   /** 收回：显示矩形 → 当前照片缩略图的矩形，背景同时透出画廊。 */
   private playPop(proxy: NavigationTransitionProxy | null): void {
+    if (this.savedMode) {
+      this.playSavedPop(proxy);
+      return;
+    }
     if (!this.morph.visible) {
       if (proxy) { proxy.finishTransition(); }
       return;
@@ -2833,6 +3128,30 @@ export struct PhotoViewerScreen {
     this.popProxyRef = proxy;
     this.popRetryLeft = POP_TARGET_RETRIES;
     this.startPopRect();
+  }
+
+  /**
+   * saved 返回：共享层从当前照片的显示矩形收回点中的网格格子。
+   *
+   * 目标矩形在 `handleSavedBack` 里已经算好；这里只负责把共享层从当前位置
+   * 收回，并同时淡出控件。拿不到目标格子（已经滚出可视区）时直接 pop。
+   */
+  private playSavedPop(proxy: NavigationTransitionProxy | null): void {
+    this.getUIContext().animateTo({ duration: CHROME_OUT_MS, curve: Curve.EaseOut }, () => {
+      this.chromeAlpha = 0;
+    });
+    const target = this.savedPopTarget;
+    if (!this.morph.visible || target === null) {
+      if (proxy) { proxy.finishTransition(); }
+      return;
+    }
+    this.getUIContext().animateTo({ duration: BACKDROP_OUT_MS, curve: Curve.EaseIn }, () => {
+      this.morph.backdrop = 0;
+    });
+    this.startRectAnimation(this.currentMorphRect(), target, POP_MS, MORPH_CURVE, () => {
+      this.morph.visible = false;
+      if (proxy) { proxy.finishTransition(); }
+    }, 'saved-pop');
   }
 
   private cancelPopRetry(): void {
@@ -2958,6 +3277,10 @@ export struct PhotoViewerScreen {
    * 任何一帧是空的，标题栏与缩略图条随后淡出、照片收回缩略图。
    */
   private handleBack(): void {
+    if (this.savedMode) {
+      this.handleSavedBack();
+      return;
+    }
     this.cancelPopRetry();
     // 已经要退出这一页了，别让「单击显隐」的防抖在转场里再翻一次控件
     this.cancelChromeTapToggle();
@@ -2979,6 +3302,108 @@ export struct PhotoViewerScreen {
       this.morph.visible = true;
       this.photoAlpha = 0;
     }
+    this.pageInfos.pop();
+  }
+
+  /** 读当前 saved 照片的 480px 小图 URI（有边框优先边框版）。 */
+  private async savedPreviewUri(record: DownloadRecord): Promise<string> {
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!ctx) {
+      return '';
+    }
+    if (PhotoWorkService.hasBorder(record)) {
+      return BorderThumbCache.getInstance().cachedUri(record, ctx);
+    }
+    return SavedThumbCache.getInstance().cachedUri(record, ctx);
+  }
+
+  /** 小图宽高比；读不到返回 0。 */
+  private savedAspectOfUri(uri: string): number {
+    if (uri === '') {
+      return 0;
+    }
+    let src: image.ImageSource | null = null;
+    try {
+      src = image.createImageSource(uri);
+      const info = src.getImageInfoSync();
+      if (info.size.width > 0 && info.size.height > 0) {
+        return info.size.width / info.size.height;
+      }
+    } catch (_e) {
+      // ignore
+    } finally {
+      if (src !== null) {
+        try { src.release(); } catch (_e2) { /* ignore */ }
+      }
+    }
+    return 0;
+  }
+
+  /**
+   * saved 返回：先找到当前照片对应的网格格子，把共享层摆到当前显示区域，
+   * 再 pop 让 `playSavedPop` 收回。找不到格子 / 小图时直接 pop。
+   */
+  private savedRectOf(key: string): RectInfoInPx | null {
+    if (this.savedPositionLookup === undefined) {
+      return null;
+    }
+    const text = this.savedPositionLookup(key);
+    if (text === '') {
+      return null;
+    }
+    try {
+      const rect = JSON.parse(text) as RectInfoInPx;
+      return MorphGeometry.isValid(MorphGeometry.fromPx(rect)) ? rect : null;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  private async handleSavedBack(): Promise<void> {
+    const record = this.currentSavedRecord();
+    if (record === null) {
+      this.pageInfos.pop();
+      return;
+    }
+    let rect = this.savedRectOf(record.key);
+    if (rect === null && record.key === this.savedKey) {
+      rect = this.cardItemInfo;
+    }
+    // 相机侧遇到目标格子不在可视区会先让画廊滚过去；相册网格同样重试几帧。
+    if ((rect === null || !MorphGeometry.isValid(MorphGeometry.fromPx(rect))) &&
+        this.savedRequestScroll !== undefined) {
+      this.savedRequestScroll(record.key);
+      for (let i = 0; i < 10; i++) {
+        await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 20); });
+        if (this.destroyed) {
+          return;
+        }
+        rect = this.savedRectOf(record.key);
+        if (rect !== null) {
+          break;
+        }
+      }
+    }
+    if (rect === null || !MorphGeometry.isValid(MorphGeometry.fromPx(rect))) {
+      this.pageInfos.pop();
+      return;
+    }
+    const uri = await this.savedPreviewUri(record);
+    if (this.destroyed) {
+      return;
+    }
+    if (uri === '') {
+      this.pageInfos.pop();
+      return;
+    }
+    const aspect = this.savedAspectOfUri(uri);
+    this.savedMorphUri = uri;
+    this.savedMorphAspect = aspect > 0 ? aspect : 1;
+    this.savedPopTarget = MorphGeometry.fromPx(rect);
+    this.morph.apply(this.savedContainRect());
+    this.morph.visible = true;
+    this.chromeAlpha = 1;
+    this.photoAlpha = 0;
     this.pageInfos.pop();
   }
 
@@ -3048,6 +3473,26 @@ export struct PhotoViewerScreen {
   }
 
   @Builder
+  buildSavedPage(ri: RepeatItem<DownloadRecord>) {
+    SavedPhotoPage({
+      downloadKey: ri.item.key,
+      selected: this.savedTab,
+      active: this.mainIdx === ri.index,
+      refreshVersion: this.savedRefreshVersion,
+      onZoomChange: (zoomed: boolean) => { this.isZoomed = zoomed; },
+      onGestureStart: () => {
+        this.gestureDepth++;
+        this.setChromeMotion(true);
+      },
+      onGestureEnd: () => {
+        if (this.gestureDepth > 0) { this.gestureDepth--; }
+        this.setChromeMotion(this._isDragging || this._inertiaAnim || this.pinchActive);
+      },
+      onPinchState: (active: boolean) => { this.setPinchActive(active); }
+    })
+  }
+
+  @Builder
   ThumbCell(ri: RepeatItem<number>) {
     ThumbCellView({
       realIdx: this.isPlaceholder(ri.item) ? -1 : this.toReal(ri.item),
@@ -3060,6 +3505,59 @@ export struct PhotoViewerScreen {
         if (!this.isPlaceholder(ri.item)) { this.onThumbClick(this.toReal(ri.item)); }
       }
     })
+  }
+
+  @Builder
+  SavedThumbCell(ri: RepeatItem<number>) {
+    SavedThumbCellView({
+      record: this.savedRecordAt(ri.item),
+      placeholder: this.isPlaceholder(ri.item),
+      s: this.scaleArr[ri.item] ?? MIN_S,
+      ox: this.offsetArr[ri.item] ?? 0,
+      borderWeight: this.scaleArr[ri.item] >= MAX_S ? 1 : 0,
+      emphasized: this.scaleArr[ri.item] >= MAX_S,
+      refreshKey: this.savedStripVersion,
+      onCellClick: (): void => {
+        if (!this.isPlaceholder(ri.item)) { this.onThumbClick(this.toReal(ri.item)); }
+      }
+    })
+  }
+
+  /** 「走走拍拍」的「原图 / 边框」页签：固定在标题栏下，不随照片翻页。 */
+  @Builder
+  SavedSegment() {
+    Row() {
+      TabSegmentButtonV2({
+        items: SAVED_TAB_ITEMS,
+        selectedIndex: this.savedTab,
+        $selectedIndex: (index: number) => {
+          if (this.savedTab !== index) { this.savedTab = index; }
+        },
+        itemFontSize: LengthMetrics.fp(FontSize.Section),
+        itemSelectedFontSize: LengthMetrics.fp(FontSize.Section),
+        itemFontWeight: FontWeight.Regular,
+        itemSelectedFontWeight: FontWeight.Medium,
+        itemFontColor: ColorMetrics.resourceColor($r('app.color.text_secondary')),
+        itemSelectedFontColor: ColorMetrics.resourceColor(ThemeColor.fill()),
+        itemPadding: {
+          top: LengthMetrics.vp(0),
+          bottom: LengthMetrics.vp(0),
+          start: LengthMetrics.vp(4),
+          end: LengthMetrics.vp(4)
+        },
+        itemMinHeight: LengthMetrics.vp(32),
+        itemBorderRadius: LengthMetrics.vp(16),
+        buttonMinHeight: LengthMetrics.vp(40),
+        buttonPadding: LengthMetrics.vp(4),
+        buttonBorderRadius: LengthMetrics.vp(20),
+        buttonBackgroundColor: ColorMetrics.resourceColor($r('app.color.control_track')),
+        itemSelectedBackgroundColor: ColorMetrics.resourceColor($r('app.color.bg_surface')),
+        enableStateAnimation: true
+      })
+        .width('100%')
+    }
+    .width('100%')
+    .padding({ left: 20, right: 20, top: 4, bottom: 8 })
   }
 
   /** 状态栏高度（vp），全屏布局下预览器自己避让。 */
@@ -3098,7 +3596,7 @@ export struct PhotoViewerScreen {
     NavDestination() {
       Stack({ alignContent: Alignment.TopStart }) {
         // 转场背板：从画廊颜色压到页面底色（深色为纯黑；pop 时反向透出画廊）。
-        // 独立叶子组件，opacity 逐帧变化不会牵连本页 build()。
+        // 相机与「走走拍拍」的 push/pop 都靠它，共享层是唯一可见的照片。
         MorphBackdrop({ alpha: this.morph.backdrop })
 
         // ===== Regular content (visible after the shared photo lands) =====
@@ -3106,25 +3604,46 @@ export struct PhotoViewerScreen {
           // 标题栏已移到 NavDestination 的 .title()（见 build 尾部）：
           // 只有标题栏 / 底部 TabBar 两个区域能拿到系统沉浸光感材质。
           // 这里保留同高的顶部留白，图片区域与 PhotoMorph 的几何保持同一口径。
+          if (this.savedMode && this.currentSavedHasBorder()) {
+            Column() {
+              this.SavedSegment()
+            }
+            .width('100%')
+            .opacity(this.chromeAlpha * this.overlayAlpha)
+          }
 
           // ===== Main + Thumb Swipers =====
           Stack() {
             // ===== Main Swiper =====
             Swiper(this.mainCtrl) {
-              Repeat<PhotoEntry>(this.mainPhotos)
-                .each((ri: RepeatItem<PhotoEntry>) => {
-                  Column() {
-                    this.buildMainImage(ri);
-                  }
-                  .width('100%').height('100%')
-                })
-                .key((_photo: PhotoEntry, idx: number) => idx.toString())
-                .virtualScroll({ totalCount: this.mainPhotos.length })
+              if (this.savedMode) {
+                Repeat<DownloadRecord>(this.savedRecords)
+                  .each((ri: RepeatItem<DownloadRecord>) => {
+                    Column() {
+                      this.buildSavedPage(ri);
+                    }
+                    .width('100%').height('100%')
+                  })
+                  .key((record: DownloadRecord) => record.key)
+                  .virtualScroll({ totalCount: this.savedRecords.length })
+              } else {
+                Repeat<PhotoEntry>(this.mainPhotos)
+                  .each((ri: RepeatItem<PhotoEntry>) => {
+                    Column() {
+                      this.buildMainImage(ri);
+                    }
+                    .width('100%').height('100%')
+                  })
+                  .key((_photo: PhotoEntry, idx: number) => idx.toString())
+                  .virtualScroll({ totalCount: this.mainPhotos.length })
+              }
             }
             .index(this.mainIdx)
             .onAreaChange((_o: Area, n: Area) => {
               const w = n.width as number;
+              const h = n.height as number;
               if (w > 0) { this._swiperWidth = w; }
+              if (h > 0) { this._swiperHeight = h; }
             })
             .disableSwipe(this.isZoomed)
             // 单击切控件 / 上滑开详情：挂在 Swiper 上，缩略图条与底部操作栏是它的兄弟节点，
@@ -3149,12 +3668,21 @@ export struct PhotoViewerScreen {
               Blank()
               Row() {
                 Swiper(this.thumbCtrl) {
-                  Repeat<number>(this.displayIndices)
-                    .each((ri: RepeatItem<number>) => {
-                      this.ThumbCell(ri)
-                    })
-                    .key((idx: number) => idx.toString())
-                    .virtualScroll({ totalCount: this._displayTotal })
+                  if (this.savedMode) {
+                    Repeat<number>(this.displayIndices)
+                      .each((ri: RepeatItem<number>) => {
+                        this.SavedThumbCell(ri)
+                      })
+                      .key((idx: number) => idx.toString())
+                      .virtualScroll({ totalCount: this._displayTotal })
+                  } else {
+                    Repeat<number>(this.displayIndices)
+                      .each((ri: RepeatItem<number>) => {
+                        this.ThumbCell(ri)
+                      })
+                      .key((idx: number) => idx.toString())
+                      .virtualScroll({ totalCount: this._displayTotal })
+                  }
                 }
                 .cachedCount(6)
                 .index(this.thumbIdx)
@@ -3221,11 +3749,20 @@ export struct PhotoViewerScreen {
           .barOverlap(true)
           .barFloatingStyle({
             barBottomMargin: 0,
+            // 悬浮胶囊默认宽度约 168vp（不随内容变化），四项放不下会把后两项裁掉。
+            // API 26 的 FloatingTabBarStyle 支持按断点显式指定宽度，这里三档同值。
+            barWidth: {
+              smallBarWidth: this.actionBarWidth(),
+              mediumBarWidth: this.actionBarWidth(),
+              largeBarWidth: this.actionBarWidth()
+            },
             maskColor: Color.Transparent,
             systemMaterial: GlassEffect.material(new uiMaterial.ImmersiveMaterial({
               style: uiMaterial.ImmersiveStyle.REGULAR,
               interactive: true,
-              materialColor: $r('app.color.viewer_material_tint')
+              materialColor: $r('app.color.viewer_material_tint'),
+              // 与 SavedPhotoPage 同因：胶囊贴着 Tabs 底边，材质投影会被截成一条灰带
+              applyShadow: false
             }))
           })
         }
@@ -3241,7 +3778,11 @@ export struct PhotoViewerScreen {
 
         // ===== 共享照片层（转场期间唯一可见的照片，最后绘制在最上层）=====
         if (this.morph.visible) {
-          PhotoMorphLayer({ pixelMap: this.morphPm, state: this.morph })
+          PhotoMorphLayer({
+            pixelMap: this.morphPm,
+            imageUri: this.savedMode ? this.savedMorphUri : '',
+            state: this.morph
+          })
         }
       }
       .width('100%').height('100%')
@@ -3255,7 +3796,8 @@ export struct PhotoViewerScreen {
       systemMaterial: uiMaterial.Material.empty
     })
     .hideBackButton(true)
-    // 转场期间必须透明：下层画廊要靠它透出来；页面背板由 MorphBackdrop 负责
+    // 转场期间必须透明：下层画廊要靠它透出来；页面背板由 MorphBackdrop 负责。
+    // 相机和 saved 都走一镜到底，页面自己不能再铺不透明底色。
     .backgroundColor(Color.Transparent)
     .onReady((context: NavDestinationContext) => {
       this.pageInfos = context.pathStack;
@@ -3263,6 +3805,76 @@ export struct PhotoViewerScreen {
 
       // Read navigation params
       const param = context.pathInfo?.param as Record<string, Object>;
+      const savedKey = param['downloadKey'] as string | undefined;
+      if (savedKey !== undefined && savedKey !== '') {
+        // 「走走拍拍」照片：同一台预览器，数据源换成下载记录；不初始化相机/PTP。
+        // 但 push/pop 仍复用相机侧的一镜到底：格子矩形 + 480px 小图。
+        this.savedKey = savedKey;
+        this.savedMode = true;
+        this.savedRecords = AlbumGroupUtil.flatten(this.svc.getDownloadRecords());
+        let savedIndex = 0;
+        for (let i = 0; i < this.savedRecords.length; i++) {
+          if (this.savedRecords[i].key === savedKey) {
+            savedIndex = i;
+            break;
+          }
+        }
+        this.mainIdx = savedIndex;
+        this.thumbIdx = savedIndex;
+        this.rebuildDisplayArrays();
+        this.syncSavedTab(savedIndex);
+
+        const savedCardInfo = param['cardItemInfo'] as string | undefined;
+        if (savedCardInfo !== undefined && savedCardInfo !== '') {
+          try { this.cardItemInfo = JSON.parse(savedCardInfo) as RectInfoInPx; } catch (_e) {}
+        }
+        const savedThumbUri = param['cardThumbUri'] as string | undefined;
+        if (savedThumbUri !== undefined) {
+          this.savedMorphUri = savedThumbUri;
+        }
+        const savedAspect = param['cardAspect'] as number | undefined;
+        if (savedAspect !== undefined && savedAspect > 0) {
+          this.savedMorphAspect = savedAspect;
+        }
+        this.savedPositionLookup = param['savedPositionLookup'] as
+          ((targetKey: string) => string) | undefined;
+        this.savedRequestScroll = param['savedRequestScroll'] as
+          ((targetKey: string) => void) | undefined;
+
+        const savedStartRect = MorphGeometry.fromPx(this.cardItemInfo);
+        if (this.savedMorphUri !== '' && MorphGeometry.isValid(savedStartRect)) {
+          this.morph.apply(savedStartRect);
+          this.morph.visible = true;
+          this.photoAlpha = 0;
+          this.chromeAlpha = 0;
+        } else {
+          this.morph.visible = false;
+          this.morph.backdrop = 1;
+          this.photoAlpha = 1;
+          this.chromeAlpha = 1;
+        }
+        CustomTransition.getInstance().registerNavParam(this.pageId,
+          (isPush: boolean, isExit: boolean, transitionProxy: NavigationTransitionProxy) => {
+            if (isPush) {
+              this.playPush(transitionProxy);
+            } else {
+              this.playPop(transitionProxy);
+            }
+          }, 500);
+        // 兜底：自定义转场回调没来（系统直接跳过）时，不能让照片和控件一直透明。
+        setTimeout(() => {
+          if (this.savedMode && this.morph.visible) {
+            this.morph.visible = false;
+            this.morph.backdrop = 1;
+            this.photoAlpha = 1;
+            this.chromeAlpha = 1;
+          }
+        }, 900);
+        this.svc.getLog().add(
+          `[PhotoViewer] saved mode: ${this.savedRecords.length} 张, index=${savedIndex}, ` +
+          `morph=${this.morph.visible}`);
+        return;
+      }
       const handle = param['handle'] as number;
       const handles = param['handles'] as number[] | undefined;
       const startIndex = param['startIndex'] as number | undefined;
@@ -3325,6 +3937,16 @@ export struct PhotoViewerScreen {
             this.playPop(transitionProxy);
           }
         }, 500);
+    })
+    .onShown((_reason: VisibilityChangeReason) => {
+      if (this.savedMode) {
+        if (this.savedFirstShow) {
+          // onReady 已经按 downloadKey 建好列表；首次显示不再重复克隆/排序。
+          this.savedFirstShow = false;
+          return;
+        }
+        this.refreshSavedRecords();
+      }
     })
     .onBackPressed(() => {
       this.handleBack();

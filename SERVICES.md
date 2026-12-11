@@ -88,10 +88,70 @@
 ### 下载注册表与「最近删除」
 
 - 键为 `${cameraIdentity}::${filename}::${size}`；旧版 `${filename}::${size}` 记录仍可兼容读取。
-- 每条记录保存相册 URI 与 `downloadDate`；图库删除后不物理删除记录，只写 `missingSince` 时间戳。`getDownloadedKeys()` 只返回 `missingSince` 为空的记录，所以绿点会立即消失。
+- 每条记录保存相册 URI 与 `downloadDate`；图库删除后不物理删除记录，只写 `missingSince` 时间戳。`getDownloadedKeys()` 只返回 `missingSince` 为空、且原图 URI 确实在系统相册（`isAlbumUri`）的记录，所以绿点会立即消失。
+- `missingSince` 只用于表达「图库最近删除里还可能恢复」，**不能当作已下载去拦截重新下载**。相册判断统一走 `CameraService.isRecordOriginalInAlbum(record)`（同时要求 `missingSince === undefined` 与 `file://media/` URI）；预览器保存、`PhotoWorkService.saveToGallery()` 与下载管线都用它。用户把照片从系统相册删掉后再点下载，会重新走传输并生成新的相册资产，绿点随之恢复。
 - `validateRegistry()` 在启动和每次扫描结束后执行：先 `fileIo.open` 相册 URI；失败且错误码像“已删除”（13900002 / media URI 的 13900001、13900012、201）时，再用 `photoAccessHelper.getAssets` 按 URI 查媒体库。查到资产就视为仍存在，查不到才标记 `missingSince`。
 - 图库「最近删除」保留 30 天；`missingSince` 超过 30 天的记录自动清理。用户在系统图库恢复照片后，下一次校验会清掉 `missingSince`，绿点恢复。
-- 重新下载同一张时 `addDownloadRecord()` 直接覆盖旧记录，清掉缺失状态。
+- 重新下载同一张时 `addDownloadRecord()` 直接覆盖旧记录，清掉缺失状态；但会**保留旧记录的 `border` / `borderUri` / 相机型号与拍摄时间兜底**——重新下载只换原图 URI，不能把用户已经调好的边框配置冲掉。
+- 下载管线里「记录已存在且原图在相册」的条目会立即记为成功并跳过传输；这类结果带 `alreadyInAlbum`，**不再进入 `moveToGallery` 的相册保存阶段**，避免把相册 URI 当临时文件再保存一次甚至 `unlink` 掉原图。原图只在应用本地（边框源）的记录仍然要进该阶段，把它写进系统相册。
+- 新记录会额外写入 `cameraMake` / `cameraModel` / `captureDate`：相册照片读不到 EXIF 时
+  （模拟相机、个别裁掉 `Make` 的相机），边框页仍能拼出「Nikon Z8」标题与拍摄日期。
+
+### 走走拍拍：边框参数与按需渲染（2026-11-18 重构）
+
+为了省系统相册空间，**边框成片不再保存到磁盘**：`DownloadRecord.border` 是完整状态，
+带边框版本在查看 / 分享 / 存系统相册时用 `BorderWorkRenderer` 实时渲染。
+
+- **原图**：`DownloadRecord.localPath` 可能是系统图库 URI（正常下载），也可能是应用本地
+  URI（没下载就直接加边框）。`CameraService.readImageBytes` 统一读这两种：
+  - 图库 URI：应用对自己创建的资产默认有读权限，直接 `fileIo.open`；少数 URI 授权只剩
+    写权限时，用 `photoAccessHelper.requestPhotoUrisReadPermission([uri])` 补一次读授权。
+  - 本地 URI：直接读沙箱文件。
+  解码走 `CameraService.decodeImageBytes()`（EXIF 方向 + `decodeFullPhotoTask`，最长边 3072）。
+- **本地原图**：`saveOriginalToApp()` 把相机原图写进 `filesDir/border_sources/<uuid>.jpg`，
+  `recordSavedOriginalLocal()` 建记录（`localSourcePath` 存文件路径）。系统相册此时没有新增。
+  用户下载原图后 `markRecordOriginalInAlbum()` 把 `localPath` 换成相册 URI、清 `localSourcePath`
+  并删掉本地文件，避免两处各存一份。
+- **边框状态**：`DownloadRecord.border` 是 `model/BorderRecord.ets` 的 JSON（选项 + 元数据 +
+  保存时间），解析时逐字段校验。`borderUri` 只表示「用户明确保存过边框到系统相册」；
+  没有它时边框版本只存在于应用内。
+- **渲染**：`services/BorderWorkRenderer.ets` 负责从记录还原 `BorderOptions` / `BorderMeta`、
+  取 Logo、生成模糊铺底、`computeBorderLayout`、`BorderComposer.compose`。详情页预览用
+  `renderPreview(maxEdge=1600)`，分享 / 存相册用 `renderJpeg(maxEdge=3072)`。
+  拍摄人取当前设置，不写进快照；品牌 Logo 由 `BrandLogoStore` 缓存。
+- **相册缩略图**：`services/BorderThumbCache.ets` 为「走走拍拍」网格按参数渲染最长边
+  480px 的 JPEG，写到 `filesDir/border_thumbs/<文件名>_<边框哈希>.jpg`；网格用
+  `Image(file://…)` 显示，滚动返回不重渲染。缓存键包含 `DownloadRecord.border` 的 FNV
+  哈希，改边框后自动换文件；目录最多 240 张，超过后按 mtime 删到 180 张。
+  **`fileIo.access` 返回 Promise<boolean>**，不存在时是 `resolve(false)` 而不是 reject，
+  判断命中必须看返回值（这里踩过：把不存在的文件当命中，网格永远显示原图）。
+  不要改成只放内存的 PixelMap 缓存：网格滚动时缓存回收会提前 release 单元格正在显示的图。
+- **原图缩略图**：`services/SavedThumbCache.ets` 给无边框照片生成最长边 480px、保持
+  宽高比、已按 EXIF 转正的 JPEG，写到 `filesDir/saved_thumbs`；网格、预览器与底部
+  缩略图条共用。缓存键是 `key|localPath|size|border` 的 FNV 哈希，原图 URI 或边框
+  参数变化后重建；目录最多 400 张，超过后按 mtime 删到 300 张。**不要用方形
+  `Image.sourceSize`**：它会按指定宽高解码，4:3 / 3:2 照片会被压扁，`objectFit(Cover)`
+  无法恢复。
+- **系统相册里的元数据**：原图保存是原始 JPEG 字节拷贝，EXIF（机型、镜头、曝光、
+  拍摄时间）保留；下载时/保存前由 `ExifGeotagger` 写入 GPS。边框版在导出前由
+  `utils/JpegExif.ets` 把原图的 APP1/EXIF 段搬进合成 JPEG，并把 Orientation 改成
+  `TOP_LEFT`、ImageWidth/ImageLength 与 PixelXDimension/PixelYDimension 改成边框画布
+  尺寸；GPS 与原图的机型/拍摄参数因此也会进入系统相册。`BorderWorkRenderer.renderJpeg`
+  覆盖分享 / 存相册，`BorderEditorPage` 覆盖已有成片时走 `addExif`。
+- **导出 / 分享**：`services/PhotoWorkService.ets`：
+  - `saveToGallery(key, includeBorder, ctx)` 给预览器下载按钮用：原图在本地时，
+    `saveImagesWithOriginal` 一次确认框保存原图 + 边框（或只存原图）并把记录换成相册 URI；
+    原图已在相册时只处理边框（`borderUri` 非空覆盖、否则新建）。
+  - `saveBorderToAlbum(key, ctx)` 给详情页「保存到相册」用。
+  - `share(record, border, ctx)` 用 `systemShare`；边框先渲染成临时 JPEG。
+  - 标题：原图 `相机型号_原名`，边框 `品牌机型_原名_border`，非法字符替换成下划线。
+- **移除边框**：`clearDownloadBorder(key)` 清掉 `border` / `borderUri`；如果存过系统相册副本，
+  先用原图覆盖那张（不能删除，`deleteAssets` 需要 `WRITE_IMAGEVIDEO`，实测 201），再清记录。
+- **系统相册归组**：应用保存的图片由图库自动归到「来自应用 → 走走拍拍」；三方应用不能
+  新建 / 命名系统用户相册，不要申请也不自建。
+- **画廊里的来源**：已保存照片不再有独立页面，作为画廊的「走走拍拍」来源显示；标题规则、
+  来源下拉与网格见 [PAGES.md](PAGES.md)「走走拍拍（画廊的相册来源）」。应用没有
+  `READ_IMAGEVIDEO`，网格的数据源是下载注册表，不枚举整个系统相册。
 
 ### 下载失败重试与断点续传（1.74.0）
 
@@ -211,6 +271,182 @@ hilog 标签为 `ThumbnailCache`、`CameraCachePrefs`。应用内日志的关键
 [CameraService] 缓存已启用: NIKON D850
 ```
 
+### 照片后处理：边框合成（2026-11-17）
+
+第一项后处理是「加边框」，产物是**一张新图**：画布底色（纯色 / 照片自身模糊铺底）+ 按比例
+缩放的照片（可圆角、投影）+ 可选说明文字与可选品牌 Logo。水印、LUT、滤镜、美颜都还没做。
+
+| 文件 | 职责 |
+|---|---|
+| `model/BorderSpec.ets` | 预设、选项（`BorderOptions`，`@ObservedV2` 全字段 `@Trace`）、元数据（`BorderPhotoMeta`）；预设只给默认值 |
+| `model/BorderLayout.ets` | 纯几何：`computeBorderLayout()` 把照片像素换算成画布 / 照片 / 文字区（文字按基线、按分段）；顺带算出 35mm 等效焦距；不依赖 ArkUI 全局类型，可在 Local Test 跑 |
+| `services/BorderRenderer.ets` | 绘制：底色 → 圆角照片（含投影）→ 按基线逐行、逐段画的说明文字 → Logo；预览与导出共用 |
+| `services/BorderComposer.ets` | 离屏合成（`OffscreenCanvas` + `LengthMetricsUnit.PX`）、模糊铺底、JPEG 编码 |
+| `services/PhotoShootingInfo.ets` | 从原图读 EXIF：JPEG 走 `utils/ExifReader`，非 JPEG（HEIF 等）退回 `ImageSource.getImageProperty` |
+| `utils/ExifReader.ets` | JPEG EXIF 字节级解析（纯逻辑）：IFD0 / Exif IFD / GPS IFD 的原始数值，含 35mm 等效焦距、焦平面分辨率、镜头型号、GPS 十进制坐标 |
+| `utils/SensorFormat.ets` | 画幅与等效焦距换算（纯逻辑）：手动画幅 → EXIF 等效值 → 机型表（300 余条规则）→ 传感器宽度兜底 |
+| `utils/CameraBrand.ets` | 品牌识别与标题拆分纯逻辑：`NIKON CORPORATION` + `NIKON Z 8` → 品牌 `Nikon` / 型号 `Z8`，型号优先于厂商（宾得的厂商是理光） |
+| `services/BrandLogoStore.ets` | 品牌 Logo 素材与变体（尼康字标/黄标、徕卡字标/红标）+ 单色遮罩按文字颜色着色，缓存按「品牌 + 变体 + 颜色」 |
+| `utils/PhotoExifText.ets` | 参数格式化纯逻辑：`18/10 → f/1.8`、`0.005 → 1/200s`、`500/10 → 50mm`、EXIF 日期截到分钟；字符串入口还要能吃 libexif 的展示串（`f/2.8`、`50.0 mm`） |
+| `services/GpsGeocoder.ets` | 逆地理编码缓存；`resolveCity()` 只取到市（边框的位置行用） |
+| `CameraService.saveImageToGallery()` | 处理后的图片写系统相册：临时文件 → `showAssetsCreationDialog` → 复制 → 删临时文件 |
+
+**输入尺寸**：编辑页复用 `CameraService.loadFullPhoto()`，拿到的是已按 EXIF 摆正、最长边
+≤ `FULL_DECODE_MAX_EDGE`（3072）的 PixelMap。所以导出画布的长边也在 3072 量级，不做全尺寸
+重解码；想导出更大的图，要先改这条解码链路，而不是只把画布调大。
+
+**几何口径**（`model/BorderLayout.ets`，全部相对照片短边 `u = min(w, h)`）：
+
+- 边距 `margin = u × marginRatio`（0 ~ 0.30）；照片在画布内居中，纵向上边距 = margin。
+- 标题 = 品牌名 + 机型（各自开关，默认只开机型）：`Nikon Z8` / `Z8` / `Nikon`。
+  拍摄人姓名来自 `model/PhotographerStore`（PersistenceV2 key `photographer`，单独一个 key，
+  不并进 `SettingsStore`），空串时不占行。
+- 三级字号（2026-12-11 重排）：机型 `0.036u`、参数 `0.0245u`、日期 / 位置 / 拍摄人 `0.021u`，
+  都乘 `textScale`。层级靠**字号和字重**区分；颜色只有两级，**一行只用其中一种**：
+  - 机型：700 主色；字距 `0.04em`
+  - 参数（含等效焦距与分隔点）：500 主色，整行同色；字距 `0.012em`
+  - 日期 · 位置、拍摄人：400 次级色（主色 64% 透明度）；字距 `0.02em`
+  - 位置前面带一枚**定位针图标**（`BorderTextSegment.icon = 'pin'`，宽 `0.62em`、高 `0.86em`，
+    贝塞尔水滴 + 奇偶填充挖孔），所以它和日期之间是空隙而不是分隔点
+  - **不要在行内做深浅**（2026-12-11 用户反馈「混色很乱、可读性差」）：试过数字主色、单位 62%、
+    等效焦距次级、分隔点 30% 的四级配色，读起来费劲，已回退成一行一色。
+- **文字按基线排版**：每行记的是基线纵坐标（首行 `= 行顶 + 0.8 × 字号`，下一行
+  `= 上一行基线 + 1.6 × 本行字号`），渲染层用 `textBaseline = 'alphabetic'`。左右两栏字号不同
+  也落在同一条基线上；行内可以分段（`BorderTextSegment`），但同一行的各段颜色一致。
+- 预设（`BorderPreset`）**只给版式默认值，不含颜色**（2026-11-17 取消「白边 / 黑边」两个
+  只差底色的样式）：`borderOptionsFor()` 对所有样式都返回默认白底，换样式时编辑页
+  `applyPreset()` 把当前 `backgroundColor` 搬过去，只有「恢复该样式默认值」才回到白色。
+  说明文字颜色由底色亮度决定（`borderTextColor`：`luma > 0.55` 深色字，否则浅色字）。
+- 文字内缩 `pad = max(margin, 0.05u)`（单栏样式 `0.035u`）：画册默认边距 0，靠它撑出文字留白。
+  画册的上下留白对称（各 `0.045u`）。
+- 画册与卡片样式左右双栏：**左栏 = 机型 + 拍摄人，右栏 = 参数 + 日期 · 位置**，第 1 行两栏共用基线。
+  卡片（`BorderPreset.Card`，2026-12-12）就是画册的版式加上默认边距 5%、圆角 2%、投影。
+  左栏按内容取宽（最多一半），右栏拿剩下的；文字超出可用宽度时渲染层整体缩小（不低于 0.6 倍）。
+- 拍立得 / 模糊是单栏：Logo 与机型排在同一行（整组按 `align` 居中 / 靠左 / 靠右），
+  下面依次是参数、日期 · 位置、拍摄人；没有机型时 Logo 单独占一行。
+- 说明区高度由**实际行数**决定（`captionGap + 文字块 + bottomPad`），关掉所有文字后不再留白。
+- 品牌 Logo（第二轮收小）：与机型同一行时，字标高 = 机型字号 × `0.66`、方形图标
+  （aspect ≤ 1.3，如尼康黄标、徕卡红标）= 机型字号 × `1.0`，上限仍是字标 `0.042u` / 图标 `0.056u`
+  × `textScale`。字标对齐机型的大写字母中线后再下沉 `0.06 × 机型字号`（字标太大就会盖过机型）。
+  双栏贴在左栏最左侧，单栏与机型同行；宽度按素材宽高比换算，单栏上限 `0.5 × 照片宽`、
+  双栏上限 `0.22 × 照片宽`。
+- Logo 的宽高比来自当前变体的 PixelMap（`getImageInfoSync`），布局必须拿到它才占位：
+  编辑页先 `await applyLogo()` 再算布局，切换变体后重算一次。
+- 模糊底上的白字垫一层柔和投影（`layout.textShadow`，模糊半径 `0.012u`），浅色照片上也读得清。
+- 背景模糊把照片缩到短边 640 再 `effectKit.createEffect(pm).blur(r)`，`r = u × blurRadius / 1000 × 缩放比`；
+  铺底会被拉满画布，不需要原图分辨率。
+
+**EXIF：为什么自己解析（2026-12-11）**：
+
+- 旧实现用 `ImageSource.getImageProperty()` 读光圈 / 快门 / ISO / 焦距，再按裸数字解析。
+  但这个接口返回的是 **libexif 的展示串**（OpenHarmony `exif_metadata.cpp` 的 `GetValue()`
+  直接返回 `exif_entry_get_value()` 的结果）：光圈 `f/2.8`、焦距 `50.0 mm`、快门 `1/400`。
+  `f/2.8` 被当成「f 除以 2.8」读成空值 —— **光圈整项消失**，这就是「曝光三要素显示不对」的根因。
+- 现在 JPEG 走 `utils/ExifReader.ets` 的字节级解析（纯逻辑、无 Kit 依赖）：按 TIFF 结构读
+  IFD0 / Exif IFD / GPS IFD，字段是原始数值；顺带拿到 `getImageProperty` 给不了的
+  `FocalLengthIn35mmFilm`、焦平面分辨率、镜头型号、GPS 十进制坐标。像素尺寸取 SOF 帧头
+  （修图软件会漏写 `PixelXDimension`）。大端 / 小端都支持，MakerNote 按偏移跳过不解析。
+- 非 JPEG（HEIF 等没有 APP1 段）才退回 `getImageProperty`，并用能吃展示串的格式化函数兜底
+  （`formatAperture('f/2.8')` → `f/2.8`）。
+- 单测用 12 张真实相机样片的 EXIF 夹具（`entry/src/test/ExifFixtures.ets`：佳能 R5 / 700D、
+  奥林巴斯 E-M1MarkII、索尼 NEX-5N、尼康 D4、富士、海鸥胶片扫描、iPhone 7 等），
+  期望值由独立的 Python 解析器算出，两边对不上就是解析器错了。
+
+**等效焦距（2026-12-11）**：
+
+- 参数行写成 `40mm (64mm) · f/8 · 1/20s · ISO 800`：括号里是 35mm 等效值，用次级颜色。
+  全画幅（等效值与实际值相差不到 1mm）不写括号。
+- 倍率来源按可靠性排序（`utils/SensorFormat.ets` 的 `resolveFocalEquivalent()`）：
+  手动指定画幅 → EXIF `FocalLengthIn35mmFilm` → **机型表** → 焦平面分辨率推出来的传感器宽度。
+- 机型表覆盖全画幅、APS-C（尼康 / 索尼 / 富士 / 宾得 / 适马 / 三星，1.5×）、佳能 APS-C（1.6×）、
+  APS-H（1.3×）、M43（2.0×）、1 英寸（2.7×）、中画幅 44×33（0.79×）/ 53×40（0.65×）、
+  胶卷（645 / 6×6 / 6×7 / 6×9 / 半格 / APS / 4×5）等 300 余条规则。规则是「品牌 + 归一化型号的
+  前缀 / 全等」，**顺序即优先级**：`eosr10` 排在 `eosr1` 前、`eos5d` 排在 `eos5` 前、
+  `ilce77` 排在 `ilce7` 前、`dscrx100` 排在 `dscrx1` 前、`eosrebelt2`（胶片）排在 `eosrebelt`（数码）前。
+- 传感器宽度兜底只认 4–70mm，且只在前三项都没有时用：照片被缩过尺寸时它会算错
+  （尼康 D4 的样片缩到 3500 像素后算成 1.41×），所以不能抢在机型表前面。
+- 胶片扫描件通常只有扫描仪型号，自动识别无从下手 → 编辑页「画幅」下拉手动选
+  （自动 / 不换算 / 14 种画幅）；自动识别时在下面写明认出来的倍率。
+- 开关与画幅写进边框快照（`showFocalEq` / `formatKey`），`focal35` / `sensorWidthMm` 也存，
+  离线重渲染结果一致。
+
+**位置（2026-12-11）**：
+
+- 精确到市。原图 EXIF 的 GPS 优先；相机没写 GPS 时按拍摄时间匹配应用自己的轨迹
+  （`GpsRecorder.findClosest`，与下载时的 GPS 标记同一套），再逆地理编码。
+- `GpsGeocoder.resolveCity()` 取 `locality → subAdministrativeArea → administrativeArea`，
+  三字以上的名字去掉结尾的「市」（`上海市` → `上海`，`芒市` 保持原样）；与完整地址共用
+  同一个缓存文件（键带 `c:` 前缀）。**需要联网**；拿不到就只是少一行，不阻塞首屏。
+- 位置随边框快照一起保存，离线重渲染不再查网络。开关 `showLocation` 默认开。
+
+**Canvas 字号的坑（2026-11-17 真机/模拟器排查）**：
+
+- Canvas 的 `font` 是 `'font-style font-weight font-size font-family'`，`font-size` 的 `px` 是**物理像素**、
+  `vp` 是布局单位；两者都不跟 `ctx.setTransform()` 的几何缩放同源。
+- 所以「给 context 设 scale + 用照片像素写字号」会让文字按默认 10px 渲染：预览里照片正常、
+  说明文字永远很小，导出时又是另一个比例。
+- 现在约定：**几何全部预乘 scale，不设 context 变换**；预览画布（vp）字体单位 `vp`，导出画布
+  （`OffscreenCanvas(..., LengthMetricsUnit.PX)`）字体单位 `px`。`measureText` 返回的是没有乘
+  scale 的量纲，`fitTextSize` 的可用宽度也按同一量纲传。
+- 另：`'600 26px sans-serif'` 这种「字重在前」的写法别用，按官方文档写 `'26px bold sans-serif'`
+  或 `'normal normal 26px sans-serif'`。数字字重（`500` / `700`）官方文档明确支持。
+- 图标段（位置前的定位针）在量宽时要把图标的宽度与间距算进去；绘制时先画图标再落笔，
+  透明度跟随所在段的颜色层级。图标尺寸按字号走，整行缩小时一起缩。
+- 字距用 `ctx.letterSpacing`（API 18+，`'1.5vp'` / `'3px'` 这种带单位的串）。**不同设备对
+  「`measureText` 是否含字距」的处理不一致**：`measureRow()` 字距 0 和字距 t 各量一次，
+  差值不为 0 就说明含字距（要减掉最后一个字后面那份不可见的字距），否则按「每个字后面加 t」算。
+  绘制完一行把字距清回 0，否则会漏到下一行。
+- **改绘制代码后预览没变化，先怀疑构建 / 安装没换包**（2026-11-17 排查记录）：
+  圆角上限从 4% 放宽到 10% 后，预览里的角变成 45° 直切、拍立得投影也消失，看起来像
+  Canvas 的圆角路径不生效。实际是构建产物 / `hdc install -r` 没真正替换（见 AGENTS
+  「`hdc install -r` 报成功，但包可能根本没换」）。`hvigorw clean` 重建 + 重装后，
+  `ctx.roundRect()` 的裁剪与投影都正常，绘制代码也回退成了最直白的 `roundRect`。
+  以后遇到「渲染代码改了、画面还是旧的」，先 clean + 重装，不要急着改绘制实现。
+- **圆角是「连续圆角」，不是一段正圆弧**（2026-11-17 定稿）：正圆弧的曲率在直边与弧的
+  交界处从 0 直接跳到 `1/r`，眼睛能看出圆弧从哪一点开始，就是用户说的「拿圆规切了一片下来」；
+  半径拉到 20% 时这个感觉最强烈（也确实切掉了一大块）。现在 `BorderRenderer.roundedRectPath()`
+  每个角用一条三次贝塞尔：控制点压在两条边上，所以与直边相切、交界处曲率为 0，曲率平滑升到
+  最大再降回去，过渡长度 = **1.528 × 视觉半径**（`CORNER_EXTENT` / `CORNER_HANDLE` 取的就是
+  Apple 连续圆角的系数，45° 处的曲率半径正好等于视觉半径）。滑块百分比仍是视觉半径。
+  半径很小时看不出正圆弧与连续圆角的差别，6% 以上才明显。
+- 圆角范围 **0–8%**（占照片短边，滑块 0.5% 一格）：10% 已经接近「切掉一片」，20% 一定被拒。
+  3%–5% 是「照片卡片」的常见尺度，8% 是上限。
+- 浅色底（画册 / 拍立得默认的纯白）里照片自带白框时，圆角会**看不见**：白框与白底同色，圆弧两端吞进
+  白框，只剩中间一小段切进画面。模拟相机的合成 JPEG 原来用 1.2% 短边的白框，圆角在模拟器上
+  根本没法验收 —— 已改成 0.25%（`MockPtpDevice.makeJpeg`），真机照片不受影响。
+- **排查顺序**：先量像素（对圆角边缘做最小二乘拟合、量弦高），再决定动不动绘制代码。
+  2026-11-17 这轮前两次判断都错在「量的东西不是根源」：一次以为 Canvas 圆角路径不生效
+  （其实是旧包），一次以为路径还是斜切（其实是白框把圆弧吃掉了）。
+
+**品牌与 Logo（2026-11-17）**：
+
+- 品牌素材：12 个单色遮罩 `resources/base/media/brand_<brand>.png`（Nikon / Canon / Sony /
+  Fujifilm / Panasonic / Olympus / Pentax / Ricoh / Hasselblad / Leica / DJI / Apple），
+  由参考项目 semi-utils 的彩色 Logo 转成「白色 RGB + Alpha」；`OM System` 暂时没有素材。
+- 变体：`BrandLogoStore.variantsOf(brand)` 返回该品牌可选的 Logo，第一个是默认项；
+  面板里的选择器**直接渲染每个变体的着色结果**（按当前说明文字颜色取图、铺在对应底色
+  的小方块里），不再配文字标签。
+  尼康多一个「黄标」`brand_nikon_badge.png`、徕卡多一个「红标」`brand_leica_red.png`，这两个是
+  **原色素材**（`tinted = false`，直接解码贴图，不按文字颜色着色）；其余都是可着色的单色遮罩。
+- **不在资源里预存两套颜色**：`BrandLogoStore.get()` 解码成 RGBA_8888 → `readPixelsToBuffer` →
+  把 RGB 整体改成说明文字颜色 → `image.createPixelMap(buffer, { alphaType: UNPREMUL })`。
+  RGB 被替换后不能再按预乘解释，否则半透明边缘会偏亮。
+- 着色结果按 `品牌|颜色` 缓存（上限 6 条），编辑页 `aboutToDisappear` 调 `BrandLogoStore.clear()`
+  释放；同一时间只会用到一个品牌的 1~2 种颜色，没必要常驻内存。
+- 品牌识别：先在 `Model` 里找品牌（宾得被理光收购后 `Make` 是理光）、再找 `Make`、最后用 PTP
+  厂商兜底；认不出就不显示 Logo，标题退回「清洗后的厂商名 + 型号」。调试用虚拟相机上报的
+  `Mock` 不算品牌。
+
+**保存语义**：边框页的「保存」只写参数，不写系统相册（边框版本按需渲染，见
+「走走拍拍：边框参数与按需渲染」）。`saveImageToGallery` / `saveImagesWithOriginal` /
+`overwriteGalleryAsset` 只给 `PhotoWorkService` 的下载与「保存到相册」动作使用：
+传 `existingUri` 时覆盖旧成片，否则走系统确认框新建；临时文件在 `cacheDir` 且无论成败都删。
+取消时 `ok=false`，调用方提示「已取消保存」。
+
+**真机待验**：EXIF 参数行与 `Make`（模拟相机的合成 JPEG 没有 EXIF，模拟器只看得到 PTP 上报的
+品牌机型 + 日期）、USB 会话下打开编辑页的取图耗时、导出 JPEG 在相册里的观感与文件大小、
+深色模式下预览区对比度、品牌 Logo 在真机上的着色与边缘。
+
 ### 数据模型（`model/PhotoEntry.ets`）
 
 ```typescript
@@ -227,7 +463,7 @@ interface PhotoEntry {
 }
 ```
 
-同文件还有：`DisplayGroup`（内容优先模式下把同名文件合成一组）、`DownloadRecord`（下载注册表条目，键为 `${cameraIdentity}::${filename}::${size}`，含 `missingSince` 表示暂时进了「最近删除」）、`DownloadProgress`、`DownloadResult`、`GpsRecord`、`GpsDailyGroup`。
+同文件还有：`DisplayGroup`（内容优先模式下把同名文件合成一组）、`DownloadRecord`（走走拍拍条目，键为 `${cameraIdentity}::${filename}::${size}`，含 `missingSince` 表示暂时进了「最近删除」；`localPath` 是原图 URI（图库或应用本地）；`localSourcePath` 是本地原图文件路径；`cameraMake` / `cameraModel` / `captureDate` 是 EXIF 兜底；`border` 是边框参数 JSON，`borderUri` 只在明确存过系统相册时才有）、`DownloadProgress`、`DownloadResult`、`GpsRecord`、`GpsDailyGroup`。
 
 `model/SettingsStore.ets` 存放持久化设置（深色模式、画廊列数、显示模式）；`model/UiStateStore.ets` 存放上次标签页、画廊筛选和握持手；`model/StandeePreferenceStore.ets` 单独存「默认相机立牌」的 `defaultKey`（PersistenceV2 key `standee_preference`），空串表示不显示。相机页在真实型号为空时回退到它，真实型号优先；设置页提供「不显示」+ 10 个立牌型号的 `Select`。
 

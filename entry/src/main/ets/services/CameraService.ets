@@ -213,7 +213,7 @@ class OrientedSize {
   }
 }
 
-class DecodedPhotoResult {
+export class DecodedPhotoResult {
   pixelMap: image.PixelMap;
   displayW: number;
   displayH: number;
@@ -221,6 +221,40 @@ class DecodedPhotoResult {
     this.pixelMap = pixelMap;
     this.displayW = displayW;
     this.displayH = displayH;
+  }
+}
+
+/** 保存边框成片的结果：uri 是相册里的资产，replaced=true 表示覆盖了旧成片。 */
+export class GallerySaveResult {
+  ok: boolean;
+  uri: string;
+  replaced: boolean;
+  constructor(ok: boolean = false, uri: string = '', replaced: boolean = false) {
+    this.ok = ok;
+    this.uri = uri;
+    this.replaced = replaced;
+  }
+}
+
+/** 同时保存「原图 + 边框成片」的结果；两张都成功才 ok。 */
+export class GalleryPairSaveResult {
+  ok: boolean;
+  originalUri: string;
+  borderUri: string;
+  constructor(ok: boolean = false, originalUri: string = '', borderUri: string = '') {
+    this.ok = ok;
+    this.originalUri = originalUri;
+    this.borderUri = borderUri;
+  }
+}
+
+/** 应用本地的一张原图：uri 用于显示 / 读取，path 用于删除。 */
+export class LocalPhotoFile {
+  uri: string;
+  path: string;
+  constructor(uri: string = '', path: string = '') {
+    this.uri = uri;
+    this.path = path;
   }
 }
 
@@ -1268,7 +1302,9 @@ export class CameraService {
     const keys: string[] = [];
     for (const p of this.photos) {
       const record = this.findDownloadRecord(p.filename, p.size);
-      if (record !== null && record.missingSince === undefined) {
+      if (record !== null && this.isRecordOriginalInAlbum(record)) {
+        // 只有原图真的进了系统相册才算「已下载」；只在应用本地留了原图的边框源、
+        // 或原图已从图库删除（missingSince）都不算。
         // 返回当前相机键，GalleryPage 用 makeDownloadKey() 计算出的键才能命中。
         keys.push(this.makeDownloadKey(p.filename, p.size));
       }
@@ -1663,7 +1699,13 @@ export class CameraService {
 
       const existing = this.findDownloadRecord(photo.filename, photo.size);
       if (existing !== null && existing.missingSince === undefined) {
-        results.push({ handle: photo.handle, key, success: true, localPath: existing.localPath });
+        // 原图已在相册：本张跳过传输，且不能进入下面的相册保存阶段
+        // （否则会把相册 URI 当成待保存的临时文件，甚至 unlink 掉原图）。
+        // 原图只在应用本地（边框源）：仍然跳过传输，但要走相册阶段把它存进去。
+        results.push({
+          handle: photo.handle, key, success: true, localPath: existing.localPath,
+          alreadyInAlbum: this.isRecordOriginalInAlbum(existing)
+        });
         onProgress({
           phase: 'downloading', currentIndex: i, totalCount: batch.length,
           currentFilename: photo.filename, currentSizeBytes: photo.size,
@@ -1766,7 +1808,10 @@ export class CameraService {
     // 下载进度到此为止：后面是保存系统相册（可能弹系统对话框、停留较久）。
     // 先撤掉进度通知，否则用户会看到「下载完成」后通知栏还挂着 `n/n · 文件名`。
     await this.stopNotice();
-    const sandboxSuccesses = results.filter((r: DownloadResult) => r.success);
+    // 只把「这次真的落到了沙箱」的结果交给相册阶段：已在相册的记录只用于
+    // 进度统计，不能再次弹保存框，也不能被当成临时文件清理。
+    const sandboxSuccesses = results.filter((r: DownloadResult) =>
+      r.success && r.alreadyInAlbum !== true);
     if (sandboxSuccesses.length > 0) {
       onProgress({
         phase: 'saving', currentIndex: batch.length, totalCount: batch.length,
@@ -1783,7 +1828,12 @@ export class CameraService {
           filename: photo.filename,
           size: photo.size,
           localPath: galleryUri,
-          downloadDate: new Date().toISOString()
+          downloadDate: new Date().toISOString(),
+          // 相册里的照片如果读不到 EXIF（模拟相机 / 个别相机裁剪掉 Make），
+          // 「下载后再编辑边框」至少还有相机自己上报的厂商型号与拍摄时间兜底。
+          cameraMake: this.deviceManufacturer,
+          cameraModel: this.cameraName,
+          captureDate: photo.captureDate !== undefined ? photo.captureDate : ''
         };
         // 每成功一张就写 journal；整批结束再压缩成快照。
         this.addDownloadRecord(record);
@@ -2166,6 +2216,522 @@ export class CameraService {
     return galleryUris;
   }
 
+  /**
+   * 把处理后的图片（边框合成结果等）保存到系统相册。
+   *
+   * 与 `moveToGallery` 的区别：这里没有下载记录，只做「临时文件 → 相册」的
+   * 一次性写入，文件名由调用方给定（不再加相机名前缀）。临时文件无论成败都删。
+   *
+   * `existingUri` 非空时**覆盖同一个资产**：应用通过 `showAssetsCreationDialog`
+   * 创建的资产默认带永久写权限，直接打开 URI 写入即可，不需要申请
+   * `WRITE_IMAGEVIDEO`。修改已有边框时相册里不会多出「照片(1)」。
+   * 覆盖失败（资产被删 / 权限失效）才退回弹窗另存，至少不丢这次导出。
+   *
+   * 保存进图库的资产由应用创建，系统图库会把它归到「来自应用」下以应用名命名的
+   * 来源相册（本项目是「走走拍拍」）——三方应用不能自建 / 命名系统用户相册
+   * （`WRITE_IMAGEVIDEO` 是受控权限），这一步只能交给系统。
+   */
+  async saveImageToGallery(bytes: ArrayBuffer, title: string,
+    context: common.UIAbilityContext, existingUri: string = ''): Promise<GallerySaveResult> {
+    const tmpPath = `${context.cacheDir}/processed_${Date.now()}.jpg`;
+    const tmpUri = fileUri.getUriFromPath(tmpPath);
+    try {
+      const file = fileIo.openSync(tmpPath,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        await fileIo.write(file.fd, bytes);
+      } finally {
+        fileIo.closeSync(file);
+      }
+
+      if (existingUri !== '') {
+        try {
+          const src = fileIo.openSync(tmpUri, fileIo.OpenMode.READ_ONLY);
+          const dst = fileIo.openSync(existingUri,
+            fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+          try {
+            await fileIo.copyFile(src.fd, dst.fd);
+          } finally {
+            fileIo.closeSync(src);
+            fileIo.closeSync(dst);
+          }
+          this.log.add(`覆盖相册成片: ${title}.jpg`);
+          return new GallerySaveResult(true, existingUri, true);
+        } catch (err) {
+          this.log.add(`覆盖相册成片失败，改为另存: ${JSON.stringify(err)}`);
+        }
+      }
+
+      const phAccessHelper = photoAccessHelper.getPhotoAccessHelper(context);
+      const config: photoAccessHelper.PhotoCreationConfig = {
+        title: title,
+        fileNameExtension: 'jpg',
+        photoType: photoAccessHelper.PhotoType.IMAGE
+      };
+      const desFileUris = await phAccessHelper.showAssetsCreationDialog([tmpUri], [config]);
+      if (desFileUris.length === 0) {
+        this.log.add('用户取消保存处理后图片');
+        return new GallerySaveResult(false, '', false);
+      }
+      const src = fileIo.openSync(tmpUri, fileIo.OpenMode.READ_ONLY);
+      const des = fileIo.openSync(desFileUris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE);
+      try {
+        await fileIo.copyFile(src.fd, des.fd);
+      } finally {
+        fileIo.closeSync(src);
+        fileIo.closeSync(des);
+      }
+      this.log.add(`保存处理后图片: ${title}.jpg`);
+      return new GallerySaveResult(true, desFileUris[0], false);
+    } catch (err) {
+      this.log.add(`保存处理后图片失败: ${JSON.stringify(err)}`);
+      return new GallerySaveResult(false, '', false);
+    } finally {
+      try {
+        fileIo.unlink(tmpPath);
+      } catch (_e) {
+        // best effort
+      }
+    }
+  }
+
+  /**
+   * 同时保存「原图 + 边框成片」。
+   *
+   * 用于「这张照片还没下载，但用户直接加了边框」：只存成片的话，原图不在图库、
+   * 下载注册表里也没有记录，之后就没法再改边框了。所以保存边框时一并把原图
+   * 存进图库（同一个系统确认框，一次确认两张），再由调用方写下载记录。
+   *
+   * 原图在落盘前按拍摄时间补一次 GPS，和正常下载链路保持一致；成片是重新
+   * 编码的 JPEG，不带 GPS。
+   */
+  async saveImagesWithOriginal(originalBytes: Uint8Array, borderBytes: ArrayBuffer,
+    originalTitle: string, borderTitle: string, captureDate: string,
+    context: common.UIAbilityContext): Promise<GalleryPairSaveResult> {
+    const stamp = Date.now();
+    const originalPath = `${context.cacheDir}/source_${stamp}.jpg`;
+    const borderPath = `${context.cacheDir}/border_${stamp}.jpg`;
+    const originalUri = fileUri.getUriFromPath(originalPath);
+    const borderUri = fileUri.getUriFromPath(borderPath);
+    try {
+      const originalBuf = originalBytes.buffer.slice(
+        originalBytes.byteOffset, originalBytes.byteOffset + originalBytes.byteLength) as ArrayBuffer;
+      await this.writeTempFile(originalPath, originalBuf);
+      if (captureDate !== '') {
+        try {
+          const gps = GpsRecorder.getInstance().findClosest(captureDate);
+          if (gps !== null) {
+            await ExifGeotagger.applyGps(originalPath, gps);
+          }
+        } catch (_e) {
+          // GPS 写入失败不影响保存原图
+        }
+      }
+      await this.writeTempFile(borderPath, borderBytes);
+
+      const phAccessHelper = photoAccessHelper.getPhotoAccessHelper(context);
+      const configs: photoAccessHelper.PhotoCreationConfig[] = [
+        { title: originalTitle, fileNameExtension: 'jpg', photoType: photoAccessHelper.PhotoType.IMAGE },
+        { title: borderTitle, fileNameExtension: 'jpg', photoType: photoAccessHelper.PhotoType.IMAGE }
+      ];
+      const desFileUris = await phAccessHelper.showAssetsCreationDialog(
+        [originalUri, borderUri], configs);
+      if (desFileUris.length < 2) {
+        this.log.add(`用户取消保存原图 + 成片（返回 ${desFileUris.length} 个 URI）`);
+        return new GalleryPairSaveResult(false, '', '');
+      }
+      await this.copyToMedia(originalUri, desFileUris[0]);
+      await this.copyToMedia(borderUri, desFileUris[1]);
+      this.log.add(`保存原图 + 成片: ${originalTitle}.jpg / ${borderTitle}.jpg`);
+      return new GalleryPairSaveResult(true, desFileUris[0], desFileUris[1]);
+    } catch (err) {
+      this.log.add(`保存原图 + 成片失败: ${JSON.stringify(err)}`);
+      return new GalleryPairSaveResult(false, '', '');
+    } finally {
+      try { fileIo.unlink(originalPath); } catch (_e) { /* best effort */ }
+      try { fileIo.unlink(borderPath); } catch (_e) { /* best effort */ }
+    }
+  }
+
+  /**
+   * 只覆盖已有图库资产，不弹新建确认框。
+   *
+   * 用于「移除边框」：把成片资产覆盖成无边框原图。资产不存在或没有写权限时
+   * 返回 false，调用方不能退回 dialog——那会新建一张，等于没有移除。
+   */
+  async overwriteGalleryAsset(bytes: ArrayBuffer, existingUri: string,
+    context: common.UIAbilityContext): Promise<boolean> {
+    if (existingUri === '') {
+      return false;
+    }
+    const tmpPath = `${context.cacheDir}/overwrite_${Date.now()}.jpg`;
+    const tmpUri = fileUri.getUriFromPath(tmpPath);
+    try {
+      await this.writeTempFile(tmpPath, bytes);
+      await this.copyToMedia(tmpUri, existingUri);
+      return true;
+    } catch (err) {
+      this.log.add(`覆盖图库资产失败: ${JSON.stringify(err)}`);
+      return false;
+    } finally {
+      try { fileIo.unlink(tmpPath); } catch (_e) { /* best effort */ }
+    }
+  }
+
+  private async writeTempFile(path: string, bytes: ArrayBuffer): Promise<void> {
+    const file = fileIo.openSync(path,
+      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    try {
+      await fileIo.write(file.fd, bytes);
+    } finally {
+      fileIo.closeSync(file);
+    }
+  }
+
+  private async copyToMedia(srcUri: string, destUri: string): Promise<void> {
+    const src = fileIo.openSync(srcUri, fileIo.OpenMode.READ_ONLY);
+    const des = fileIo.openSync(destUri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE);
+    try {
+      await fileIo.copyFile(src.fd, des.fd);
+    } finally {
+      fileIo.closeSync(src);
+      fileIo.closeSync(des);
+    }
+  }
+
+  /**
+   * 给「保存边框时顺带存下来的原图」补一条下载记录。
+   *
+   * 键与正常下载一致（相机身份 + 文件名 + 大小），所以之后从预览器打开同一张
+   * 照片、或在「已下载照片」里点开，都能找到同一条记录与同一份边框快照。
+   */
+  async recordSavedOriginal(galleryUri: string, filename: string, size: number,
+    captureDate: string): Promise<string> {
+    const key = this.makeDownloadKey(filename, size);
+    const existing = this.downloadRegistry.get(key);
+    if (existing !== undefined) {
+      existing.localPath = galleryUri;
+      existing.missingSince = undefined;
+      existing.cameraMake = this.deviceManufacturer;
+      existing.cameraModel = this.cameraName;
+      existing.captureDate = captureDate;
+      this.appendRegistryRecord(existing);
+    } else {
+      const record: DownloadRecord = {
+        key: key,
+        cameraId: this.cameraIdentity,
+        filename: filename,
+        size: size,
+        localPath: galleryUri,
+        downloadDate: new Date().toISOString(),
+        cameraMake: this.deviceManufacturer,
+        cameraModel: this.cameraName,
+        captureDate: captureDate
+      };
+      this.addDownloadRecord(record);
+    }
+    await this.compactRegistry();
+    return key;
+  }
+
+  /** 系统图库资产的 URI（应用自己保存的）。本地沙箱 URI / 路径不是。 */
+  isAlbumUri(uri: string): boolean {
+    return uri.startsWith('file://media/');
+  }
+
+  /**
+   * 记录里的原图当前是否真的在系统相册。
+   *
+   * `missingSince` 表示图库已经找不到这张资产（通常进了「最近删除」）。
+   * 这种记录只能用于恢复绿点，不能当作「已下载」拦截重新下载——原图 URI
+   * 已经打不开，用户再次点下载时应该走正常下载/重新入相册的链路。
+   */
+  isRecordOriginalInAlbum(record: DownloadRecord): boolean {
+    return record.missingSince === undefined && this.isAlbumUri(record.localPath);
+  }
+
+  /**
+   * 把原图先存进应用沙箱（不写系统相册）。
+   *
+   * 用户「没下载就直接加边框」时用：原图是应用内两版预览 / 后续下载的源。
+   * 文件名用 UUID，避免同名覆盖；目录固定 filesDir/border_sources。
+   */
+  async saveOriginalToApp(bytes: Uint8Array, filename: string,
+    context: common.UIAbilityContext): Promise<LocalPhotoFile | null> {
+    try {
+      const dir = `${context.filesDir}/border_sources`;
+      try {
+        await fileIo.mkdir(dir, true);
+      } catch (_e) {
+        // 目录已存在（EEXIST）时继续写
+      }
+      const ext = this.getFileExtension(filename) || 'jpg';
+      const path = `${dir}/${util.generateRandomUUID()}.${ext}`;
+      const buf = bytes.buffer.slice(
+        bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      await this.writeTempFile(path, buf);
+      return new LocalPhotoFile(fileUri.getUriFromPath(path), path);
+    } catch (err) {
+      this.log.add(`保存原图到应用失败: ${JSON.stringify(err)}`);
+      return null;
+    }
+  }
+
+  /** 给应用本地的原图建一条下载记录（键与正常下载同源）。 */
+  async recordSavedOriginalLocal(uri: string, localPath: string, filename: string,
+    size: number, captureDate: string): Promise<string> {
+    const key = this.makeDownloadKey(filename, size);
+    const existing = this.downloadRegistry.get(key);
+    if (existing !== undefined) {
+      existing.localPath = uri;
+      existing.localSourcePath = localPath;
+      existing.missingSince = undefined;
+      existing.cameraMake = this.deviceManufacturer;
+      existing.cameraModel = this.cameraName;
+      existing.captureDate = captureDate;
+      this.appendRegistryRecord(existing);
+    } else {
+      const record: DownloadRecord = {
+        key: key,
+        cameraId: this.cameraIdentity,
+        filename: filename,
+        size: size,
+        localPath: uri,
+        localSourcePath: localPath,
+        downloadDate: new Date().toISOString(),
+        cameraMake: this.deviceManufacturer,
+        cameraModel: this.cameraName,
+        captureDate: captureDate
+      };
+      this.addDownloadRecord(record);
+    }
+    await this.compactRegistry();
+    return key;
+  }
+
+  /**
+   * 原图已经写进系统相册：把记录的源换成相册 URI，并删掉应用本地那份。
+   * 返回 true 表示记录已更新。
+   */
+  async markRecordOriginalInAlbum(key: string, galleryUri: string): Promise<void> {
+    const record = this.downloadRegistry.get(key);
+    if (record === undefined) {
+      return;
+    }
+    const localPath = record.localSourcePath;
+    record.localPath = galleryUri;
+    record.localSourcePath = undefined;
+    record.missingSince = undefined;
+    this.appendRegistryRecord(record);
+    await this.compactRegistry();
+    if (localPath !== undefined && localPath !== '') {
+      try { await fileIo.unlink(localPath); } catch (_e) { /* best effort */ }
+    }
+  }
+
+  /** 边框成片已写进系统相册：只更新 URI。 */
+  async setDownloadBorderUri(key: string, borderUri: string): Promise<void> {
+    const record = this.downloadRegistry.get(key);
+    if (record === undefined) {
+      return;
+    }
+    record.borderUri = borderUri;
+    this.appendRegistryRecord(record);
+    await this.compactRegistry();
+  }
+
+  // ========== 已下载照片：读取 / 解码 / 边框快照 ==========
+
+  /**
+   * 读取系统图库里**本应用保存的**一张图片的原始字节。
+   *
+   * 应用对自己保存的资产默认有读权限；个别情况下 URI 授权只剩写权限，
+   * 用 `requestPhotoUrisReadPermission` 补一次读授权后重试。只用于下载记录里
+   * 的 URI，不遍历图库，所以不需要 `READ_IMAGEVIDEO` 受控权限。
+   */
+  async readImageBytes(uri: string): Promise<Uint8Array | null> {
+    const direct = await this.readUriBytesOnce(uri);
+    if (direct !== null) {
+      return direct;
+    }
+    return this.readUriBytesWithReadGrant(uri);
+  }
+
+  private async readUriBytesOnce(uri: string): Promise<Uint8Array | null> {
+    if (uri === '') {
+      return null;
+    }
+    try {
+      const file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+      try {
+        const stat = await fileIo.stat(file.fd);
+        if (stat.size <= 0) {
+          return null;
+        }
+        const buffer = new ArrayBuffer(stat.size);
+        const read = await fileIo.read(file.fd, buffer);
+        if (read <= 0) {
+          return null;
+        }
+        return new Uint8Array(buffer, 0, read);
+      } finally {
+        fileIo.closeSync(file);
+      }
+    } catch (err) {
+      const code = (err as BusinessError).code;
+      this.log.add(`读取相册照片失败: code=${code} uri=${uri}`);
+      return null;
+    }
+  }
+
+  private async readUriBytesWithReadGrant(uri: string): Promise<Uint8Array | null> {
+    if (uri === '' || this.context === null) {
+      return null;
+    }
+    try {
+      const helper = photoAccessHelper.getPhotoAccessHelper(this.context);
+      const granted = await helper.requestPhotoUrisReadPermission([uri]);
+      if (granted.length === 0) {
+        return null;
+      }
+      return this.readUriBytesOnce(uri);
+    } catch (err) {
+      this.log.add(`申请相册照片读权限失败: ${JSON.stringify(err)}`);
+      return null;
+    }
+  }
+
+  /**
+   * 解码相册照片字节：与 `loadFullPhoto` 同一条 EXIF 方向 + TaskPool 管线，
+   * 只是数据来源从 PTP 换成了本地文件。
+   */
+  async decodeImageBytes(bytes: Uint8Array, maxEdge: number): Promise<DecodedPhotoResult | null> {
+    try {
+      const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      const orient = await this.orientationOf(data);
+      const task = new taskpool.Task(
+        decodeFullPhotoTask,
+        data,
+        orient.rotate,
+        orient.flipH,
+        orient.flipV,
+        maxEdge
+      );
+      const pixelMap = await taskpool.execute(task) as image.PixelMap;
+      const info = await pixelMap.getImageInfo();
+      return new DecodedPhotoResult(pixelMap, info.size.width, info.size.height);
+    } catch (err) {
+      this.log.add(`相册照片解码失败: ${JSON.stringify(err)}`);
+      return null;
+    }
+  }
+
+  /** 按键查下载记录；已下载照片页与边框编辑页共用。 */
+  getDownloadRecord(key: string): DownloadRecord | null {
+    const record = this.downloadRegistry.get(key);
+    return record !== undefined ? record : null;
+  }
+
+  /** 当前相机下按文件名 + 大小找下载记录（兼容旧键）。 */
+  findDownloadRecordByPhoto(filename: string, size: number): DownloadRecord | null {
+    return this.findDownloadRecord(filename, size);
+  }
+
+  /**
+   * 已下载照片列表：按下载时间倒序，排除已从图库删除的记录。
+   *
+   * **返回的是浅拷贝**：注册表里的记录是原地改字段的普通对象，直接交给 Repeat
+   * 时对象身份不变，清掉边框后行不会重建；每次刷新给一份新对象，页面才能看到
+   * 「已加边框 → 未加边框」这类字段变化。调用方只读，不要拿它改注册表。
+   */
+  getDownloadRecords(): DownloadRecord[] {
+    const list: DownloadRecord[] = [];
+    this.downloadRegistry.forEach((record: DownloadRecord) => {
+      if (record.missingSince === undefined) {
+        list.push(this.cloneDownloadRecord(record));
+      }
+    });
+    list.sort((a: DownloadRecord, b: DownloadRecord): number => {
+      if (a.downloadDate === b.downloadDate) {
+        return 0;
+      }
+      return a.downloadDate < b.downloadDate ? 1 : -1;
+    });
+    return list;
+  }
+
+  /**
+   * 相册里可展示的照片数量（排除已从图库删除的记录）。
+   *
+   * 标题栏每一帧都会读它，不能像 `getDownloadRecords()` 那样克隆整份列表；
+   * 这里只数记录数，注册表最多 5 万条，遍历一次是纯数字循环。
+   */
+  getDownloadRecordCount(): number {
+    let count = 0;
+    this.downloadRegistry.forEach((record: DownloadRecord) => {
+      if (record.missingSince === undefined) {
+        count++;
+      }
+    });
+    return count;
+  }
+
+  /**
+   * 清掉一张下载照片的边框状态。
+   *
+   * 成片资产本身由调用方先覆盖成无边框的原图；这里只删除记录里的快照与 URI，
+   * 「已下载照片」会回到「未加边框」，之后再加边框会新建一张成片。
+   */
+  async clearDownloadBorder(key: string): Promise<void> {
+    const record = this.downloadRegistry.get(key);
+    if (record === undefined) {
+      return;
+    }
+    record.border = undefined;
+    record.borderUri = undefined;
+    this.appendRegistryRecord(record);
+    await this.compactRegistry();
+  }
+
+  private cloneDownloadRecord(record: DownloadRecord): DownloadRecord {
+    const copy: DownloadRecord = {
+      key: record.key,
+      cameraId: record.cameraId,
+      filename: record.filename,
+      size: record.size,
+      localPath: record.localPath,
+      downloadDate: record.downloadDate,
+      missingSince: record.missingSince,
+      cameraMake: record.cameraMake,
+      cameraModel: record.cameraModel,
+      captureDate: record.captureDate,
+      border: record.border,
+      borderUri: record.borderUri,
+      localSourcePath: record.localSourcePath
+    };
+    return copy;
+  }
+
+  /**
+   * 下载照片的边框快照写回注册表（journal + 快照，重启不丢）。
+   *
+   * `borderUri` 只在明确需要改「系统相册成片」时传：不传就保留原值，
+   * 普通保存只更新参数，不会把用户之前存过相册的边框 URI 冲掉。
+   */
+  async updateDownloadBorder(key: string, borderJson: string,
+    borderUri?: string): Promise<void> {
+    const record = this.downloadRegistry.get(key);
+    if (record === undefined) {
+      return;
+    }
+    record.border = borderJson;
+    if (borderUri !== undefined) {
+      record.borderUri = borderUri;
+    }
+    this.appendRegistryRecord(record);
+    await this.compactRegistry();
+  }
+
   private sanitizeCameraName(name: string): string {
     if (!name) return '';
     return name.replace(/[\\/:*?"<>| ]/g, '_').substring(0, 32);
@@ -2443,6 +3009,29 @@ export class CameraService {
 
   private addDownloadRecord(record: DownloadRecord): void {
     // 从「最近删除」恢复后重新下载同一张时，覆盖旧记录的 URI 与缺失标记。
+    // 边框参数不随原图重建：重新下载只换了原图 URI，用户之前调好的边框
+    // 配置（以及成片 URI）必须保留，否则「原图 + 边框」会悄悄退回无边框。
+    const previous = this.downloadRegistry.get(record.key);
+    if (previous !== undefined) {
+      if (record.border === undefined) {
+        record.border = previous.border;
+      }
+      if (record.borderUri === undefined) {
+        record.borderUri = previous.borderUri;
+      }
+      if ((record.cameraMake === undefined || record.cameraMake === '') &&
+          previous.cameraMake !== undefined) {
+        record.cameraMake = previous.cameraMake;
+      }
+      if ((record.cameraModel === undefined || record.cameraModel === '') &&
+          previous.cameraModel !== undefined) {
+        record.cameraModel = previous.cameraModel;
+      }
+      if ((record.captureDate === undefined || record.captureDate === '') &&
+          previous.captureDate !== undefined) {
+        record.captureDate = previous.captureDate;
+      }
+    }
     this.appendRegistryRecord(record);
   }
 
@@ -7022,6 +7611,31 @@ export class CameraService {
   }
 
   /**
+   * 从 JPEG 字节里读 EXIF 方向。
+   *
+   * PTP 原图与「已下载照片」共用：前者还要按 handle 缓存，后者每次现读。
+   * 读不到就按不旋转处理，不让方向信息阻塞整张图的解码。
+   */
+  private async orientationOf(data: ArrayBuffer): Promise<OrientationTransform> {
+    let imgSrc: image.ImageSource | null = null;
+    try {
+      imgSrc = image.createImageSource(data);
+      const orientation = await imgSrc.getImageProperty(image.PropertyKey.ORIENTATION);
+      return CameraService.mapExifOrientation(orientation);
+    } catch (_e) {
+      return new OrientationTransform(0, false, false);
+    } finally {
+      if (imgSrc !== null) {
+        try {
+          imgSrc.release();
+        } catch (_e2) {
+          // ignore
+        }
+      }
+    }
+  }
+
+  /**
    * Read EXIF orientation from full photo data. Unlike thumbnails, full-resolution
    * camera files (JPEG/RAW) contain EXIF metadata with the Orientation tag.
    * Falls back to cached orientation (from a prior thumbnail decode) if available.
@@ -7034,23 +7648,11 @@ export class CameraService {
         return cached;
       }
     }
-    try {
-      const imgSrc = image.createImageSource(data);
-      const orientation = await imgSrc.getImageProperty(image.PropertyKey.ORIENTATION);
-      imgSrc.release();
-      hilog.info(DOMAIN, TAG, `[ORIENT] full res handle=0x%{public}s raw="%{public}s"`,
-        handle.toString(16), orientation);
-      const result = CameraService.mapExifOrientation(orientation);
-      this.orientationMap.set(handle, result);
-      return result;
-    } catch (err) {
-      hilog.error(DOMAIN, TAG, `[ORIENT] full res FAIL handle=0x%{public}s err=%{public}s`,
-        handle.toString(16), JSON.stringify(err));
-      // Fallback: use cached value or default
-      const result = new OrientationTransform(0, false, false);
-      this.orientationMap.set(handle, result);
-      return result;
-    }
+    const result = await this.orientationOf(data);
+    hilog.info(DOMAIN, TAG, `[ORIENT] full res handle=0x%{public}s result=%{public}d/%{public}s/%{public}s`,
+      handle.toString(16), result.rotate, result.flipH.toString(), result.flipV.toString());
+    this.orientationMap.set(handle, result);
+    return result;
   }
 
   private addToCache(handle: number, data: Uint8Array): void {

@@ -49,6 +49,11 @@
       "name": "NikonCloudPage",
       "pageSourceFile": "src/main/ets/pages/NikonCloudPage.ets",
       "buildFunction": "NikonCloudPageBuilder"
+    },
+    {
+      "name": "BorderEditorPage",
+      "pageSourceFile": "src/main/ets/pages/BorderEditorPage.ets",
+      "buildFunction": "BorderEditorPageBuilder"
     }
   ]
 }

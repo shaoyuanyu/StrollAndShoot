@@ -2,6 +2,8 @@ import { ConfigurationConstant, bundleManager, common, Want } from '@kit.Ability
 import { i18n } from '@kit.LocalizationKit';
 import { SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
 import { SettingsStore } from '../model/SettingsStore';
+import { PhotographerStore } from '../model/PhotographerStore';
+import { DownloadActionStore, DOWNLOAD_ACTION_ORIGINAL, DOWNLOAD_ACTION_BOTH } from '../model/DownloadActionStore';
 import { LanguageStore } from '../model/LanguageStore';
 import { StandeePreferenceStore } from '../model/StandeePreferenceStore';
 import { CameraService } from '../services/CameraService';
@@ -18,6 +20,9 @@ import { CardShadow, ControlHeight, FontSize, IconSize, Radius, RowHeight, pillR
 import { GlassEffect } from '../utils/GlassEffect';
 import { ThemeColor, ThemeOption } from '../utils/ThemeColor';
 import { ThemeColorStore } from '../model/ThemeColorStore';
+
+/** 拍摄人姓名的最大长度（vp 无关，按字符数）：够放常见中英文姓名，又不至于撑破说明行。 */
+const PHOTOGRAPHER_MAX_LEN = 20;
 
 /** 深色模式下拉的取值顺序，与 DARK_OPTIONS 一一对应。 */
 const DARK_VALUES: number[] = [
@@ -44,6 +49,13 @@ const DISPLAY_VALUES: string[] = ['content_first', 'file_first'];
 const DISPLAY_OPTIONS: SelectOption[] = [
   { value: $r('app.string.settings_display_content_first') },
   { value: $r('app.string.settings_display_file_first') }
+];
+
+/** 下载按钮短按 / 长按的动作。两项必须不同（store 会交换另一项）。 */
+const DOWNLOAD_ACTION_VALUES: string[] = [DOWNLOAD_ACTION_ORIGINAL, DOWNLOAD_ACTION_BOTH];
+const DOWNLOAD_ACTION_OPTIONS: SelectOption[] = [
+  { value: $r('app.string.download_action_original') },
+  { value: $r('app.string.download_action_both') }
 ];
 
 /** 语言下拉的取值顺序，与 LANGUAGE_OPTIONS 一一对应。 */
@@ -147,6 +159,13 @@ export struct SettingsPage {
   @Local svc: CameraService = CameraService.getInstance();
   /** 已配对相机（多相机仓库）：设置页只显示台数，详情在「已配对相机」页。 */
   @Local cameraStore: SavedCameraStore = SavedCameraStore.getInstance();
+  /** 拍摄人姓名（署名）；单独 PersistenceV2 key，不并进 SettingsStore。 */
+  @Local photographer: PhotographerStore = PhotographerStore.getInstance();
+  /** 下载按钮短按 / 长按行为（单独 PersistenceV2 key）。 */
+  @Local downloadActions: DownloadActionStore = DownloadActionStore.getInstance();
+  /** 「拍摄人」半模态的输入框草稿与开关：取消时不写回设置。 */
+  @Local photographerInput: string = '';
+  @Local photographerSheetOpen: boolean = false;
 
   aboutToAppear(): void {
     try {
@@ -397,6 +416,10 @@ export struct SettingsPage {
     return this.settings.displayMode === 'content_first' ? 0 : 1;
   }
 
+  private downloadActionIndex(action: string): number {
+    return action === DOWNLOAD_ACTION_BOTH ? 1 : 0;
+  }
+
   /** 已记录条数 + 保留策略清理条数；条数用复数资源，英文下不会出现 "1 records"。 */
   private gpsRecordText(): string {
     const count = this.gps.displayRecordCount();
@@ -407,6 +430,97 @@ export struct SettingsPage {
         L10n.plural('record_count', this.gps.trimmedRecords, this.gps.trimmedRecords));
     }
     return text;
+  }
+
+  private openPhotographerSheet(): void {
+    this.photographerInput = this.photographer.name;
+    this.photographerSheetOpen = true;
+  }
+
+  /** 保存：去掉首尾空格；清空即「不显示拍摄人」（边框面板里那一行也会跟着消失）。 */
+  private savePhotographer(): void {
+    this.photographer.name = this.photographerInput.trim();
+    this.photographerSheetOpen = false;
+  }
+
+  private photographerSubtitle(): ResourceStr {
+    return this.photographer.name !== ''
+      ? this.photographer.name
+      : $r('app.string.settings_photographer_unset');
+  }
+
+  private photographerSheetOptions(): SheetOptions {
+    const opts: SheetOptions = {
+      height: SheetSize.FIT_CONTENT,
+      preferType: SheetType.BOTTOM,
+      dragBar: true,
+      showClose: true,
+      title: { title: $r('app.string.settings_photographer') },
+      keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL
+    };
+    // 与「指定相机 IP」同一个写法：开材质就别再设 backgroundColor，否则会盖掉。
+    if (GlassEffect.isEnabled()) {
+      opts.systemMaterial = GlassEffect.material(new uiMaterial.ImmersiveMaterial({
+        style: uiMaterial.ImmersiveStyle.THICK
+      }));
+    } else {
+      opts.backgroundColor = $r('app.color.bg_surface');
+    }
+    return opts;
+  }
+
+  /**
+   * 「拍摄人」半模态：一句说明 + 输入框 + 保存。
+   *
+   * 输入框与按钮同一行是键盘避让的关键（见 CameraPage.IpSheet 的注释）；
+   * 标题、关闭按钮由系统标题区承担，内容区不重复。
+   */
+  @Builder
+  PhotographerSheet() {
+    Column({ space: 12 }) {
+      Text($r('app.string.settings_photographer_hint'))
+        .fontSize(FontSize.Caption)
+        .lineHeight(18)
+        .fontColor($r('app.color.text_secondary'))
+        .width('100%')
+
+      Row({ space: 8 }) {
+        TextInput({
+          placeholder: $r('app.string.settings_photographer_placeholder'),
+          text: this.photographerInput
+        })
+          .layoutWeight(1)
+          .height(48)
+          .fontSize(FontSize.Body)
+          .fontColor($r('app.color.text_primary'))
+          .placeholderFont({ size: FontSize.Body })
+          .placeholderColor($r('app.color.text_tertiary'))
+          .caretColor(ThemeColor.fill())
+          .maxLength(PHOTOGRAPHER_MAX_LEN)
+          .borderRadius(Radius.Chip)
+          .backgroundColor($r('app.color.filter_chip_bg'))
+          .border({ width: 0.5, color: $r('app.color.card_border') })
+          .padding({ left: 12, right: 12 })
+          .enterKeyType(EnterKeyType.Done)
+          .onChange((value: string) => { this.photographerInput = value; })
+          .onSubmit(() => { this.savePhotographer(); })
+
+        Button($r('app.string.settings_photographer_save'))
+          .height(48)
+          .padding({ left: 18, right: 18 })
+          .fontSize(FontSize.Body)
+          .fontWeight(FontWeight.Medium)
+          .borderRadius(pillRadius(48))
+          .backgroundColor(ThemeColor.fill())
+          .fontColor(ThemeColor.onFill())
+          .onClick(() => { this.savePhotographer(); })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 4, bottom: 20 })
+    .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -657,6 +771,68 @@ export struct SettingsPage {
               .onChange((on: boolean) => { this.staHotspotPref.check = on; })
           }
           .width('100%').constraintSize({ minHeight: RowHeight.Double })
+        }
+        .width('100%').padding({ left: 16, right: 16 })
+        .backgroundColor($r('app.color.bg_surface'))
+        .borderRadius(Radius.Card)
+        .shadow(CardShadow)
+
+        // ---- 照片 ----
+        // 拍摄人是「我的身份」，不是某张照片的属性：一次填在这里，边框的说明文字
+        // 里当署名用（画册 / 拍立得 / 模糊都能显示，开关在边框编辑页）。
+        this.GroupTitle($r('app.string.settings_section_photo'))
+        Row({ space: 8 }) {
+          Column({ space: 2 }) {
+            Text($r('app.string.settings_photographer'))
+              .fontSize(FontSize.CardTitle)
+              .fontColor($r('app.color.text_primary'))
+              .alignSelf(ItemAlign.Start)
+            Text(this.photographerSubtitle())
+              .fontSize(FontSize.Caption)
+              .fontColor(this.photographer.name !== ''
+                ? $r('app.color.text_secondary')
+                : $r('app.color.text_tertiary'))
+              .alignSelf(ItemAlign.Start)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+
+          SymbolGlyph($r('sys.symbol.chevron_right'))
+            .fontSize(IconSize.Body)
+            .fontColor([$r('app.color.text_tertiary')])
+        }
+        .width('100%').height(RowHeight.Double).padding({ left: 16, right: 16 })
+        .backgroundColor($r('app.color.bg_surface'))
+        .borderRadius(Radius.Card)
+        .shadow(CardShadow)
+        .onClick(() => { this.openPhotographerSheet(); })
+
+        // 下载按钮的短按 / 长按：默认短按只存原图、长按原图 + 边框；
+        // 两项必须不同，store 会自动交换另一项。
+        Column() {
+          SettingSelectRow({
+            label: $r('app.string.settings_download_short'),
+            options: DOWNLOAD_ACTION_OPTIONS,
+            selectedIndex: this.downloadActionIndex(this.downloadActions.shortAction),
+            onSelect: (index: number) => {
+              const v = DOWNLOAD_ACTION_VALUES[index];
+              if (v !== undefined) {
+                this.downloadActions.setShort(v);
+              }
+            }
+          })
+          SettingSelectRow({
+            label: $r('app.string.settings_download_long'),
+            options: DOWNLOAD_ACTION_OPTIONS,
+            selectedIndex: this.downloadActionIndex(this.downloadActions.longAction),
+            last: true,
+            onSelect: (index: number) => {
+              const v = DOWNLOAD_ACTION_VALUES[index];
+              if (v !== undefined) {
+                this.downloadActions.setLong(v);
+              }
+            }
+          })
         }
         .width('100%').padding({ left: 16, right: 16 })
         .backgroundColor($r('app.color.bg_surface'))
@@ -965,6 +1141,7 @@ export struct SettingsPage {
     .align(Alignment.Top)
     // 标题栏浮在内容之上，首屏内容按其高度内缩；滚动时从标题栏下方穿过
     .contentStartOffset(titleBarTotalVp())
+    .bindSheet($$this.photographerSheetOpen, this.PhotographerSheet(), this.photographerSheetOptions())
   }
 }
 
