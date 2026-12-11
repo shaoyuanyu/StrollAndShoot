@@ -23,7 +23,13 @@ export class TransferNotice {
   private static authorized: boolean | null = null;
   private static lastPercent: number = -1;
   private static lastAt: number = 0;
-  private static visible: boolean = false;
+  /**
+   * 取消代数。`cancel()` 每次递增；正在等授权 / 等 publish 返回的 `update()`
+   * 在 await 之后发现代数变了就放弃发布，已经发出去的补一次撤除。
+   *
+   * 没有这道闸，一次迟到的 publish 会让用户刚划掉的通知「自己冒回来」。
+   */
+  private static epoch: number = 0;
 
   private static async ensureAuthorized(context: common.UIAbilityContext): Promise<boolean> {
     if (TransferNotice.authorized !== null) {
@@ -61,7 +67,12 @@ export class TransferNotice {
     if (now - TransferNotice.lastAt < MIN_INTERVAL_MS) {
       return;
     }
+    const epoch = TransferNotice.epoch;
     if (!await TransferNotice.ensureAuthorized(context)) {
+      return;
+    }
+    // 首次授权要弹系统对话框，可能停留很久；等回来时传输可能已经结束并 cancel 过。
+    if (epoch !== TransferNotice.epoch) {
       return;
     }
     TransferNotice.lastPercent = p;
@@ -88,26 +99,33 @@ export class TransferNotice {
         }
       };
       await notificationManager.publish(request);
-      TransferNotice.visible = true;
+      if (epoch !== TransferNotice.epoch) {
+        // publish 与 cancel 撞上了：刚发出去的那条要再撤一次，否则它会留在通知栏。
+        await TransferNotice.cancel();
+        return;
+      }
     } catch (err) {
       const e = err as BusinessError;
       hilogUnavailable(e.message);
     }
   }
 
-  /** 传输结束：撤掉进度通知。 */
+  /**
+   * 传输结束：撤掉进度通知。
+   *
+   * **不看进程内状态**：上一版靠一个 `visible` 布尔决定要不要调系统 `cancel`，但
+   * 进程重启后它是空的，上一轮通知还留在通知栏里。现在无条件取消，启动时也会调
+   * 一次做残留清理；通知本来就不存在时系统返回 1600007，忽略即可。
+   */
   static async cancel(): Promise<void> {
-    if (!TransferNotice.visible) {
-      return;
-    }
+    TransferNotice.epoch++;
+    TransferNotice.lastPercent = -1;
+    TransferNotice.lastAt = 0;
     try {
       await notificationManager.cancel(NOTICE_ID);
     } catch (_e) {
-      // 通知已经被用户划掉时 cancel 会报错，忽略即可
+      // 通知已经被用户划掉 / 没授权 / 从未发布：都无需处理
     }
-    TransferNotice.visible = false;
-    TransferNotice.lastPercent = -1;
-    TransferNotice.lastAt = 0;
   }
 }
 

@@ -89,17 +89,19 @@ NavDestination，标签页容器。持有标签状态、下载进度、已下载
 
 官方图库在多选态的每个日期标题 **右侧** 放一个 20vp 圆形勾选（不是「全选当天」文字胶囊）。三态：未选 = 空心细圈（`text_tertiary` 1.5vp）、部分选中 = 实心蓝 + 白色横线、全选 = 实心蓝 + 白勾；热区用 `responseRegion` 扩到 44vp。点击调 `toggleSelectDate(dateKey)` 整组切换。
 
-#### 拖拽多选（REQ-001，2026-11-09）
+#### 滑动多选（REQ-001，2026-11-09；2026-11-24 改为方向判定）
 
-多选态下按住并滑动，划过的缩略图连续选中/取消：
+多选态下**左右滑动连续选择、上下滑动翻页**（与官方图库一致），划过的缩略图连续选中/取消：
 
-- 起手格决定整笔方向：起手格已选 → 整笔取消；未选 → 整笔选中；同一笔内不反复翻转
-- 支持斜向、跨行；已下载的照片跳过
-- 手指贴住列表上下边缘 72vp 内自动滚动（50ms 一次 `scrollBy`），长列表也能选到屏幕外的照片
-- 手势实现**不用 PanGesture**：多点跨格收不到 Move，且会和 List 滚动抢优先级。现在用 `List.onTouch` 原始触摸 + `List.enableScrollInteraction(!selectMode)`（多选态禁止拖动滚动）+ 官方 `Scroller.getItemIndex(x, y)` / `getItemRect(index)` 把坐标换成单元格。`TouchObject.x/y` 与这两个接口都是「相对 List」的坐标。
-- `suppressNextTap`：拖选改过选择集后，抬手时单元格自己的 `TapGesture` 要跳过反选，否则整笔方向会被最后一格抵消。
-- 长按进入多选后手指不抬起、直接继续拖，会按「选中」方向接着选（MOVE 时补建这一笔）。
-- 多选态**不能拖动列表滚动**，这是有意取舍：拖动已经被框选占用，长距离用边缘自动滚动。退出多选恢复滚动。
+- 按下后先不选格、不关滚动；位移达到 8vp 阈值时按主方向定性：水平 → 滑动多选，垂直 → 放行给 List 滚动。一笔内方向只判一次。
+- 起手格决定整笔方向：起手格已选 → 整笔取消；未选 → 整笔选中；同一笔内不反复翻转。
+- 支持斜向、跨行；已下载的照片跳过。**从已下载照片上起手也不会整笔失效**：跳过起手格，继续选中划过的未下载照片。
+- **拖动过程中不动态关滚动**：水平手势本来就不会触发纵向 List 滚动，而拖动中途改 `enableScrollInteraction` 会让 List 重建、后续 Move 断流（2026-11-24 模拟器实测）；纵向滚动全程不选中。
+- 手指贴住列表上下边缘 72vp 内自动滚动（50ms 一次 `scrollBy`），滑动多选长列表也能选到屏幕外的照片。
+- 手势实现**不用 PanGesture**：多点跨格收不到 Move，且会和 List 滚动抢优先级。现在用 `List.onTouch` 原始触摸 + 官方 `Scroller.getItemIndex(x, y)` / `getItemRect(index)` 把坐标换成单元格。`TouchObject.x/y` 与这两个接口都是「相对 List」的坐标。
+- `suppressNextTap`：滑动多选后抬手时单元格自己的 `TapGesture` 要跳过反选，否则整笔方向会被最后一格抵消。
+- 长按仍然只是浏览态进入多选的入口；进入多选后手指不抬、继续横向滑动，会按「继续选中」处理（`pendingLongPressSelect`），不会反选掉刚选中的起手格。多选态长按本身不改选择。
+- 2026-11-24 修复：此前多选态直接 `enableScrollInteraction(false)`，整页无法上下滑动；先改为长按起框选，最终按官方图库改成左右滑动多选、上下滑动翻页，拖动中不锁滚动。
 
 #### 数据流
 
@@ -1692,6 +1694,9 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 
 - 分组卡片统一 24vp 圆角、无描边；单行 56vp、双行 64vp；分组标题 13fp 次级色。
 - 选项类（深色模式 / 语言 / 默认相机立牌 / 默认列数 / 显示模式 / 记录频率）全是**右侧 `Select` 玻璃胶囊**（`SettingSelectRow`），不要再用自制的「灰底 + 蓝胶囊」分段按钮——那东西在内容区拿不到材质。
+- **主题色（本次新增）**：外观卡里六个圆形色块（两行三列），**不是 `Select`**——主色是视觉选择，文字下拉要用户先读名字再想象颜色。色块用官方 `Button(ButtonType.Circle)` + `SymbolGlyph`，选中环和当前名称取当前品牌色，标签走 `theme_*` 资源。六套：鸿蒙蓝（默认）/ 尼康黄 / 佳能红 / 索尼银 / 富士红 / 松下蓝；取值与「为什么品牌色不在 color.json」见 [AGENTS.md](AGENTS.md)「颜色资源」。选择存在独立的 `model/ThemeColorStore.ets`（PersistenceV2 key `theme_color`），不要并进 `SettingsStore`。品牌色只影响主行动、选中态、进度与品牌图标，页面底/卡片/文本/状态色不跟着变。
+- **主题色的全局壳**：`Index` 用 `WithTheme({ theme: this.customTheme })` 包住 `Navigation`，`Select` / `Toggle` / `Slider` / `Progress` 等系统组件的默认品牌色跟着换；页面自己的品牌色一律走 `ThemeColor.text() / fill() / onFill() / soft() / pale()`，不要再引用 `app.color.primary`（已删除）。
+- **金属质感开关**：只有当前主题是尼康黄 / 索尼银时才出现在主题色块下面，默认开，存在 `ThemeColorStore.metalEnabled`（PersistenceV2，不并进 `SettingsStore`）。打开时主行动按钮、选中胶囊、主题色块、画廊/定位记录的选中圈等关键面用 `ThemeColor.metalGradient()` / `metalBorder()` 的静态金属表面；关掉后回落实色。系统组件、正文、图标、Canvas 始终是实色——主题 token 本身不能是渐变。
 - 开关（GPS 记录、模拟相机）用 `Toggle(Switch)`，**不要设 `selectedColor`**，否则会覆盖系统预设的沉浸光感样式。
 - **分组顺序**：外观 → **相机** → **蓝牙相机** → **Wi-Fi STA** → **照片** → 画廊 → 定位记录 → 存储 → 关于 → 调试（1.65.0 新增「相机」分组，1.66.17 新增「蓝牙相机」分组，1.75.0 新增「Wi-Fi STA」分组，2026-11-17 新增「照片」分组）。
   「相机」分组两行：默认相机立牌（看板）、已配对相机（`chevron_right`，副标题是台数）。
@@ -1758,18 +1763,30 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   - 登录后三段：灵感库 / 已保存 / 相机。
   - 分段控件用 `buttonBackgroundColor` 做关掉磨砂时的兜底；登录态切换第三段会调用 `setMockMode`，登录后切换只改 `activeTab`。
 - 页面按 `NikonCloudService.state` 分三态：`loggedOut` 登录视图、`loading` 居中加载、`ready` 主视图。主视图内容：
-  - **灵感库**：两列 `Grid`；第一条是 `NikonRecipeHero` 大图，其余 `NikonRecipeCard`；一次 30 条，底部「加载更多」。展示 `/bff/authed/recipe/release` 的「创意色彩灵感库」公开方案（本账号 144 条）。顶部只留一行「144 个方案」计数，**不再重复放「创意色彩灵感库」区块标题**；页签本身已经说明了内容。点卡片打开 `bindSheet` 详情。
-  - **已保存**：同一个 `Grid`（无 hero），展示 `/bff/recipe` 的 `localRecipes`（本账号 11 条）；顶部只留「11 个方案」，方案册用 `NikonChip` 可换行胶囊（`Flex` + `FlexWrap.Wrap`，不再用横向 `Scroll` 把最后一个名字切在屏幕边缘），0 个方案册时不显示。**不要再用 `/bff/recipe/published` 充当已保存**，该接口在无方案册的账号上返回 500 + `E01_9998`。
-  - **相机**：上半部分是 `/bff/recipe/camera` 的设备列表（选中项蓝色 check），**固件/连接状态用 `/bff/home` 按序列号或名称补齐**；下半部分把当前相机 9 个槽位放在一张白卡里，3×3 排列，带序号徽标与右上角移除按钮；槽位名最多 3 行。区块标题是 15vp Medium 主文字的「我的相机」「相机上的方案」，后者右侧只显示 12vp 的「5 / 9」；**不再写「按相机上的显示顺序排列」这类说明**。槽位右上角 `xmark` 走确认框，确认后调用 `DELETE /camera/{guid}/{deviceId}/{recipeId}`；点击槽位打开同一张详情面板。
+  - **灵感库**：两列 `Grid`；顶部是官方 `Search` 搜索框 + 筛选圆钮（`line_3_horizontal`），第一条是 `NikonRecipeHero` 大图，其余 `NikonRecipeCard`；一次 30 条，底部「加载更多」。展示 `/bff/authed/recipe/release` 的「创意色彩灵感库」公开方案（本账号 144 条）。搜索匹配方案名/作者/简介，筛选支持作者（尼康官方 / 其他创作者 / 有「我的」时追加）与优化校准，排序支持默认 / 名称 / 发布日期；**全部在本地做**（`utils/NikonRecipeQuery.ets`），不重发请求。筛选生效时搜索框下显示「筛选结果 N 个」+「清除筛选」，无结果时显示专用空态。**排序不用接口的 `sortType`**（官网只有三档、语义没确认），而是按列表里的名称/日期本地排；**没有按相机筛选**——公开方案列表不带机身字段，官网灵感库页本身也没有这个筛选项。顶部只留一行「144 个方案」计数，**不再重复放「创意色彩灵感库」区块标题**；页签本身已经说明了内容。点卡片打开 `bindSheet` 详情。
+  - **已保存**：同一个 `Grid`（无 hero），展示 `/bff/recipe` 的 `localRecipes`（本账号 11 条）；顶部只留「11 个方案」，方案册用 `NikonChip` 可换行胶囊（`Flex` + `FlexWrap.Wrap`，不再用横向 `Scroll` 把最后一个名字切在屏幕边缘）。方案册行末尾永远有「＋ 新建方案册」（0 个方案册时也显示，否则第一次创建无从下手）；选中某个方案册后下方出现「重命名 / 删除方案册」。**不要再用 `/bff/recipe/published` 充当已保存**，该接口在无方案册的账号上返回 500 + `E01_9998`。
+  - **相机**：上半部分是 `/bff/recipe/camera` 的设备列表（选中项蓝色 check），**固件/连接状态用 `/bff/home` 按序列号或名称补齐**；每台相机多一行同步状态：`sync.status=1` 显示琥珀色「等待相机同步」，`=2` 显示「已同步 · 日期」（`NikonCameraRow` 直接读 `camera.syncStatus/syncDate`）。下半部分把当前相机 9 个槽位放在一张白卡里，3×3 排列，带序号徽标与右上角移除按钮；槽位名最多 4 行；槽位卡下面再放一行选中相机的同步提示。区块标题是 15vp Medium 主文字的「我的相机」「相机上的方案」，后者右侧只显示 12vp 的「5 / 9」；**不再写「按相机上的显示顺序排列」这类说明**。槽位右上角 `xmark` 走确认框，确认后先调 `DELETE /camera/...`，公开方案直导的槽位失败时回退 `DELETE /release/camera/...`；点击槽位打开同一张详情面板。
+  - **固件与添加相机**：有 `firmware.version_latest ≠ version` 的相机时，槽位下方出现「固件更新」卡（相机名 + 当前 → 最新 + 「查看更新步骤」），点开半模态显示三步更新说明，**App 不推送、不安装固件**。最下方「添加相机」卡点击后打开访问码半模态：相机绑定发生在相机端，App 只展示 `GET /access_code` 的一次性码（模拟器/演示为固定码），可复制；步骤写在面板里，刷新相机列表后新相机会出现。
+- **详情底部操作（2026-11-17，P0/P1 补全后）**：灵感库方案显示「保存到我的方案 / 导入到相机」；已保存方案显示「更多（重命名 / 删除已保存） + 移入方案册 + 导入到相机」；相机槽位显示「上移 / 下移 / 导入到相机」。保存调用 `POST /localrecipe` 在云端创建副本；改名调用 `PATCH /localrecipe/{guid}/{id}`（`{recipeName}`），详情标题原地变成输入框；移入方案册调用 `POST /publicrecipe/{userId}`（`{bookId, recipeIds}`）；导入调用 `POST /release/camera`（公开方案）或 `/camera`（本地方案），只在服务器上标记槽位，**不向相机直推**。
+  - 导入菜单按相机显示剩余槽位 / 已在相机 / **满槽时的「替换槽位 · 相机名」**。满槽不再只是禁用：点开后弹出该相机已占用的槽位列表，选中一个 → 确认「将槽位 N 的 X 替换为 Y」→ 服务端按「删除原方案 → 添加新方案 → 按原槽位重排」三步执行（`replaceCameraRecipe`）。删除成功、添加失败时提示「原方案已移除…」，不假装成功。
+  - 操作成功后统一提示「已加入槽位，等待相机同步」；相机卡的同步行随后显示服务器状态。
+
+- **详情内容（2026-11-17）**：详情面板不再只显示列表里的封面与名称。打开时先渲染列表数据，同时按来源补详情：灵感库走 `GET /publicrecipe/{nikonUserId}/{recipeId}`，已保存/相机走 `POST /bff/recipe/detail`；返回后补上「概要」「详情」「创作者备注」三段文字，以及「原始优化校准」「优化校准设定」「色彩调整」「拍摄设置」「拍摄信息」五组参数。详情加载中显示一行转圈，失败显示错误 + 「重试」，不影响已显示的封面和底部操作。
+  - 参数用 `NikonRecipeSettingList`（`@ComponentV2`，`@Param items`）渲染成两列行：左标签 12/16 三级文字、右值 12/16 主文字，长值右对齐换行；每组包一张 `bg_page` 圆角卡，行间 0.5vp 分隔线。**不要**再把参数塞进 `@Builder` 的值参数——详情对象从列表对象换成详情对象时值参数不会刷新。
+  - `DetailContent()` / `DetailActions()` 现在直接读 `this.detailRecipe`（非空，空态用 `EMPTY_DETAIL_RECIPE`），不要改回 `DetailContent(recipe)`：`@Builder` 的值参数不会随 `detailRecipe` 替换而刷新，表现就是详情接口回来了但面板仍停在列表数据（2026-11-17 在模拟器上实际踩到）。
+  - **一个方案只有一张封面图**：公开方案详情接口只返回 `thumbnail`，文字在 `recipeDetail` 里；官网详情页本身也只有一张封面。多图是尼康营销文章的编排，不是方案数据，不要为了“多图”去拼其它接口。
+- 相机行在 `firmware.version_latest` 与当前版本不同时显示「可更新至 x.y」；完整步骤收在「固件更新」区块的半模态里，只做提示，不提供 App 侧固件推送。
 - **文字层级（2026-11-13 重做）**：页面标题 20 Bold/26；区块标题 15 Medium/22 主文字，区块计数 12/16，列表顶部计数 13/18 Secondary；卡片标题 16 Medium/22，最多 3 行，固定 66vp 让同一行卡片底边对齐；hero 与详情标题 22 Bold/30，hero 最多 3 行、详情不限行；正文 15/22，长段 15/24；说明 12/16。页签统一 15，未选中 Regular、选中 Medium。行高统一取 `UiTokens.LineHeight`，不再手写 18/22/28；多行标题的固定高度按「行高 × 行数」计算。
 - **相机行**：相机名独占第一行（16/22，最多 2 行），连接状态 + 序列号 + 固件收在第二行（12/16，元数据放不下时省略），不再让状态胶囊挤掉相机名。
-- **标题断行**：卡片标题用 `HighQuality` 断行；卡片左右文字内边距 8vp，使 9 个汉字能在 16vp 下排进第二行，避免最后一行只剩一个字。槽位标题用 `Balanced` 断行，3 行内优先等宽。
+- **标题断行**：卡片标题用 `HighQuality` 断行；卡片左右文字内边距 8vp，使 9 个汉字能在 16vp 下排进第二行，避免最后一行只剩一个字。槽位标题用 `Balanced` 断行，最多 4 行（真实账号有 “Emotional Black-and-White by Wazika” 这类四行标题）。
 - 卡片**只放方案名这一组文字**。接口里的 `creator` 大量是「Nikon」或「其他创作者」，逐卡重复只是噪音；作者信息只在详情面板出现，且官方显示「官方」、本人显示「我」、真实作者才显示名字，通用「其他创作者」隐藏。计数走本地化复数资源（`nikon_recipe_count`，英文 1 recipe / N recipes），不再写「共 N 个色彩方案」。
 - 标题栏副标题显示脱敏账号（如 `139****3026`），不直接铺完整手机号；演示账号显示「演示账号」。
 - 登录视图：深色 Nikon 品牌头图 + 白卡表单；表单标题 16 Medium，只保留一组「登录账号 / 登录后同步…」说明；手机号 11 位、验证码 6 位、发送后 60 秒倒计时。网络与 cookie 全部在 `NikonCloudService`，页面不直接发请求。第三段「离线演示」显示「示例数据」卡与「进入演示」按钮，不再用 `Toggle`，也不再重复「离线演示」徽标与提示。
 - 登录态切换**不要**再监听 `svc.mockMode` 回写 `loginMode`：从「离线演示」切回「短信验证码」时会被重置成「账号密码」（已修，2026-11-13）。`onStateChanged` 只在 state 变化时同步。
 - **保存密码（2026-11-13）**：账号密码表单下新增 `ToggleType.Checkbox`，默认不勾选；用户勾选且登录成功后，由 `NikonCredentialStore` 把账号 + 密码整段 JSON 写入 Asset Store Kit 的 `Tag.SECRET`（AES256-GCM，密钥在通用密钥库），下次进入登录页自动填入并保持勾选；取消勾选立即删除。短信登录不显示这一项。这里只做「预填」，不自动提交；token 仍有效时还是由 `restoreSession()` 直接进入。**密码不要写进 Preferences，也不要自己再包一层 HUKS**。
-- 详情面板用 `bindSheet`：`GlassEffect.isEnabled()` 时给 `ImmersiveMaterial(THICK)`；关闭磨砂玻璃时显式 `backgroundColor(bg_surface)` + `BlurStyle.NONE`，否则模拟器上 sheet 会透出下层页面。详情日期本地化到日（`formatDayKey`），底部不再放「注册到相机会自动同步」的长说明；占位图不重复画方案名，方案名只在图片下方出现一次。
+- 详情面板用 `bindSheet`：`GlassEffect.isEnabled()` 时给 `ImmersiveMaterial(THICK)`；关闭磨砂玻璃时显式 `backgroundColor(bg_surface)` + `BlurStyle.NONE`，否则模拟器上 sheet 会透出下层页面。详情日期本地化到日（`formatDayKey`），底部操作栏固定在滚动区外；占位图不重复画方案名，方案名只在图片下方出现一次。
+- **两个 sheet 必须绑在不同组件上**：详情 sheet 绑在外层 `Column`，筛选 / 方案册编辑 / 访问码 / 固件步骤 / 替换槽位共用内层 `Column` 上的 `bindSheet($$this.auxOpen, AuxSheet(), auxSheetOptions())`，用 `auxKind` 分发内容。同一个组件重复 `bindSheet` 会互相覆盖；从详情里打开替换面板时先 `detailOpen=false`，`setTimeout(300ms)` 再开另一个，避免两个半模态在同一帧交接。辅助面板都是 `FIT_CONTENT`（筛选/替换用 `MEDIUM` + `Scroll`），标题由内容自带，`showClose` 关掉，用底部的「完成 / 取消」收尾。
+- **详情分享与改名**：公开方案详情封面右上角有分享圆钮，复制官网详情页链接（`https://imagingcloud.nikon.com.cn/recipe/release/detail?id=<id>&recipe_lang=zh-cn`；本地详情有 `short_url` 时优先用它），走系统 `pasteboard`，不依赖第三方分享 SDK。已保存方案的重命名是原地输入框（`renaming` 状态），不在详情里再叠一个输入弹窗。
 - 所有卡片 24vp 圆角、无描边，页面左右 16vp 边距，Grid 间距 10vp；卡片文字左右 8vp（为保证 16vp 标题在第二行能排下 9 个汉字）。空态/加载/错误都包在白卡里。暗色模式使用 dark 资源，已验证。
 - 模拟器在数据加载/切换页签时，标题栏的 `LoadingProgress` / 材质偶尔会画出蓝色斜线或大片紫色楔形；切一下页签或等待重绘后消失，属于模拟器 GPU 现象，真机需复核。
 
@@ -1793,6 +1810,7 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - `ZoomableImage`：单张图片的缩放与拖动。捏合用 `pinchCenterX/Y`（屏幕绝对坐标）计算锚点；**拖动位移直接用 `GestureEvent.offsetX/Y`（屏幕空间 vp），不要再乘缩放倍数**——乘上去会让 5x 缩放时手指划 100vp、照片走 500vp（ISSUE-015-B，2026-11-09 修正）。捏合期间 `PanGesture` 会持续累计位移，必须记录并在捏合结束后扣除，否则松手时会跳变。缩放范围 1x–5x，双击在 1x 与 2.5x 之间切换。捏合与拖动都要接 `onActionCancel`（来电、三指会取消手势），否则页面会永远停在「捏合中」。
 - **逐帧变化的缩放值必须放在 `ZoomState`（`@ObservedV2` 的 `@Trace scale/x/y`）里，由叶子组件 `ZoomLayer` 订阅，`ZoomableImage` 自己不许再持有 `@Local scaleVal/offX/offY`**：一旦把这三个值写成 `ZoomableImage` 的 `@Local`，每个捏合事件都会重跑它的 `build()`，`GestureGroup` + 3 个手势连同 `PanGesture` 的触发距离每帧重建并重新绑定——这是预览器缩放卡顿的根因（2026-11-07）。`ZoomableImage` 里只保留一个 `@Local zoomed`，它只在 1x 边界翻转时才变，用来切换 `PanGesture` 的 `distance`（1x 时 80vp，让主 Swiper 先接管滑动；放大后 3vp）。
 - `MainImageView`：主图容器，叠加加载指示与扫描进度横幅。**每张照片的状态是 `PhotoRenderState`（`@ObservedV2`，`@Trace fullPm/loading/photoW/photoH`），页面通过一张普通 `Map` 拿到它再传进来，页面自己绝不能在 `build()` 里读这些字段**：否则任何一张图解码完成都会重建整页（标题栏 + 两个 Swiper + Repeat 全量 diff）。后台每解完一张邻近照片就卡一下，就是这么来的。
+- **加载占位 / 加载遮罩 / 双击热区都跟随照片的显示矩形（2026-11-17）**：照片在图片区域里是 `Contain` 等比居中的（横拍照片上下、竖拍照片左右留有信箱区），这三层**不能铺满整块区域**，否则横拍照片在加载时会变成一块竖拍比例的整页灰板，双击也会在照片外的空白上放大、锚点落在画面外把照片推到一侧。几何计算抽在 `utils/PhotoFrame.ets`：`contained(photoW, photoH, areaW, areaH)` 给出显示尺寸（`MainImageView` 用 `onAreaChange` 记下区域尺寸，占位面板与 `spinnerOn` 遮罩按它定宽高；照片尺寸仍是 1x1 默认值 / 区域未知时退回整块区域），`hit(...)` 判断点是否落在**当前显示**（含缩放与平移）的照片上，双击与放大后的双击复位都只在命中照片时生效。**双击复位后要立刻 `reportTransform()`**（与捏合结束同口径），否则页面手里的 `curZoomScale` 还停在 2.5x，返回转场会从放大矩形开始收回、画面先跳一下。区域尺寸只由 `MainImageView` 自己持有（`@Local areaW/areaH`），不要把它提到页面上读 `photoW/photoH`，否则又会触发整页重建。
 - `fullResMap`、`loadingHandle` 必须是**普通字段/普通 Map**，`thumbnailPixelMapMap` 也是普通 Map；界面刷新靠 `PhotoRenderState` 和 `MainImageView` 内部读 `svc.thumbnailVersion`。
 - 缩放/翻页期间主图每帧都在动，标题栏与缩略图条的 `backgroundBlurStyle` 会跟着每帧重算（渲染成本高）。`chromeMotion` 为真时换成半透明纯色（`chromeBg()` / `chromeBlur()`），静止时恢复模糊。捏合、`onGestureSwipe`、缩略图条滑动都要切换它，且只在状态翻转时写 `@Local`。
 - `updateScales()` 只在值真的变化时写 `scaleArr/offsetArr`，并且**不要再引入逐帧变化的 `thumbFrac`**：`@Local` 数组每次赋值都会通知订阅者，逐帧全写会让窗口内 11 个缩略图单元格反复重算并重启自身的 150ms 动画。中间项的选中高亮由 `scaleArr[i] >= MAX_S` 判定。
@@ -1813,6 +1831,7 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
 - 原图按“当前照片优先，前后各 3 张”排队串行加载，手势期间暂停；预加载结果只写普通 Map，等翻到那张时再由 `presentCached()` 挂到渲染状态上。淘汰时 `PixelMap.release()` 要 `setTimeout(0)` 延后，不要正好压在手势中间。返回时用当前照片的缩略图更新共享元素，保证转场起点正确。
 - 一次捏合结束会打两行性能日志：`ViewerPerf pinch updates=…, frames=…, fps=…, lateFrames=…, gapMax=…ms, workMax=…ms`（hilog，tag `ViewerPerf`）与 `PERF viewer pinch: swiperScrolls=…`（AppLog）。fps 掉 / gapMax 大 = UI 线程被拖住；fps 正常但不跟手 = 渲染侧。
 - **控件显隐只由单击照片触发，不做自动隐藏**（2026-11-09 按用户反馈去掉 2 秒自动隐藏）：单击照片切换标题栏与底部操作栏；缩略图条常驻，不参与显隐。隐藏分两步，先淡出 180ms 再 `Visibility.Hidden`。**不能**用 `if` 拆掉标题栏（照片区域会瞬间变高、图片位置跳动，一镜到底落点也会偏），也**不能**只把父容器设成 `hitTestBehavior(None)`——它只作用于父节点本身，子按钮仍会响应，隐藏后点击原来的返回/保存位置仍会误触（实测），必须用 `Visibility.Hidden` 让整棵子树退出命中测试。缩略图条不跟 `overlayAlpha`，只跟转场的 `chromeAlpha`。
+- **单击显隐与双击放大不再互相打架（2026-11-17）**：双击在触摸层是两次完整点击（每次抬手都会走 `onViewerTouch` 的 Up）。以前第一下抬手就 `toggleOverlay()`、第二下又翻回来，观感是闪一下，有时还停在收起状态。现在单击显隐走 `scheduleChromeToggle()`，**先等 `DoubleTap.WINDOW_MS`（200ms）**：窗口内没有第二击才按单击显隐；第二击按下时用 `DoubleTap.isSecondTap()` 判断（上一指抬起 ≤ 200ms、落点直线距离 ≤ 60vp）命中就撤销等待，并让这一击抬手也不再显隐。等待时长与判定窗口同源，**不要再额外加余量**——窗口外的第二击本来就按新的一次单击处理，加余量只会让单击变慢。`utils/DoubleTap.ets` 是纯判据，Local Test 覆盖，**不要**改成「先 toggle 再还原」——那会真的闪一下。缩放仍由 `ZoomableImage` 的 TapGesture 处理：系统多击窗口固定 300ms，所以 200–300ms 之间的双击仍会缩放，但本页会把两下当成两次单击（各翻一次，控件净状态不变）。
 - **标题栏挂在 NavDestination.title（2026-11-10）**：高度仍是 56vp（`VIEWER_TITLE_BAR_HEIGHT`），返回与「详情」两颗 40vp 圆形钮用 `systemMaterial(ULTRA_THIN + 跟随主题的 materialColor)`，背板用压色渐变而不是材质。**通用组件只有 Navigation/NavDestination 标题栏与横向 Tabs 的底部 TabBar 两处能拿到系统沉浸光感**，在内容区写 `systemMaterial` 不生效——这就是之前「预览器没有沉浸光感」的根因。标题只显示拍摄时间 + 「序号 / 总数」；文件名 / 大小 / 分辨率移进上滑详情面板，避免一行副标题被省略号吃掉。标题栏高度必须与 `PhotoMorph` 的常量同源，否则一镜到底的落点会和真实照片错开几 vp。
 - **底部操作栏（2026-11-10）**：下载 / 收藏 / 分享放在一个只有 56vp 高的 `Tabs` 悬浮底部页签里（`barOverlap(true)` + `barPosition: End` + `barFloatingStyle.systemMaterial`），`TabContent` 为空，照片区域仍由内容 `Column` 承担。材质底色跟随主题（浅色给白底、深色给黑底），避免胶囊与页面背板撞色。操作栏放在缩略图条**上方**（底部让出导航条 + `thumbStripHeight()` + 8vp），随单击照片与标题栏一起淡出；缩略图条常驻。
   - **产品决策（2026-11-10，用户确认）**：保留「Tabs 当材质背板」的 workaround，接受它与《底部页签》规范（页签放 3–5 个一级导航、不放次要动作）的语义偏差；不改成普通工具栏。以后若要求严格合规，按「普通底部工具栏 + backgroundBlurStyle/渐变」替换即可。

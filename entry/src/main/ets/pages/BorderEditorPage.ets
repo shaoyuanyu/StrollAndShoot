@@ -56,6 +56,7 @@ import {
 import { BrandLogoStore } from '../services/BrandLogoStore';
 import { PageHeader } from '../components/PageHeader';
 import { FontSize, IconSize, Radius } from '../utils/UiTokens';
+import { ThemeColor } from '../utils/ThemeColor';
 
 const TAG = 'BorderEditor';
 /** 预设列表的顺序 = 底部条的顺序。预设只区分版式，底色由「底色」一行单独控制。 */
@@ -1071,7 +1072,7 @@ export struct BorderEditorPage {
       })
         .layoutWeight(1)
         .margin({ left: 12, right: 12 })
-        .selectedColor($r('app.color.primary'))
+        .selectedColor(ThemeColor.fill())
         .trackColor($r('app.color.divider'))
         .onChange((v: number) => { this.setSlider(kind, v); })
       Text(this.sliderText(kind))
@@ -1118,7 +1119,7 @@ export struct BorderEditorPage {
             .backgroundColor(item.item)
             .borderWidth(this.options.backgroundColor === item.item ? 2 : 1)
             .borderColor(this.options.backgroundColor === item.item
-              ? $r('app.color.primary')
+              ? ThemeColor.fill()
               : $r('app.color.divider'))
             .onClick(() => { this.setColor(item.item); })
         })
@@ -1222,14 +1223,14 @@ export struct BorderEditorPage {
       Text(this.presetLabel(p))
         .fontSize(FontSize.Micro)
         .fontColor(this.options.preset === p
-          ? $r('app.color.primary')
+          ? ThemeColor.fill()
           : $r('app.color.text_secondary'))
         .maxLines(1)
     }
     .padding({ left: 6, right: 6, top: 6, bottom: 6 })
     .borderRadius(Radius.Chip)
     .backgroundColor(this.options.preset === p
-      ? $r('app.color.primary_soft')
+      ? ThemeColor.soft()
       : Color.Transparent)
     .onClick(() => { this.applyPreset(p); })
   }
@@ -1251,7 +1252,7 @@ export struct BorderEditorPage {
         .fontColor($r('app.color.text_primary'))
         .layoutWeight(1)
       Toggle({ type: ToggleType.Switch, isOn: this.toggleValue(kind) })
-        .selectedColor($r('app.color.primary'))
+        .selectedColor(ThemeColor.fill())
         .onChange((v: boolean) => { this.setToggle(kind, v); })
     }
     .width('100%')
@@ -1467,7 +1468,7 @@ export struct BorderEditorPage {
       itemFontWeight: FontWeight.Regular,
       itemSelectedFontWeight: FontWeight.Medium,
       itemFontColor: ColorMetrics.resourceColor($r('app.color.text_secondary')),
-      itemSelectedFontColor: ColorMetrics.resourceColor($r('app.color.primary')),
+      itemSelectedFontColor: ColorMetrics.resourceColor(ThemeColor.fill()),
       itemPadding: {
         top: LengthMetrics.vp(0),
         bottom: LengthMetrics.vp(0),
@@ -1595,7 +1596,7 @@ export struct BorderEditorPage {
                     .backgroundColor(this.logoThumbBackground())
                     .borderWidth(this.logoVariantIndex() === item.index ? 2 : 1)
                     .borderColor(this.logoVariantIndex() === item.index
-                      ? $r('app.color.primary')
+                      ? ThemeColor.fill()
                       : $r('app.color.divider'))
                     .clip(true)
                     .onClick(() => { this.setLogoVariant(item.index); })
@@ -1702,7 +1703,7 @@ export struct BorderEditorPage {
               LoadingProgress()
                 .width(36)
                 .height(36)
-                .color($r('app.color.primary'))
+                .color(ThemeColor.fill())
               Text($r('app.string.border_loading'))
                 .fontSize(FontSize.Caption)
                 .fontColor($r('app.color.text_secondary'))
@@ -1715,8 +1716,8 @@ export struct BorderEditorPage {
               Button($r('app.string.border_retry'))
                 .height(36)
                 .fontSize(FontSize.Caption)
-                .backgroundColor($r('app.color.primary_soft'))
-                .fontColor($r('app.color.primary'))
+                .backgroundColor(ThemeColor.soft())
+                .fontColor(ThemeColor.fill())
                 .onClick(() => { this.load(); })
             }
           }

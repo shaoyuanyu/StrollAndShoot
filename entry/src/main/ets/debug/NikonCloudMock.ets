@@ -9,12 +9,24 @@ import {
   NikonCameraSlot,
   NikonCloudUser,
   NikonRecipe,
-  NikonRecipeBook
+  NikonRecipeBook,
+  NikonRecipeSetting
 } from '../model/NikonCloudModels';
+
+/** 把演示数据里的「对比度：+15」拆成结构化条目。 */
+function setting(text: string): NikonRecipeSetting {
+  const index = text.indexOf('：');
+  if (index < 0) return { label: text, value: '' };
+  return { label: text.substring(0, index), value: text.substring(index + 1) };
+}
 
 function recipe(id: string, name: string, creator: string, creatorKind: string,
   description: string, colors: string[], dataStatus: number,
   pictureControlName: string, params: string[], dateText: string): NikonRecipe {
+  const settings: NikonRecipeSetting[] = [];
+  for (const item of params) {
+    settings.push(setting(item));
+  }
   return {
     id: id,
     name: name,
@@ -22,16 +34,40 @@ function recipe(id: string, name: string, creator: string, creatorKind: string,
     creatorKind: creatorKind,
     imageUrl: '',
     description: description,
+    outline: description,
+    detail: `${name} 是 ${creator} 分享的色彩方案。${description}`,
+    memo: '',
     dateText: dateText,
     dataStatus: dataStatus,
     pictureControlName: pictureControlName,
     colors: colors,
-    params: params,
-    shootingInfo: ''
+    settings: settings,
+    colorSettings: [
+      { label: '亮部', value: '+5' },
+      { label: '阴影', value: '-5' }
+    ],
+    cameraSettings: [
+      { label: '曝光模式', value: 'A' },
+      { label: 'ISO 感光度', value: '400' },
+      { label: '白平衡', value: '自动' }
+    ],
+    shootingFields: [
+      { label: '机身', value: 'Nikon Z6III' },
+      { label: '镜头', value: 'NIKKOR Z 50mm f/1.8 S' },
+      { label: '焦距', value: '50mm' },
+      { label: '时间', value: '2026-10-18 17:20' },
+      { label: '地点', value: '上海' }
+    ],
+    shortUrl: `https://imagingcloud.nikon.com.cn/recipe/release/detail?id=${id}&recipe_lang=zh-cn`
   };
 }
 
 export class NikonCloudMock {
+  /** 演示模式下详情已经内嵌在列表数据里，直接返回同一份。 */
+  static detail(recipe: NikonRecipe): NikonRecipe {
+    return recipe;
+  }
+
   static user(): NikonCloudUser {
     return {
       guid: 'demo-user',
@@ -148,7 +184,7 @@ export class NikonCloudMock {
         imageUrl: '',
         connectionState: '0',
         firmwareVersion: '1.20',
-        firmwareLatest: '1.20',
+        firmwareLatest: '1.30',
         purchaseDate: '2024-09-01',
         registrationDate: '2024-09-02',
         lastConnection: '2026-11-08 21:15',

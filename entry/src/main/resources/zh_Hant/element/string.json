@@ -865,6 +865,42 @@
       "value": "深色"
     },
     {
+      "name": "settings_theme_color",
+      "value": "主題色"
+    },
+    {
+      "name": "settings_metal",
+      "value": "金屬質感"
+    },
+    {
+      "name": "settings_metal_hint",
+      "value": "用於主按鈕、選中態與主題色塊；僅尼康黃 / 索尼銀有金屬表面"
+    },
+    {
+      "name": "theme_harmony_blue",
+      "value": "鴻蒙藍"
+    },
+    {
+      "name": "theme_nikon_yellow",
+      "value": "尼康黃"
+    },
+    {
+      "name": "theme_canon_red",
+      "value": "佳能紅"
+    },
+    {
+      "name": "theme_sony_silver",
+      "value": "索尼銀"
+    },
+    {
+      "name": "theme_fujifilm_red",
+      "value": "富士紅"
+    },
+    {
+      "name": "theme_panasonic_blue",
+      "value": "松下藍"
+    },
+    {
       "name": "settings_language",
       "value": "語言"
     },
@@ -2514,7 +2550,7 @@
     },
     {
       "name": "nikon_cloud_empty_cameras_hint",
-      "value": "請先在尼康雲創註冊相機。"
+      "value": "在相機輸入存取碼即可完成綁定。"
     },
     {
       "name": "nikon_cloud_camera_slots",
@@ -3011,6 +3047,390 @@
     {
       "name": "viewer_action_border",
       "value": "邊框"
+    },
+    {
+      "name": "nikon_cloud_save_recipe",
+      "value": "儲存到我的方案"
+    },
+    {
+      "name": "nikon_cloud_saved_recipe",
+      "value": "已儲存"
+    },
+    {
+      "name": "nikon_cloud_saved_deleted",
+      "value": "已從「已儲存」刪除"
+    },
+    {
+      "name": "nikon_cloud_delete_saved",
+      "value": "刪除已儲存"
+    },
+    {
+      "name": "nikon_cloud_delete_saved_title",
+      "value": "刪除已儲存方案"
+    },
+    {
+      "name": "nikon_cloud_delete_saved_message",
+      "value": "從「已儲存」中刪除「%1$s」？相機上已同步的方案不受影響。"
+    },
+    {
+      "name": "nikon_cloud_import_to_camera",
+      "value": "匯入到相機"
+    },
+    {
+      "name": "nikon_cloud_import_pending",
+      "value": "已加入槽位，等待相機同步"
+    },
+    {
+      "name": "nikon_cloud_import_no_camera",
+      "value": "沒有可用的相機"
+    },
+    {
+      "name": "nikon_cloud_camera_menu_item",
+      "value": "%1$s（%2$d / 9）"
+    },
+    {
+      "name": "nikon_cloud_camera_menu_full",
+      "value": "%1$s（已滿）"
+    },
+    {
+      "name": "nikon_cloud_camera_menu_present",
+      "value": "%1$s（已在相機）"
+    },
+    {
+      "name": "nikon_cloud_move_up",
+      "value": "上移"
+    },
+    {
+      "name": "nikon_cloud_move_down",
+      "value": "下移"
+    },
+    {
+      "name": "nikon_cloud_firmware_update_available",
+      "value": "可更新至 %1$s"
+    },
+    {
+      "name": "nikon_cloud_section_outline",
+      "value": "概要"
+    },
+    {
+      "name": "nikon_cloud_section_detail",
+      "value": "詳情"
+    },
+    {
+      "name": "nikon_cloud_section_memo",
+      "value": "創作者備註"
+    },
+    {
+      "name": "nikon_cloud_section_picture_control_settings",
+      "value": "優化校準設定"
+    },
+    {
+      "name": "nikon_cloud_section_color_settings",
+      "value": "色彩調整"
+    },
+    {
+      "name": "nikon_cloud_section_camera_settings",
+      "value": "拍攝設定"
+    },
+    {
+      "name": "nikon_cloud_section_shooting",
+      "value": "拍攝資訊"
+    },
+    {
+      "name": "nikon_cloud_detail_loading",
+      "value": "正在載入方案詳情…"
+    },
+    {
+      "name": "nikon_cloud_detail_failed",
+      "value": "詳情載入失敗"
+    },
+    {
+      "name": "nikon_cloud_search_hint",
+      "value": "搜尋方案或創作者"
+    },
+    {
+      "name": "nikon_cloud_filter",
+      "value": "篩選"
+    },
+    {
+      "name": "nikon_cloud_filter_title",
+      "value": "篩選與排序"
+    },
+    {
+      "name": "nikon_cloud_sort_title",
+      "value": "排序"
+    },
+    {
+      "name": "nikon_cloud_sort_default",
+      "value": "預設順序"
+    },
+    {
+      "name": "nikon_cloud_sort_name",
+      "value": "依名稱"
+    },
+    {
+      "name": "nikon_cloud_sort_date",
+      "value": "依發佈日期"
+    },
+    {
+      "name": "nikon_cloud_creator_title",
+      "value": "作者"
+    },
+    {
+      "name": "nikon_cloud_creator_nikon",
+      "value": "尼康官方"
+    },
+    {
+      "name": "nikon_cloud_creator_other",
+      "value": "其他創作者"
+    },
+    {
+      "name": "nikon_cloud_creator_mine",
+      "value": "我的方案"
+    },
+    {
+      "name": "nikon_cloud_picture_control_title",
+      "value": "優化校準"
+    },
+    {
+      "name": "nikon_cloud_filter_all",
+      "value": "全部"
+    },
+    {
+      "name": "nikon_cloud_filter_reset",
+      "value": "重設"
+    },
+    {
+      "name": "nikon_cloud_filter_done",
+      "value": "完成"
+    },
+    {
+      "name": "nikon_cloud_filter_empty",
+      "value": "沒有符合的方案"
+    },
+    {
+      "name": "nikon_cloud_filter_empty_hint",
+      "value": "換個關鍵字，或清除篩選條件。"
+    },
+    {
+      "name": "nikon_cloud_filter_result",
+      "value": "篩選結果 %1$d 個"
+    },
+    {
+      "name": "nikon_cloud_filter_clear",
+      "value": "清除篩選"
+    },
+    {
+      "name": "nikon_cloud_new_book",
+      "value": "新增方案冊"
+    },
+    {
+      "name": "nikon_cloud_book_name_hint",
+      "value": "方案冊名稱"
+    },
+    {
+      "name": "nikon_cloud_book_create_title",
+      "value": "新增方案冊"
+    },
+    {
+      "name": "nikon_cloud_book_rename_title",
+      "value": "重新命名方案冊"
+    },
+    {
+      "name": "nikon_cloud_book_created",
+      "value": "已建立方案冊"
+    },
+    {
+      "name": "nikon_cloud_book_renamed",
+      "value": "已重新命名方案冊"
+    },
+    {
+      "name": "nikon_cloud_book_deleted",
+      "value": "已刪除方案冊"
+    },
+    {
+      "name": "nikon_cloud_book_delete_title",
+      "value": "刪除方案冊"
+    },
+    {
+      "name": "nikon_cloud_book_delete_message",
+      "value": "確定刪除「%1$s」？方案本身仍會保留在「全部方案」裡。"
+    },
+    {
+      "name": "nikon_cloud_rename_book",
+      "value": "重新命名"
+    },
+    {
+      "name": "nikon_cloud_delete_book",
+      "value": "刪除方案冊"
+    },
+    {
+      "name": "nikon_cloud_move_to_book",
+      "value": "移至方案冊"
+    },
+    {
+      "name": "nikon_cloud_move_to_book_done",
+      "value": "已移至方案冊"
+    },
+    {
+      "name": "nikon_cloud_book_menu_item",
+      "value": "移至「%1$s」"
+    },
+    {
+      "name": "nikon_cloud_no_book_hint",
+      "value": "還沒有方案冊，請先在「已儲存」頁新增。"
+    },
+    {
+      "name": "nikon_cloud_save",
+      "value": "儲存"
+    },
+    {
+      "name": "nikon_cloud_rename_recipe",
+      "value": "重新命名"
+    },
+    {
+      "name": "nikon_cloud_recipe_name_hint",
+      "value": "方案名稱"
+    },
+    {
+      "name": "nikon_cloud_renamed",
+      "value": "已重新命名"
+    },
+    {
+      "name": "nikon_cloud_share",
+      "value": "複製連結"
+    },
+    {
+      "name": "nikon_cloud_share_copied",
+      "value": "官網連結已複製"
+    },
+    {
+      "name": "nikon_cloud_share_failed",
+      "value": "複製失敗，請重試"
+    },
+    {
+      "name": "nikon_cloud_add_camera",
+      "value": "新增相機"
+    },
+    {
+      "name": "nikon_cloud_add_camera_desc",
+      "value": "相機綁定在相機端完成：在相機選單輸入存取碼，相機就會出現在這裡。"
+    },
+    {
+      "name": "nikon_cloud_access_code_title",
+      "value": "新增相機"
+    },
+    {
+      "name": "nikon_cloud_access_code_label",
+      "value": "存取碼"
+    },
+    {
+      "name": "nikon_cloud_access_code_loading",
+      "value": "正在取得存取碼…"
+    },
+    {
+      "name": "nikon_cloud_access_code_steps",
+      "value": "在相機選單依序進入「連接至智慧裝置」→「尼康影像雲」，輸入存取碼並授權，然後回到這裡重新整理清單。"
+    },
+    {
+      "name": "nikon_cloud_copy_code",
+      "value": "複製存取碼"
+    },
+    {
+      "name": "nikon_cloud_code_copied",
+      "value": "存取碼已複製"
+    },
+    {
+      "name": "nikon_cloud_get_access_code",
+      "value": "取得存取碼"
+    },
+    {
+      "name": "nikon_cloud_access_code_hint",
+      "value": "存取碼是一次性的，過期後重新取得即可。"
+    },
+    {
+      "name": "nikon_cloud_sync_pending",
+      "value": "等待相機同步"
+    },
+    {
+      "name": "nikon_cloud_sync_done",
+      "value": "已同步"
+    },
+    {
+      "name": "nikon_cloud_sync_done_at",
+      "value": "已同步 · %1$s"
+    },
+    {
+      "name": "nikon_cloud_replace_slot",
+      "value": "替換槽位 · %1$s"
+    },
+    {
+      "name": "nikon_cloud_replace_title",
+      "value": "替換相機槽位"
+    },
+    {
+      "name": "nikon_cloud_replace_message",
+      "value": "相機 9 個槽位已滿。選擇要替換的槽位，「%1$s」會放進去，原方案從相機移除。"
+    },
+    {
+      "name": "nikon_cloud_replace_confirm_title",
+      "value": "替換槽位"
+    },
+    {
+      "name": "nikon_cloud_replace_confirm_message",
+      "value": "將槽位 %1$d 的「%2$s」替換為「%3$s」？"
+    },
+    {
+      "name": "nikon_cloud_slot_replaced",
+      "value": "已替換槽位，等待相機同步"
+    },
+    {
+      "name": "nikon_cloud_slot_label",
+      "value": "槽位 %1$d"
+    },
+    {
+      "name": "nikon_cloud_firmware_title",
+      "value": "韌體更新"
+    },
+    {
+      "name": "nikon_cloud_firmware_explain",
+      "value": "韌體只能在相機上更新，App 不能推送或安裝。"
+    },
+    {
+      "name": "nikon_cloud_firmware_step1",
+      "value": "1. 在電腦下載韌體檔案，依官網說明複製到記憶卡根目錄。"
+    },
+    {
+      "name": "nikon_cloud_firmware_step2",
+      "value": "2. 將記憶卡插入相機，確認電量充足，過程中不要關機。"
+    },
+    {
+      "name": "nikon_cloud_firmware_step3",
+      "value": "3. 相機選單 → 設定 → 韌體版本 → 更新，依提示完成後重新啟動。"
+    },
+    {
+      "name": "nikon_cloud_firmware_check",
+      "value": "檢視更新步驟"
+    },
+    {
+      "name": "nikon_cloud_firmware_current",
+      "value": "目前版本 %1$s"
+    },
+    {
+      "name": "nikon_cloud_firmware_latest",
+      "value": "最新版本 %1$s"
+    },
+    {
+      "name": "nikon_cloud_replace_action",
+      "value": "替換"
+    },
+    {
+      "name": "nikon_cloud_empty_book",
+      "value": "這個方案冊還是空的"
+    },
+    {
+      "name": "nikon_cloud_empty_book_hint",
+      "value": "在方案詳情點「移至方案冊」，或從靈感庫儲存新方案。"
     }
   ]
 }

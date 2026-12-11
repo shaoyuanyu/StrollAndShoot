@@ -295,7 +295,8 @@ devecocli check lint entry/src/main/ets
 **何时递增**：
 
 - 版本号只在 `main` 上、**每次合并分支 / 发版时递增一次**。一条 feature 分支里提交 10 次也只对应一个版本步进，合并回 `main` 时按整条分支的净效果判断 MINOR / PATCH。
-- 子 worktree 内**禁止**修改 `AppScope/app.json5` 与 `build-profile.json5` 的 `versionName` / `versionCode`。子分支构建出的调试包沿用 `main` 当前版本号 + `{debug}`，同一版本反复覆盖安装是正常现象（`hdc install -r` 不要求版本号递增）。
+- 子 worktree 内**禁止**修改 `AppScope/app.json5` 的 `versionName` / `versionCode`，也不要在 `build-profile.json5` 里覆盖 `versionCode`；但允许并推荐在子 worktree 本地 `build-profile.json5` 的 `default.versionName` 里带分支标识（如 `1.88.0{debug_feat_wireless_link}`），用来区分各分支构建的调试包——该文件不纳入版本控制，不会产生合并冲突，也不影响发布包。
+- 同一 `versionCode` 的调试包可以反复覆盖安装（`hdc install -r`），不需要为每个分支递增 `versionCode`；`{}` 里的内容只影响展示与 `bm dump` 显示，不参与安装校验。2026-11-17 在真机与模拟器上实测通过。
 - 版本号改动只发生在 `main` 上：可以并进合并提交，也可以是一次独立的 `chore(release)` 提交。
 - 历史提交曾经每个 commit 都递增版本号（1.84.4 ~ 1.87.4 连续补丁号、revert 也各占一个版本），那是旧做法，不回改历史，新提交按本节执行。
 
@@ -309,7 +310,7 @@ devecocli check lint entry/src/main/ets
 6. **更新** `AppScope/app.json5` 中的 `versionName` 和 `versionCode`，并同步 `build-profile.json5` 里 `default` 的 `versionName`
 
 - `versionCode` / `versionName` 定义在 `AppScope/app.json5`：前者是整数（0~2147483647，只用于比较新旧，每次发布递增），后者是展示串，设置页「关于 → 版本」直接显示 `versionName`。
-- **调试版必须在版本名里标明**：调试包用 `<版本>{debug}`（如 `1.25.1{debug}`），发布包用纯数字（`1.17.0`）。
+- **调试版必须在版本名里标明**：调试包用 `<版本>{debug}`（如 `1.25.1{debug}`），发布包用纯数字（`1.17.0`）。子 worktree 的本地调试包可进一步写成 `<版本>{debug_<分支标识>}`（如 `1.88.0{debug_feat_wireless_link}`），见「多 worktree 并行开发」。
 - `versionName` 只接受两种形态 —— ① 只有数字和点；② 同时包含 `{` 和 `}`、字符集为数字/字母/下划线/点/花括号。打包工具的校验正则是 `^[0-9.]+|(?=.*[{])(?=.*[}])[0-9a-zA-Z_.{}]+$`，所以 `1.17.0-beta`、`1.17.0 Debug`、`v1.17.0` 都不合法。`{debug}` 会**原样**显示在「关于」页，这是预期行为。
 - 调试标记写在 **product 级** `build-profile.json5` 的 `products[]` 里，只配 `default`：
 
@@ -323,7 +324,7 @@ devecocli check lint entry/src/main/ets
 - 每次合并只递增一个分段；同时包含新功能和 bug 修复时按 MINOR 处理；纯文档/注释/重构（无行为变化）不更新版本号。
 - 版本更新与合并动作在同一轮完成，不需要额外的提交或沟通。
 - 合并分支时 `AppScope/app.json5` 的冲突一律取 `main` 一侧的版本号，再按整条分支的净效果递增一次；不要保留分支里的旧版本号，也不要让两条分支各带一个版本号进主干。
-- `build-profile.json5` 不纳入版本控制，每个 worktree 各有一份本地副本；它的 `default.versionName` 必须与 `main` 当前调试版本一致，否则装到手机上的包会显示旧版本号（见「多 worktree 并行开发」）。
+- `build-profile.json5` 不纳入版本控制，每个 worktree 各有一份本地副本；它的 `default.versionName` 数字部分必须与 `main` 当前调试版本一致（`{}` 内可追加分支标识），否则装到手机上的包会显示旧版本号（见「多 worktree 并行开发」）。
 
 ## 多 worktree 并行开发
 
@@ -333,7 +334,7 @@ devecocli check lint entry/src/main/ets
 
 ### 硬性规则
 
-1. **版本号只由 `main` 管**：子 worktree 不改 `versionName` / `versionCode`；一条分支不管多少提交，合并回 `main` 时只递增一次。见「版本号与发布」。
+1. **版本号只由 `main` 管**：子 worktree 不改 `AppScope/app.json5` 的 `versionName` / `versionCode`，也不覆盖 `versionCode`；分支标识只写进本地 `build-profile.json5` 的 `versionName`。一条分支不管多少提交，合并回 `main` 时只递增一次。见「版本号与发布」。
 2. **一个分支只能在一个 worktree 检出**：`git worktree add` 会拒绝重复检出，不要用 clone / 复制目录绕过。新 worktree 用 `git worktree add -b <分支> .agents/worktrees/<分支> main`。
 3. **新 worktree 先补齐本机配置**：`build-profile.json5`、`.profile/` 被 gitignore，新目录里没有，构建前从主 worktree 复制：
 
@@ -342,7 +343,7 @@ devecocli check lint entry/src/main/ets
    cp -R .profile .agents/worktrees/feat-xxx/
    ```
 
-   缺 `build-profile.json5` 会丢 signingConfig / product 配置，缺 `.profile` 会找不到签名材料；Linux 上还有同样被忽略的 `deploy.sh`。**复制后核对 `default.versionName` 与 `main` 当前调试版本一致**——本地副本不会随 rebase 更新，长期不换会显示成旧版本号（尼康云创分支停在 `1.33.1{debug}` 就是这个原因）。
+   缺 `build-profile.json5` 会丢 signingConfig / product 配置，缺 `.profile` 会找不到签名材料；Linux 上还有同样被忽略的 `deploy.sh`。**复制后把 `default.versionName` 改成 `<main 版本>{debug_<分支标识>}`**（分支标识把分支名里的 `-` 换成 `_`，例如 `1.88.0{debug_feat_wireless_link}`；`{}` 内只允许数字/字母/下划线/点/花括号）。数字部分必须与 `main` 当前版本一致，否则装到手机上会显示旧版本号——本地副本不会随 rebase 更新，长期不换就会出现尼康云创分支停在 `1.33.1{debug}` 那种情况。
 4. **分支短命、频繁同步**：feature 分支寿命控制在几天内，`main` 有新提交就 rebase（或 merge）一次。长期落后的分支合并时冲突会爆炸，尤其是共享文档与版本号。
 5. **共享文件按主题改**：`AGENTS.md`、`PAGES.md`、`SERVICES.md` 是并行冲突高发区。子分支只改自己功能对应的小节；「版本号与发布」「构建、测试与部署」这类全局章节由 `main` 维护。rebase 冲突时共享文件以 `main` 版本为底，再叠加自己的主题改动。
 6. **合并一次只合一个分支**：合完一个、构建 + 真机验证通过，再合下一个；不要同时把几条分支塞进主干。合并者负责 rebase、解决冲突、递增版本号、构建验证。
@@ -355,6 +356,19 @@ devecocli check lint entry/src/main/ets
 - **应用数据共享**：`install -r` 保留 `SettingsStore`、缓存、模拟相机配对记录等。并行分支改了持久化字段 / 结构时提前说明；不要为了“干净”擅自 `bm uninstall`，会清掉本机数据。
 - **设备侧临时文件共享**：截图、日志落在同一台设备的同一路径，取回后立刻删除（见「应用窗口截图（真机验收）」），不要留到别人收尾。
 - **工作目录独立**：`build/`、`oh_modules/`、`.hvigor/` 每个 worktree 各一份，互不干扰；首次构建会重新装依赖，属正常现象。注意磁盘占用。
+
+### 调试包识别与覆盖安装
+
+- 子 worktree 本地 `build-profile.json5` 的 `default.versionName` 带上分支标识后，「设置 → 关于 → 版本」会显示 `1.88.0{debug_feat_wireless_link}` 这样的字符串，装完即可看出当前是哪个分支的包；命令行用 `hdc -t <设备> shell "bm dump -n io.github.shaoyuanyu.strollandshoot" | grep versionName` 核对。
+- **同 `versionCode`、不同 `versionName` 可以互相覆盖安装**（2026-11-17 真机 + 模拟器实测）：`hdc -t <设备> install -r <hap>`。安装只看 `versionCode`，`{}` 里的分支标识不参与校验，因此不需要为每个分支递增 `versionCode`。
+- 分支落后 `main`、`versionCode` 更低时，直接安装会报 `9568263 install version downgrade`。调试应用允许降级安装，优先用 `-d` 而不是卸载重装（卸载会清掉应用数据）：
+
+  ```bash
+  hdc -t <设备> file send <hap> /data/local/tmp/tmp.hap
+  hdc -t <设备> shell bm install -p /data/local/tmp/tmp.hap -d
+  ```
+
+- 想切回 `main` 的包，直接装主 worktree 构建的 `1.88.0{debug}` 即可；真机/模拟器验证完记得让包回到主分支，避免下次误判当前构建来源。
 
 ### 清理
 
@@ -832,7 +846,8 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 
 - **`GestureEvent.offsetX/offsetY` 是屏幕空间位移**（「相对手指按下位置」，单位 vp），不会被 `.scale()` 缩小。凡是把位移加到屏幕空间的 `translate` 上，**不能再乘缩放倍数**——预览器曾经乘了 `zoom.scale`，5 倍缩放时手指划 100vp、照片走 500vp。
 - 同理，`GestureEvent.pinchCenterX/Y` 已是屏幕坐标，捏合锚点可以直接用。
-- 多选框选这类「手指跨单元格」的交互不要给单元格加 PanGesture（跨格收不到 Move），也不要和 List 的滚动抢优先级。当前做法：多选态 `List.enableScrollInteraction(false)` + `List.onTouch` 原始触摸 + 官方 `Scroller.getItemIndex(x, y)`（API 14）把坐标换成 flat 列表下标，再用 `Scroller.getItemRect(index)`（API 11）拿行矩形、按列均分反推单元格。
+- 多选框选这类「手指跨单元格」的交互不要给单元格加 PanGesture（跨格收不到 Move），也不要和 List 的滚动抢优先级。当前做法：**多选态按主方向分流——左右滑（超过 8vp）→ 滑动多选，上下滑 → 完全交给 List 滚动**；用 `List.onTouch` 原始触摸 + 官方 `Scroller.getItemIndex(x, y)`（API 14）把坐标换成 flat 列表下标，再用 `Scroller.getItemRect(index)`（API 11）拿行矩形、按列均分反推单元格。**不要在拖动中途改 `enableScrollInteraction` 锁滚**：水平手势本来就不会触发纵向 List 滚动，动态关滚动会让 List 重建、后续 Move 断流（2026-11-24 模拟器实测）。
+- 起手格用 Down 位置的 `handleAt()` 反查：方向判定发生前 List 还没滚，坐标是稳定的。长按只负责浏览态进入多选，不再起框选；进入多选后同一笔继续横向滑动要按「继续选中」处理，否则会把刚长按选中的起手格反选掉。起手格是已下载照片时跳过该格继续选，不要整笔失效。
 - `TouchObject.x/y` 是**相对注册 onTouch 的组件**，与 `getItemIndex/getItemRect` 的坐标口径一致，可以直接混用。
 - 拖到列表上下边缘时要自己开定时器 `scrollBy`（官方 List 不会替你做），否则长列表选不到屏幕外的照片。
 - **`Scroll` 默认把「比可视高度矮」的内容垂直居中**（2026-11-12 实测：内容 235vp、可视 621vp，内容顶落在 352.9 + (621−235.4)/2 = 545.7vp）。内容要贴着顶部就写 `.align(Alignment.Top)`；量自然高度用的「不滚动的内层 Scroll」同样会遇到。
@@ -847,6 +862,7 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
   `BLUETOOTH_INTERACTION` →「正在运行蓝牙相关任务」、`LOCATION` →「正在运行定位任务」。
   所以别为了省事统一用 `dataTransfer`：名不副实会被用户一眼看出来（本项目 1.66.11 改的）。
 - 想在通知栏显示**进度环**，用系统预置通知模板 `NotificationTemplate`：`name: 'downloadTemplate'`，`data` 只认 `title` / `fileName` / `progressValue(0~100)`，`>= 100` 时环消失。模板只覆盖上传/下载场景。这是普通通知，和长时任务通知是两条。
+- **进度通知的收尾不能挂在长时任务上**（2026-11-24 修）：`TransferNotice` 是普通通知，传输引用归零时 `CameraService.stopNotice()` 必须无条件停定时器并 `cancel()`；长时任务申请失败（定位占槽位）时 `stopTransferTask()` 根本不会执行，若把撤销写在那里，通知会一直刷新、用户划掉后下一秒又冒出来。`cancel()` 也不能依赖进程内的 `visible` 标记，并且要用 epoch 让迟到的 publish 失效。
 - DATA_TRANSFER 的附加约束：进度首次更新超过 10 分钟会被取消，且官方要求「更新进度的通知类型必须为实况窗」。实况窗的 `event` 只支持固定场景（打车/配送/取餐/航班/排队/比分/租赁/计时/运动/导航/打卡/快递/高铁），**照片导入不在其中**，不要硬套场景。
 - 实现与日志见 [SERVICES.md](SERVICES.md)「传输期间的后台长时任务与通知进度环」。
 
@@ -961,25 +977,60 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 
 #### 颜色资源
 
-颜色资源共 52 条（`base/element/color.json` 与 `dark/element/color.json` 各一份，含 `start_window_background`），分四组：
+颜色资源共 63 条（`base/element/color.json`）/ 59 条（`dark/element/color.json`），其中 `start_window_background` 由 `module.json5` 的启动页使用。分四组：
 
-- 品牌与语义：`primary`、`primary_light`、`primary_soft`、`status_connected`、`status_disconnected`、`status_error`、`button_danger`
-- 背景、材质与文本：`bg_page`、`bg_surface`、`bg_page_fade`、`bg_surface_fade`、`cover_bg`、`cover_bg_fade`、`bg_debug_log`、`thumbnail_placeholder`、`glass_bg`、`nav_bg`、`nav_bg_mid`、`nav_bg_weak`、`progress_track`、`scrim`、`filter_chip_bg`、`card_border`、`control_track`、`divider`、`text_primary`、`text_secondary`、`text_tertiary`、`text_on_primary`、`text_on_dark`、`log_text`
-- 预览器专用（跟随深浅色；浅色为页面底、深色为纯黑）：`viewer_backdrop`、`viewer_scrim`、`viewer_scrim_top`、`viewer_scrim_clear`、`viewer_banner_bg`、`viewer_text_on_dark_80`、`viewer_text_on_dark_70`、`viewer_chrome_text`、`viewer_chrome_text_secondary`、`viewer_glass_button`、`viewer_chrome`、`viewer_chrome_motion`、`viewer_material_tint`、`viewer_placeholder_bg`、`viewer_placeholder_thumb`、`viewer_placeholder_image`、`viewer_text_secondary`、`viewer_text_tertiary`、`viewer_accent`
+- 品牌与语义：`status_connected`、`status_disconnected`、`status_error`、`button_danger`、`danger_soft`
+- 背景、材质与文本：`bg_page`、`bg_surface`、`cover_bg`、`cover_bg_fade`、`bg_debug_log`、`thumbnail_placeholder`、`glass_bg`、`nav_bg`、`nav_bg_mid`、`nav_bg_weak`、`progress_track`、`scrim`、`filter_chip_bg`、`card_border`、`control_track`、`divider`、`text_primary`、`text_secondary`、`text_tertiary`、`text_on_primary`、`text_on_dark`、`log_text`
+- 预览器专用（跟随深浅色；浅色为页面底、深色为纯黑）：`viewer_backdrop`、`viewer_scrim`、`viewer_scrim_top`、`viewer_scrim_clear`、`viewer_banner_bg`、`viewer_text_on_dark_80`、`viewer_text_on_dark_70`、`viewer_chrome_text`、`viewer_chrome_text_secondary`、`viewer_glass_button`、`viewer_chrome`、`viewer_chrome_motion`、`viewer_material_tint`、`viewer_placeholder_bg`、`viewer_placeholder_thumb`、`viewer_placeholder_image`、`viewer_text_secondary`、`viewer_text_tertiary`
+- 相机封面 / 遥控页等页面专属：`cover_rim`、`cover_rim_fade`、`hero_glow`、`standee_placeholder_fill`、`standee_placeholder_border`、`action_neutral_fill`、`shadow_soft`、`shadow_fade`、`remote_*`
+
+**品牌主色不在 color.json 里**。它要随用户在「设置 → 外观 → 主题色」里选的品牌在运行时切换，资源限定符只能按深浅色切换、做不到品牌切换，所以集中到两份代码事实来源：
+
+- `utils/ThemeColor.ets`：六套品牌色与取色 API（唯一取色入口）。
+- `model/ThemeColorStore.ets`：持久化当前品牌（PersistenceV2 key `theme_color`，默认 `harmony`）与运行时深浅色缓存。
+
+六套主题：鸿蒙蓝（默认）、尼康黄、佳能红、索尼银、富士红、松下蓝。每套按用途拆开，**不要把品牌填充色直接当文字色**：
+
+| API | 用途 | 说明 |
+|---|---|---|
+| `ThemeColor.text()` | 中性底上的品牌文字 / 图标 | 尼康黄、索尼银、富士红在浅色下压深一档，保证白底可读 |
+| `ThemeColor.fill()` | 实心品牌面：主按钮、进度、状态点、选中块 | |
+| `ThemeColor.onFill()` | 压在 `fill()` 上的文字 / 图标 | 尼康黄用黑字，其余多为白字 |
+| `ThemeColor.soft()` | 品牌色半透明底 | 次级按钮、选中行 |
+| `ThemeColor.pale()` | 品牌色实心淡底 | 「进行中」按钮、示意图渐变 |
+| `ThemeColor.canvasHex()` / `canvasInt()` | Canvas / 地图折线 | 浅色取压深值、深色取提亮值 |
+| `ThemeColor.customTheme()` | `WithTheme` 的系统组件配色 | Select / Toggle / Slider / Progress 跟随品牌 |
+
+**金属表面（只对尼康黄 / 索尼银）**：系统主题 token 只能实色，`CustomColors` 的字段类型是 `ResourceColor`，不能塞 `linearGradient`；系统也没有「金属材质」——沉浸光感只有 `ULTRA_THIN` ~ `ULTRA_THICK` 五档厚薄。金属是应用自己用官方 `linearGradient` + 四周 1vp 金属边做的表面层（顶部受光、两侧过渡、底部背光，6 段渐变）：
+
+- `ThemeOption.metal` 只给尼康黄 / 索尼银挂 `MetalPalette`（浅色/深色各一套渐变与受光边）；
+- `ThemeColor.metalGradient()` / `metalBorder()` 只在「当前是这两套主题 + 用户开着金属开关」时返回表面，否则返回 `undefined` / 0 宽边框；
+- 只用在主行动按钮、选中胶囊、主题色块、画廊/定位记录的选中圈等关键面；系统组件、正文、图标、Canvas 继续用实色；
+- 开关是 `ThemeColorStore.metalEnabled`（PersistenceV2，默认开），设置页只在当前主题有金属层时显示；
+- 金属不是 `systemMaterial`：静态渐变成本低，不占沉浸光感的算力，也不要在大面积上铺。
+
+页面里**不要再引用 `app.color.primary` / `primary_light` / `primary_soft` / `viewer_accent`**（这些 token 已删除）；品牌主色一律走 `ThemeColor.*`，其他颜色继续 `$r('app.color.*')`。`ThemeColor` 读的是 `ThemeColorStore` 的 `@Trace` 字段，在 build 中调用即可在换主题时自动重渲染。
+
+根节点 `Index` 用 `WithTheme({ theme: this.customTheme })` 包住 `Navigation`；`@Monitor('themeStore.themeKey')` 换主题，`WithTheme` 同时负责系统组件的默认配色。`themeStore.dark` 由 `Index` 在启动、设置深浅色与系统主题变化时写入，供代码选浅/深那一套品牌值；不要让页面各自去算。
 
 设计语言为 HarmonyOS 沉浸光感：
 
 - 冷灰页面底
 - 纯黑/白卡片
-- 品牌蓝 `#0A59F7`（深色 `#4C91FF`）只用于主行动与选中态
+- 默认鸿蒙蓝 `#0A59F7`（深色沿用项目既有的 `#4C91FF`）；品牌色只用于主行动、选中态与进度，不大面积铺
 - 底栏与预览器标题栏使用半透明模糊材质
 
-**页面内监听深浅色变化**：用 `ApplicationContext.on('environment', callback)` 注册、`off('environment', callbackId)` 注销。回调里用 `WindowUtils.isDarkMode(ctx)` 取应用的有效模式，**不能用 `config.colorMode`**：官方文档明确，应用显式设置深浅色后，系统主题变化仍会触发该回调。`backgroundBlurStyle` 的 `colorMode`、`chromeBg()` 等在 build 里计算的值不会随资源系统自动刷新，必须用 `@Local` 状态驱动页面重建；预览器缩略图条已按此处理（2026-11-10，1.30.1）。
+**页面内监听深浅色变化**：用 `ApplicationContext.on('environment', callback)` 注册、`off('environment', callbackId)` 注销。回调里用 `WindowUtils.isDarkMode(ctx)` 取应用的有效模式，**不能用 `config.colorMode`**：官方文档明确，应用显式设置深浅色后，系统主题变化仍会触发该回调。`backgroundBlurStyle` 的 `colorMode`、`chromeBg()` 等在 build 里计算的值不会随资源系统自动刷新，必须用 `@Local` 状态驱动页面重建；预览器缩略图条已按此处理（2026-11-10，1.30.1）。`Index` 根节点也注册了同一个回调，用来同步 `ThemeColorStore.dark` 与系统栏图标色。
 
-**新增界面一律引用颜色资源与 UiTokens，不要写定颜色、字号、圆角、行高或图标尺寸。**
+**新增界面一律引用颜色资源、ThemeColor 与 UiTokens，不要写定颜色、字号、圆角、行高或图标尺寸。**
 
-- 已删除的死 token：`bg_elevated`、`tab_bar_bg`、`list_bg`、`action_bar_bg`、`detail_bg`、`sheet_bg`。
-- 裸色只有两处例外，均因 API 不接受 `Resource`：`WindowUtils` 的系统栏颜色字符串、`GpsTrackSketch` 的 Canvas `fillStyle`。两处取值与 `color.json` 手工保持一致，改 token 时必须同步。
+- 已删除的死 token：`primary`、`primary_light`、`primary_soft`、`viewer_accent`、`bg_elevated`、`tab_bar_bg`、`list_bg`、`action_bar_bg`、`detail_bg`、`sheet_bg`、`bg_surface_fade`、`remote_selection_fill`、`remote_selection_text`。
+- 裸色只允许这几种情况：
+  - `utils/ThemeColor.ets` 里的六套品牌 hex 与尼康/索尼金属渐变 hex（运行时换肤，资源限定符表达不了；换色时同步该文件的取色口径注释）；
+  - `WindowUtils` 的系统栏颜色字符串（API 不接受 `Resource`）；
+  - Canvas / 地图（`GpsTrackSketch`、`GpsTrackMap`、`GpsTrackViewerPage`）——品牌折线用 `ThemeColor.canvasHex()/canvasInt()`，状态色与描边仍手写，改 `status_*` 时必须同步；
+  - 尼康云创的方案双色（`NikonCloudService` / `NikonCloudMock`）是内容数据，不是界面主题色；
+  - `MainScreen` 的 `0x01000000` 透明命中层。
 
 #### 字符串资源与多语言
 
@@ -1062,7 +1113,8 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 - **日期显示英文**：`Intl.DateTimeFormat` 全部改为显式区域 —— 应用内语言优先，跟随系统时取 `i18n.System.getSystemLocaleInstance()`（ISSUE-011）
 - **预览器放大后拖动飞快**：去掉 `offsetX * zoom.scale`；**捏合卡顿**：手势期间持续保持预加载暂停（以前 300ms 冷却后无条件恢复）；**切图卡顿**：USB 忙时被丢弃的全尺寸请求改为记下并在当前下载结束后补投；**缩略图条不跟手**：删掉自算惯性与 5s 动画，交还 Swiper 自身 fling，只在落位期间暂停加载（ISSUE-014/015）
 - **返回转场掉帧**：共享照片层不再逐帧改 `Image.width/height`，改为固定布局尺寸 + 外层裁剪框 + 内层等比 `scale`（数学上与原 Cover 等价）；新增 `ViewerPerf transition push/pop frames/fps/lateFrames/gapMax` 帧采样（ISSUE-016）
-- **新增拖拽多选**（REQ-001）：多选态按住滑动连续选中/取消，起手格决定整笔方向，已下载跳过，边缘自动滚动；Tabs 设 `.scrollable(false)` 取消左右滑动切页
+- **新增拖拽多选**（REQ-001）：多选态滑动连续选中/取消，起手格决定整笔方向，已下载跳过，边缘自动滚动；Tabs 设 `.scrollable(false)` 取消左右滑动切页
+- **多选态恢复滚动**（2026-11-24）：多选后无法上下滑动，只能靠拖到边缘自动滚动。按官方图库改成**左右滑动多选、上下滑动翻页**；按主方向判定，拖动中不动态锁滚（会断 Move 流），已下载起手格跳过但不整笔失效
 
 ### 2026-11-08
 

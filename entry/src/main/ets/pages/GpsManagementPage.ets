@@ -10,6 +10,7 @@ import { formatDayKey } from '../utils/DateTimeText';
 import { CardShadow, ControlHeight, FontSize, IconSize, Radius, pillRadius } from '../utils/UiTokens';
 import type { GpsDailyGroup } from '../model/PhotoEntry';
 import { GlassEffect } from '../utils/GlassEffect';
+import { ThemeColor } from '../utils/ThemeColor';
 
 @Builder
 export function GpsManagementPageBuilder() {
@@ -97,7 +98,7 @@ struct GpsDayCard {
               // 不再做胶囊徽章；一个轻量文字标识即可
               Text($r('app.string.gps_mock_badge'))
                 .fontSize(FontSize.Micro)
-                .fontColor($r('app.color.primary'))
+                .fontColor(ThemeColor.text())
             }
           }
           .alignItems(VerticalAlign.Center)
@@ -113,16 +114,22 @@ struct GpsDayCard {
           Stack() {
             Circle()
               .width(22).height(22)
-              .fill(this.selected() ? $r('app.color.primary') : Color.Transparent)
-              .stroke(this.selected() ? $r('app.color.primary') : $r('app.color.text_tertiary'))
+              .fill(this.selected() && ThemeColor.metalActive()
+                ? Color.Transparent
+                : this.selected() ? ThemeColor.fill() : Color.Transparent)
+              .stroke(this.selected() ? ThemeColor.fill() : $r('app.color.text_tertiary'))
               .strokeWidth(1.5)
             if (this.selected()) {
               SymbolGlyph($r('sys.symbol.checkmark'))
                 .fontSize(IconSize.Small)
-                .fontColor([$r('app.color.text_on_primary')])
+                .fontColor([ThemeColor.onFill()])
             }
           }
           .width(22).height(22)
+          .borderRadius(11)
+          .backgroundColor(this.selected() ? ThemeColor.fill() : Color.Transparent)
+          .linearGradient(this.selected() ? ThemeColor.metalGradient() : undefined)
+          .clip(true)
         } else {
           SymbolGlyph($r('sys.symbol.chevron_down'))
             .fontSize(IconSize.Body)
@@ -160,7 +167,7 @@ struct GpsDayCard {
     .shadow(CardShadow)
     .border({
       width: this.selectMode && this.selected() ? 1.5 : 0,
-      color: $r('app.color.primary')
+      color: ThemeColor.fill()
     })
     .clip(true)
   }
@@ -341,6 +348,7 @@ export struct GpsManagementPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => {}
       },
       secondaryButton: {
@@ -377,7 +385,7 @@ export struct GpsManagementPage {
         ? $r('app.string.common_deselect_all') : $r('app.string.common_select_all'))
         .fontSize(FontSize.Body)
         .height(36)
-        .fontColor($r('app.color.primary'))
+        .fontColor(ThemeColor.text())
         .backgroundColor(Color.Transparent)
         .onClick(() => { this.toggleSelectAll(); })
 

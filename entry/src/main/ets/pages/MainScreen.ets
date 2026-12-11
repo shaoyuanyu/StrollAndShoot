@@ -28,6 +28,7 @@ import { CardShadow, ControlHeight, FontSize, IconSize, Radius, pillRadius } fro
 import { L10n } from '../utils/L10n';
 import { GlassEffect } from '../utils/GlassEffect';
 import { BleStatus } from '../utils/BleStatus';
+import { ThemeColor } from '../utils/ThemeColor';
 
 @Builder
 export function MainScreenBuilder() {
@@ -300,13 +301,14 @@ export struct MainScreen {
       // 右侧放高亮的主动作。之前主动作在左且把「稍后」放在右，位置和主次都反了。
       primaryButton: {
         value: $r('app.string.usb_camera_found_later'),
+        fontColor: ThemeColor.text(),
         action: () => {
           this.usbDialogShowing = false;
         }
       },
       secondaryButton: {
         value: $r('app.string.usb_camera_found_scan'),
-        fontColor: $r('app.color.primary'),
+        fontColor: ThemeColor.text(),
         action: () => {
           this.usbDialogShowing = false;
           // 弹窗里的「开始扫描」应与相机页的「快速扫描」同口径：
@@ -337,6 +339,7 @@ export struct MainScreen {
       autoCancel: false,
       primaryButton: {
         value: $r('app.string.new_camera_no_cache'),
+        fontColor: ThemeColor.text(),
         action: () => {
           this.svc.setCachingPreference(camId, false).catch((err: Error) => {
             this.svc.getLog().add(`缓存设置失败: ${JSON.stringify(err)}`);
@@ -345,7 +348,7 @@ export struct MainScreen {
       },
       secondaryButton: {
         value: $r('app.string.new_camera_enable_cache'),
-        fontColor: $r('app.color.primary'),
+        fontColor: ThemeColor.text(),
         action: () => {
           this.svc.setCachingPreference(camId, true).catch((err: Error) => {
             this.svc.getLog().add(`缓存设置失败: ${JSON.stringify(err)}`);
@@ -690,7 +693,7 @@ export struct MainScreen {
         .height(48)
         .padding({ left: 12, right: 12 })
         .backgroundColor(this.cameraPickingKey === cam.key
-          ? $r('app.color.primary_soft') : Color.Transparent)
+          ? ThemeColor.soft() : Color.Transparent)
         .border({ width: { bottom: 0.5 }, color: $r('app.color.divider') })
         .animation({ duration: 120, curve: Curve.EaseOut })
         .onClick(() => { this.onPickSavedCamera(cam.key); })
@@ -699,13 +702,13 @@ export struct MainScreen {
       Row() {
         Text($r('app.string.camera_new'))
           .fontSize(FontSize.Body)
-          .fontColor($r('app.color.primary'))
+          .fontColor(ThemeColor.text())
       }
       .width('100%')
       .height(48)
       .padding({ left: 12, right: 12 })
       .backgroundColor(this.cameraPickingKey === '__new__'
-        ? $r('app.color.primary_soft') : Color.Transparent)
+        ? ThemeColor.soft() : Color.Transparent)
       .animation({ duration: 120, curve: Curve.EaseOut })
       .onClick(() => { this.onConnectNewCamera(); })
     }
@@ -1199,7 +1202,7 @@ export struct MainScreen {
             .font({ size: FontSize.Body, weight: FontWeight.Medium })
             .fontColor($r('app.color.text_primary'))
             .selectedOptionFont({ size: FontSize.Body, weight: FontWeight.Medium })
-            .selectedOptionFontColor($r('app.color.primary'))
+            .selectedOptionFontColor(ThemeColor.text())
             .optionFont({ size: FontSize.Body })
             .optionFontColor($r('app.color.text_primary'))
             .height(ControlHeight.Pill)
@@ -1273,12 +1276,12 @@ export struct MainScreen {
       SymbolGlyph(icon)
         .fontSize(IconSize.Large)
         .fontColor([this.visualTab === index
-          ? $r('app.color.primary') : $r('app.color.text_tertiary')])
+          ? ThemeColor.text() : $r('app.color.text_tertiary')])
       Text(label)
         .fontSize(FontSize.Micro)
         .fontWeight(this.visualTab === index ? FontWeight.Medium : FontWeight.Regular)
         .fontColor(this.visualTab === index
-          ? $r('app.color.primary') : $r('app.color.text_tertiary'))
+          ? ThemeColor.text() : $r('app.color.text_tertiary'))
     }
     .width('100%').height('100%')
     .justifyContent(FlexAlign.Center)
@@ -1663,7 +1666,7 @@ struct TitleStatusCapsule {
         Text(this.batteryText)
           .fontSize(FontSize.Caption)
           // 刷新成功的一瞬间转主色再落回：颜色动画由 keyframeAnimateTo 负责。
-          .fontColor(this.hot ? $r('app.color.primary') : $r('app.color.text_primary'))
+          .fontColor(this.hot ? ThemeColor.text() : $r('app.color.text_primary'))
           .maxLines(1)
       }
       .height('100%')
@@ -1682,7 +1685,7 @@ struct TitleStatusCapsule {
           .flexShrink(0)
         Text(this.powerText)
           .fontSize(FontSize.Caption)
-          .fontColor(this.hot ? $r('app.color.primary') : $r('app.color.text_primary'))
+          .fontColor(this.hot ? ThemeColor.text() : $r('app.color.text_primary'))
           .maxLines(1)
       }
       .height('100%')

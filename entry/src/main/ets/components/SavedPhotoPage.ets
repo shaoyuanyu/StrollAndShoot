@@ -17,6 +17,7 @@ import { PhotoWorkService } from '../services/PhotoWorkService';
 import { DownloadRecord } from '../model/PhotoEntry';
 import { ZoomableImage } from '../components/ZoomableImage';
 import { FontSize, IconSize } from '../utils/UiTokens';
+import { ThemeColor } from '../utils/ThemeColor';
 
 export const SAVED_TAB_ORIGINAL = 0;
 export const SAVED_TAB_BORDER = 1;
@@ -435,7 +436,7 @@ export struct SavedPhotoPage {
           LoadingProgress()
             .width(IconSize.Empty)
             .height(IconSize.Empty)
-            .color($r('app.color.primary'))
+            .color(ThemeColor.fill())
           Text($r('app.string.work_loading'))
             .fontSize(FontSize.Caption)
             .fontColor($r('app.color.text_secondary'))

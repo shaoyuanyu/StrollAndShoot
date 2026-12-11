@@ -1124,6 +1124,9 @@ export class CameraService {
     this.prepareDownloadTempDir();
     this.cachePrefs.init(dir);
     this.loadRegistry();
+    // 上一轮进程可能在传输中途被系统杀掉，进度通知（4210）会残留。
+    // 冷启动时无条件清一次；没发布过时系统返回 1600007，内部已忽略。
+    TransferNotice.cancel().catch((_e: Error) => { /* 清理失败不影响启动 */ });
   }
 
   /**
@@ -1334,6 +1337,25 @@ export class CameraService {
     this.noticeLabel = '';
   }
 
+  /**
+   * 收掉进度通知：停掉每秒刷新，并撤销 4210。
+   *
+   * **不能跟长时任务绑在一起**：定位任务占住唯一的长时任务槽位时，传输任务申请
+   * 失败（`transferTaskOn` 一直是 false），以前清理只写在 `stopTransferTask()`
+   * 里，于是下载完成后定时器还在跑，通知栏一直显示 `n/n · 文件名`，用户划掉也会
+   * 在下一秒被重新 publish 出来。
+   *
+   * 扫描还在跑时不撤：进度环要留给扫描用，扫描结束自己的 `endTransferTask()`
+   * 会再清一次。
+   */
+  private async stopNotice(): Promise<void> {
+    if (this.scanning) {
+      return;
+    }
+    this.stopNoticeTimer();
+    await TransferNotice.cancel();
+  }
+
   private tickTransferNotice(): void {
     if (this.context === null) {
       return;
@@ -1369,6 +1391,10 @@ export class CameraService {
   private async endTransferTask(): Promise<void> {
     if (this.transferTaskRefs > 0) {
       this.transferTaskRefs--;
+    }
+    if (this.transferTaskRefs === 0) {
+      // 通知的收尾与长时任务是否申请成功无关，见 `stopNotice()`。
+      await this.stopNotice();
     }
     await this.applyBackgroundTask();
   }
@@ -1467,7 +1493,12 @@ export class CameraService {
     return '后台';
   }
 
-  /** 真正释放系统长时任务；先翻 `transferTaskOn`，防止并发 stop 同一任务。 */
+  /**
+   * 真正释放系统长时任务；先翻 `transferTaskOn`，防止并发 stop 同一任务。
+   *
+   * 这里**不再**停进度通知：任务模式切换（蓝牙待机 → 数据传输）也会走到这儿，
+   * 撤掉通知会把正在传输的进度环掐掉。通知由 `endTransferTask()` 在引用归零时收。
+   */
   private async stopTransferTask(): Promise<void> {
     if (!this.transferTaskOn || this.context === null) {
       return;
@@ -1480,8 +1511,6 @@ export class CameraService {
     } catch (err) {
       this.log.add(`后台${this.taskModeName(mode)}长时任务取消失败: ${(err as BusinessError).message}`);
     }
-    this.stopNoticeTimer();
-    await TransferNotice.cancel();
   }
 
   /**
@@ -1594,10 +1623,18 @@ export class CameraService {
       return [];
     }
     this.downloadActive = true;
+    const refsBefore = this.transferTaskRefs;
     try {
       return await this.downloadPhotosInner(handles, onProgress, context);
     } finally {
       this.downloadActive = false;
+      if (this.transferTaskRefs > refsBefore) {
+        // inner 抛异常时走不到末尾的 endTransferTask()：这里补释放，否则长时任务
+        // 引用和通知定时器会一直留着（下一次下载的收尾也会被多余引用卡住）。
+        await this.endTransferTask().catch((_e: Error) => {
+          // 兜底释放失败不能覆盖 inner 的原始异常
+        });
+      }
     }
   }
 
@@ -1768,6 +1805,9 @@ export class CameraService {
     }
 
     // Phase: save to system Gallery via showAssetsCreationDialog
+    // 下载进度到此为止：后面是保存系统相册（可能弹系统对话框、停留较久）。
+    // 先撤掉进度通知，否则用户会看到「下载完成」后通知栏还挂着 `n/n · 文件名`。
+    await this.stopNotice();
     // 只把「这次真的落到了沙箱」的结果交给相册阶段：已在相册的记录只用于
     // 进度统计，不能再次弹保存框，也不能被当成临时文件清理。
     const sandboxSuccesses = results.filter((r: DownloadResult) =>
@@ -8006,9 +8046,11 @@ export class CameraService {
       this.stopBleVisibilityProbe();
     }
     // 会话已经断开，后台保活不再需要；传输自己的引用仍会把任务留住。
+    // `sessionKeepAlive` 不在 `transferTaskRefs` 里，不能借 `endTransferTask()`
+    // 释放——那会误减正在进行的传输引用（引用归零时连进度通知都会被提前撤掉）。
     if (this.sessionKeepAlive) {
       this.sessionKeepAlive = false;
-      this.endTransferTask().catch((_e: Error) => { /* 释放失败不影响断开 */ });
+      this.applyBackgroundTask().catch((_e: Error) => { /* 释放失败不影响断开 */ });
     }
   }
 

@@ -5,12 +5,15 @@
  * 图片优先用服务端 URL，没有 URL 或加载失败时用方案自带双色渐变占位。
  */
 import { FontSize, IconSize, LineHeight, Radius, pillRadius } from '../utils/UiTokens';
-import { NikonCamera, NikonCameraSlot, NikonRecipe } from '../model/NikonCloudModels';
+import { ThemeColor } from '../utils/ThemeColor';
+import { NikonCamera, NikonCameraSlot, NikonRecipe, NikonRecipeSetting } from '../model/NikonCloudModels';
 
 /** 组件默认值：ArkTS 的 @Param 不支持 undefined，用完整对象兜底。 */
 const EMPTY_RECIPE: NikonRecipe = {
   id: '', name: '', creator: '', creatorKind: 'nikon', imageUrl: '', description: '',
-  dateText: '', dataStatus: 0, pictureControlName: '', colors: [], params: [], shootingInfo: ''
+  outline: '', detail: '', memo: '', dateText: '', dataStatus: 0, pictureControlName: '',
+  colors: [], settings: [], colorSettings: [], cameraSettings: [], shootingFields: [],
+  shortUrl: ''
 };
 
 const EMPTY_CAMERA: NikonCamera = {
@@ -21,7 +24,9 @@ const EMPTY_CAMERA: NikonCamera = {
 
 /** 9 宫格单格：图片 72vp + 名称最多 3 行 + 间隙与内边距，固定高度保证三行对齐。 */
 const SLOT_IMAGE_HEIGHT: number = 72;
-const SLOT_TITLE_LINES: number = 3;
+// 真实账号里有 "Emotional Black-and-White by Wazika" 这类四行标题；
+// 3 行会把作者名截掉，四行才能完整显示。空槽位也用同一高度保持网格对齐。
+const SLOT_TITLE_LINES: number = 4;
 const SLOT_TITLE_HEIGHT: number = LineHeight.Caption * SLOT_TITLE_LINES;
 const SLOT_HEIGHT: number = SLOT_IMAGE_HEIGHT + 4 + SLOT_TITLE_HEIGHT + 12;
 /** 两列卡片标题最多 3 行；固定高度让同一行的卡片底边对齐。 */
@@ -180,6 +185,7 @@ export struct NikonCameraRow {
   @Param camera: NikonCamera = EMPTY_CAMERA;
   /** 槽位接口不带固件/连接状态时，用首页相机数据补齐。 */
   @Param firmwareOverride: string = '';
+  @Param firmwareLatest: string = '';
   @Param connectionOverride: string = '';
   @Param selected: boolean = false;
   @Param last: boolean = false;
@@ -195,6 +201,18 @@ export struct NikonCameraRow {
     return this.firmwareOverride !== ''
       ? this.firmwareOverride
       : this.camera.firmwareVersion;
+  }
+
+  private latestFirmwareValue(): string {
+    return this.firmwareLatest !== ''
+      ? this.firmwareLatest
+      : this.camera.firmwareLatest;
+  }
+
+  private hasFirmwareUpdate(): boolean {
+    const latest = this.latestFirmwareValue();
+    const current = this.firmwareValue();
+    return latest !== '' && current !== '' && latest !== current;
   }
 
   private connected(): boolean {
@@ -219,11 +237,11 @@ export struct NikonCameraRow {
       Stack() {
         SymbolGlyph($r('sys.symbol.camera'))
           .fontSize(IconSize.Large)
-          .fontColor([$r('app.color.primary')])
+          .fontColor([ThemeColor.text()])
       }
       .width(44).height(44)
       .borderRadius(Radius.Inner)
-      .backgroundColor($r('app.color.primary_soft'))
+      .backgroundColor(ThemeColor.soft())
 
       Column({ space: 4 }) {
         // 相机名独占第一行，不再和连接状态抢宽度；长名称最多两行。
@@ -240,7 +258,7 @@ export struct NikonCameraRow {
 
           SymbolGlyph(this.selected ? $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.circle'))
             .fontSize(IconSize.Large)
-            .fontColor([this.selected ? $r('app.color.primary') : $r('app.color.text_tertiary')])
+            .fontColor([this.selected ? ThemeColor.text() : $r('app.color.text_tertiary')])
             .flexShrink(0)
         }
         .width('100%')
@@ -294,6 +312,44 @@ export struct NikonCameraRow {
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
+
+        if (this.hasFirmwareUpdate()) {
+          Text($r('app.string.nikon_cloud_firmware_update_available',
+            this.latestFirmwareValue()))
+            .fontSize(FontSize.Caption)
+            .lineHeight(LineHeight.Caption)
+            .fontColor(ThemeColor.text())
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+        }
+
+        // 方案写进服务器后要等相机联网自己拉；把同步状态摊出来，
+        // 用户才知道「导入了但相机上还没有」是正常的中间态。
+        if (this.camera.syncStatus === 1) {
+          Row({ space: 4 }) {
+            SymbolGlyph($r('sys.symbol.clock'))
+              .fontSize(IconSize.Small)
+              .fontColor([$r('app.color.status_disconnected')])
+            Text($r('app.string.nikon_cloud_sync_pending'))
+              .fontSize(FontSize.Caption)
+              .lineHeight(LineHeight.Caption)
+              .fontColor($r('app.color.status_disconnected'))
+              .maxLines(1)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+        } else if (this.camera.syncStatus === 2) {
+          Text(this.camera.syncDate === ''
+            ? $r('app.string.nikon_cloud_sync_done')
+            : $r('app.string.nikon_cloud_sync_done_at', this.camera.syncDate))
+            .fontSize(FontSize.Caption)
+            .lineHeight(LineHeight.Caption)
+            .fontColor($r('app.color.text_tertiary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+        }
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
@@ -361,7 +417,7 @@ export struct NikonCameraSlotCard {
         Button() {
           SymbolGlyph($r('sys.symbol.xmark'))
             .fontSize(IconSize.Small)
-            .fontColor([$r('app.color.text_on_primary')])
+            .fontColor([$r('app.color.text_on_dark')])
         }
         .width(24).height(24)
         .borderRadius(pillRadius(24))
@@ -471,7 +527,7 @@ export function NikonLoadingCard() {
   Row({ space: 10 }) {
     LoadingProgress()
       .width(20).height(20)
-      .color($r('app.color.primary'))
+      .color(ThemeColor.text())
     Text($r('app.string.nikon_cloud_loading'))
       .fontSize(FontSize.Body)
       .fontColor($r('app.color.text_secondary'))
@@ -502,8 +558,8 @@ export struct NikonCloudErrorBar {
       Button($r('app.string.nikon_cloud_retry'))
         .height(30)
         .fontSize(FontSize.Caption)
-        .fontColor($r('app.color.primary'))
-        .backgroundColor($r('app.color.primary_soft'))
+        .fontColor(ThemeColor.text())
+        .backgroundColor(ThemeColor.soft())
         .onClick(() => { this.onRetry(); })
     }
     .width('100%')
@@ -526,16 +582,61 @@ export struct NikonChip {
       .lineHeight(LineHeight.Section)
       .fontWeight(FontWeight.Medium)
       .fontColor(this.selected
-        ? $r('app.color.text_on_primary')
+        ? ThemeColor.onFill()
         : $r('app.color.text_primary'))
       .height(34)
       .maxLines(1)
       .padding({ left: 14, right: 14 })
       .textAlign(TextAlign.Center)
       .backgroundColor(this.selected
-        ? $r('app.color.primary')
+        ? ThemeColor.fill()
         : $r('app.color.bg_surface'))
+      .linearGradient(this.selected ? ThemeColor.metalGradient() : undefined)
+      .border(this.selected ? ThemeColor.metalBorder() : ThemeColor.noBorder())
+      .clip(true)
       .borderRadius(pillRadius(34))
       .onClick(() => { this.onTap(); })
+  }
+}
+
+/** 详情里的「名称 / 值」列表：优化校准、色彩调整、拍摄设置共用。 */
+@ComponentV2
+export struct NikonRecipeSettingList {
+  @Param items: NikonRecipeSetting[] = [];
+
+  build() {
+    Column() {
+      Repeat<NikonRecipeSetting>(this.items)
+        .each((ri: RepeatItem<NikonRecipeSetting>) => {
+          Row({ space: 12 }) {
+            Text(ri.item.label)
+              .fontSize(FontSize.Caption)
+              .lineHeight(LineHeight.Caption)
+              .fontColor($r('app.color.text_tertiary'))
+              .constraintSize({ maxWidth: '48%' })
+            Text(ri.item.value)
+              .fontSize(FontSize.Caption)
+              .lineHeight(LineHeight.Caption)
+              .fontColor($r('app.color.text_primary'))
+              .layoutWeight(1)
+              .textAlign(TextAlign.End)
+              .lineBreakStrategy(LineBreakStrategy.HIGH_QUALITY)
+          }
+          .width('100%')
+          .padding({ top: 8, bottom: 8 })
+          .alignItems(VerticalAlign.Top)
+
+          if (ri.index < this.items.length - 1) {
+            Divider()
+              .color($r('app.color.divider'))
+              .strokeWidth(0.5)
+          }
+        })
+        .key((item: NikonRecipeSetting, index: number) => `${index}-${item.label}-${item.value}`)
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 2, bottom: 2 })
+    .backgroundColor($r('app.color.bg_page'))
+    .borderRadius(Radius.Inner)
   }
 }

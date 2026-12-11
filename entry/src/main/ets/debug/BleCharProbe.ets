@@ -1,4 +1,4 @@
-import rawPtp from 'libentry.so';
+import { buildGetDeviceInfo, buildOpenSession } from 'libentry.so';
 import { BleCameraLink } from '../services/BleScanner';
 import { CameraService } from '../services/CameraService';
 import { BleIdentityStore } from '../services/BleIdentityStore';
@@ -222,8 +222,8 @@ export class BleCharProbe {
   }
 
   private static ptpVariants(): PtpVariant[] {
-    const dev = rawPtp.buildGetDeviceInfo();
-    const open = rawPtp.buildOpenSession(1);
+    const dev: Uint8Array = buildGetDeviceInfo();
+    const open: Uint8Array = buildOpenSession(1);
     const out: PtpVariant[] = [];
     out.push({ name: 'dev-usb', bytes: dev });
     out.push({ name: 'open-usb', bytes: open });
@@ -317,8 +317,8 @@ export class BleCharProbe {
     }
 
     // 4) 往未知的写候选发 PTP：OpenSession(1) → GetDeviceInfo
-    const open = rawPtp.buildOpenSession(1);
-    const dev = rawPtp.buildGetDeviceInfo();
+    const open: Uint8Array = buildOpenSession(1);
+    const dev: Uint8Array = buildGetDeviceInfo();
     for (const target of ['00002021-3dd4-4255-8d62-6dc7b9bd5561',
       '00002020-3dd4-4255-8d62-6dc7b9bd5561']) {
       BleCharProbe.log(`写 ${BleCharProbe.short(target)}：OpenSession(${open.length}B)`);

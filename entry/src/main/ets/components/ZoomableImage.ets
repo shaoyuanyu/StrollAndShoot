@@ -8,6 +8,7 @@
 import { image } from '@kit.ImageKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PinchPerf } from '../utils/PinchPerf';
+import { PhotoFrame } from '../utils/PhotoFrame';
 
 const ZOOM_LOG_DOMAIN = 0x0001;
 
@@ -306,20 +307,30 @@ export struct ZoomableImage {
     if (Date.now() - this.panEndAt < this.PAN_DBLTAP_DEBOUNCE_MS) {
       return;
     }
-    if (this.zoom.scale > 1.0) {
-      this.onZoomChange(false);
-      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => { this.reset(); });
-      return;
-    }
     const fl = e?.fingerList;
     const tx = (fl && fl.length > 0) ? fl[0].localX : this.compW / 2;
     const ty = (fl && fl.length > 0) ? fl[0].localY : this.compH / 2;
+    // 双击只在照片上生效：图片区域比照片大（Contain 的信箱区），
+    // 以前点空白也会放大，锚点落在画面外，照片被推到一侧（横拍照片尤其明显）。
+    if (!this.tapOnPhoto(tx, ty)) {
+      return;
+    }
+    if (this.zoom.scale > 1.0) {
+      this.onZoomChange(false);
+      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => { this.reset(); });
+      // 复位后必须把「当前变换」同步给页面：返回转场拿 curZoomScale 当收回起点，
+      // 漏报的话会拿着上一次放大到 2.5x 的矩形开始收，画面先跳到放大态再缩
+      // （真机/模拟器日志里是 `pop: rect=-274.3,75.8 914.3x609.5` 这种 2.5x 起点）。
+      this.reportTransform();
+      this.onGestureEnd();
+      return;
+    }
     const iw = this.imgW;
     const ih = this.imgH;
     const il = (this.compW - iw) / 2;
     const it = (this.compH - ih) / 2;
-    this.zoomCenterX = iw > 0 ? (tx - il) / iw : 0.5;
-    this.zoomCenterY = ih > 0 ? (ty - it) / ih : 0.5;
+    this.zoomCenterX = iw > 0 ? Math.max(0, Math.min(1, (tx - il) / iw)) : 0.5;
+    this.zoomCenterY = ih > 0 ? Math.max(0, Math.min(1, (ty - it) / ih)) : 0.5;
     this.lastScale = 1.0;
     this.lastOffX = 0;
     this.lastOffY = 0;
@@ -332,6 +343,12 @@ export struct ZoomableImage {
       this.reportTransform();
     });
     this.onGestureEnd();
+  }
+
+  /** 点（本组件局部坐标）是否落在当前显示的照片上（含缩放与平移）。 */
+  private tapOnPhoto(x: number, y: number): boolean {
+    return PhotoFrame.hit(x, y, this.compW, this.compH,
+      this.imgW * this.zoom.scale, this.imgH * this.zoom.scale, this.zoom.x, this.zoom.y);
   }
 
   build() {

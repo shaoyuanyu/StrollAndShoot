@@ -18,6 +18,12 @@ export interface NikonCloudUser {
   demo: boolean;
 }
 
+/** 详情里的一个「名称 / 值」条目，用于优化校准、色彩调整与拍摄设置。 */
+export interface NikonRecipeSetting {
+  label: string;
+  value: string;
+}
+
 /** 色彩方案卡片/详情共用的展示模型。 */
 export interface NikonRecipe {
   id: string;
@@ -27,17 +33,35 @@ export interface NikonRecipe {
   /** 'nikon' | 'mine' | 'other'，只用于角标。 */
   creatorKind: string;
   imageUrl: string;
+  /** 列表接口里的简介；详情接口通常返回 outline，这里作为兜底。 */
   description: string;
+  /** 详情接口的「色彩方案概要」。 */
+  outline: string;
+  /** 详情接口的「色彩方案详情」。 */
+  detail: string;
+  /** 详情接口的「备注」（创作者说明）。 */
+  memo: string;
   /** 服务端的 public_date / registration_date / modifyDate，已格式化。 */
   dateText: string;
   /** 0 未知，2 Nikon 公共方案，3 已注册相机，4 已保存，5 其他。 */
   dataStatus: number;
+  /** 已保存副本指向的公开方案 ID；公开方案本身为空。 */
+  resourceId?: string;
+  /** 服务端 createdBy：0 云创、1 NIS、2 公开方案。 */
+  createdBy?: number;
   pictureControlName: string;
   /** 用于图片加载失败时的渐变占位色。 */
   colors: string[];
-  /** 详情页展示的色彩参数，已转成「名称：值」。 */
-  params: string[];
-  shootingInfo: string;
+  /** 优化校准设定项目（对比度、饱和度、滤镜效果等）。 */
+  settings: NikonRecipeSetting[];
+  /** 灵活色彩的颜色调整项。 */
+  colorSettings: NikonRecipeSetting[];
+  /** 拍摄时的相机设置（曝光、白平衡、AF 等）。 */
+  cameraSettings: NikonRecipeSetting[];
+  /** 拍摄信息（机身、镜头、焦距、时间、地点）。 */
+  shootingFields: NikonRecipeSetting[];
+  /** 服务端给的分享短链；本地详情才有，公开方案为空时由客户端拼官网地址。 */
+  shortUrl: string;
 }
 
 /** 「已保存」里的方案册。 */
@@ -102,6 +126,8 @@ export interface NikonUserInfoRaw {
   phone?: string;
   countryCode?: string;
   languageCode?: string;
+  /** IR /info/userinfo 返回的尼康用户 ID，publicrecipe 路径要用它。 */
+  nikonUserId?: string;
 }
 
 /** 图片字段。 */
@@ -121,6 +147,10 @@ export interface NikonRecipeRaw {
   description?: string;
   caption?: string;
   comment?: string;
+  /** 详情接口：色彩方案概要 / 详情 / 创作者备注。 */
+  outline?: string;
+  detail?: string;
+  memo?: string;
   public_date?: string;
   registration_date?: string;
   creation_date?: string;
@@ -128,14 +158,21 @@ export interface NikonRecipeRaw {
   modifyDate?: string;
   data_status?: number;
   dataStatus?: number;
+  resource_id?: string;
+  resourceId?: string;
+  created_by?: number;
+  createdBy?: number;
   picture_controll_name?: string;
   pictureControlName?: string;
   picture_controll_based?: string;
   picture_controll_setting?: NikonRecipeParamRaw[];
   picture_controll_color_setting?: NikonRecipeParamRaw[];
   shooting_information?: NikonShootingInfoRaw;
+  camera_setting?: NikonCameraSettingRaw;
   tag?: string;
   tags?: string[];
+  /** 详情接口的官方短链。 */
+  short_url?: string;
 }
 
 export interface NikonRecipeParamRaw {
@@ -148,11 +185,36 @@ export interface NikonRecipeParamRaw {
 export interface NikonShootingInfoRaw {
   time?: string;
   location?: string;
+  /** 详情接口用的是 place。 */
+  place?: string;
+  camera?: string;
   lens?: string;
   focal_length?: string;
   shutter_speed?: string;
   aperture?: string;
   iso?: string;
+}
+
+export interface NikonAfSettingRaw {
+  af_mode?: string;
+  af_priority?: string;
+  af_area_mode?: string;
+  object_recognition_preference?: string;
+}
+
+export interface NikonCameraSettingRaw {
+  exposure_program?: string;
+  iso_sensitivity?: string | number;
+  shutter_speed?: string;
+  aperture?: string;
+  exposure_compensation?: string | number;
+  af_setting?: NikonAfSettingRaw;
+  active_d_lighting?: string | number;
+  metering?: string | number;
+  wb_setting?: string;
+  beautiful_skin_effect?: string | number;
+  character_impression_adjustment?: string | number;
+  flash?: string | number;
 }
 
 export interface NikonBookRaw {
@@ -231,4 +293,93 @@ export interface NikonHomeRaw {
   camera?: NikonCameraRaw[];
   accessCode?: string;
   userRegistrationDate?: string;
+}
+
+/** GET /access_code 的响应：给相机输入的一次性访问码。 */
+export interface NikonAccessCodeRaw {
+  error_code?: string;
+  access_code?: string;
+  /** /bff/home 用的是驼峰。 */
+  accessCode?: string;
+}
+
+/** POST /bff/recipe/detail 的响应。 */
+export interface NikonRecipeDetailRaw {
+  error_code?: string;
+  authority?: number;
+  isNew?: boolean;
+  recipe?: NikonRecipeRaw;
+  camera?: NikonCameraRaw[];
+  short_url?: string;
+  previous_recipe?: NikonRecipeRaw;
+  next_recipe?: NikonRecipeRaw;
+}
+
+/** GET /publicrecipe/{userId}/{recipeId} 的响应（灵感库公开方案）。 */
+export interface NikonReleasePictureControlRaw {
+  settingName?: string;
+  baseName?: string;
+  effectLevel?: string;
+  quickSharp?: string;
+  sharpening?: string;
+  middleRangeSharp?: string;
+  clarity?: string;
+  contrast?: string;
+  brightness?: string;
+  saturation?: string;
+  hue?: string;
+  filterEffect?: string;
+  toning?: string;
+  highlight?: string;
+  shadow?: string;
+  whiteLevel?: string;
+  blackLevel?: string;
+}
+
+export interface NikonReleaseExifRaw {
+  model?: string;
+  dateTimeOriginal?: string;
+  exposureTime?: string;
+  fNumber?: string;
+  exposureProgram?: string;
+  iso?: string;
+  exposureBiasValue?: string;
+  meteringMode?: string;
+  focalLength?: string;
+  exposureMode?: string;
+  whiteBalance?: string;
+  lensModel?: string;
+  focusMode?: string;
+  activeDLighting?: string;
+  skinSoftening?: string;
+  portraitImpressionBalance?: string;
+  afSubjectDetection?: string;
+  afPrioritySelection?: string;
+  afAreaMode?: string;
+  shutterSpeed?: string;
+  aperture?: string;
+}
+
+export interface NikonReleaseDetailRaw {
+  error_code?: string;
+  id?: string;
+  name?: string;
+  thumbnail?: string;
+  recipeOutline?: string;
+  recipeDetail?: string;
+  recipeMemo?: string;
+  creatorName?: string;
+  publicDate?: string;
+  created?: string;
+  camera?: string;
+  lens?: string;
+  shootingDate?: string;
+  shootingLocation?: string;
+  exif?: NikonReleaseExifRaw;
+  pictureControlName?: string;
+  pictureControl?: NikonReleasePictureControlRaw;
+  pictureControlSetting?: Record<string, string>;
+  pictureControlColorSetting?: Record<string, string>;
+  previous_recipe?: NikonReleaseDetailRaw;
+  next_recipe?: NikonReleaseDetailRaw;
 }

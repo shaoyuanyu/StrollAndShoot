@@ -10,6 +10,7 @@ import { ThumbnailCache, type CacheInfo } from '../services/ThumbnailCache';
 import { L10n } from '../utils/L10n';
 import { formatIsoDate } from '../utils/DateTimeText';
 import { CardShadow, FontSize, IconSize, Radius } from '../utils/UiTokens';
+import { ThemeColor } from '../utils/ThemeColor';
 
 @Builder
 export function CacheManagementPageBuilder() {
@@ -68,6 +69,7 @@ export struct CacheManagementPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => {}
       },
       secondaryButton: {
@@ -91,6 +93,7 @@ export struct CacheManagementPage {
       autoCancel: true,
       primaryButton: {
         value: $r('app.string.common_cancel'),
+        fontColor: ThemeColor.text(),
         action: () => {}
       },
       secondaryButton: {
@@ -173,7 +176,7 @@ export struct CacheManagementPage {
                         .fontColor([$r('app.color.button_danger')])
                     }
                     .width(32).height(32)
-                    .backgroundColor($r('app.color.primary_soft'))
+                    .backgroundColor($r('app.color.danger_soft'))
                     .onClick(() => {
                       this.deleteCameraCache(ri.item.cameraId, ri.item.friendlyName);
                     })
@@ -200,7 +203,7 @@ export struct CacheManagementPage {
           .width('90%').height(44).margin({ bottom: 24, top: 8 })
           .fontSize(FontSize.Body)
           .fontColor($r('app.color.button_danger'))
-          .backgroundColor($r('app.color.primary_soft'))
+          .backgroundColor($r('app.color.danger_soft'))
           .onClick(() => { this.clearAllCaches(); })
       }
       }

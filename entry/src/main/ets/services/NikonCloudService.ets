@@ -21,10 +21,12 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { MockPtpDevice } from '../debug/MockPtpDevice';
 import { NikonCloudMock } from '../debug/NikonCloudMock';
 import {
+  NikonAccessCodeRaw,
   NikonBookRaw,
   NikonCamera,
   NikonCameraPageRaw,
   NikonCameraRaw,
+  NikonCameraSettingRaw,
   NikonCameraSlot,
   NikonCloudState,
   NikonCloudUser,
@@ -32,9 +34,14 @@ import {
   NikonHomeRaw,
   NikonRecipe,
   NikonRecipeBook,
+  NikonRecipeDetailRaw,
   NikonRecipeIndexRaw,
   NikonRecipeParamRaw,
   NikonRecipeRaw,
+  NikonRecipeSetting,
+  NikonReleaseDetailRaw,
+  NikonReleaseExifRaw,
+  NikonReleasePictureControlRaw,
   NikonShootingInfoRaw,
   NikonSyncRaw,
   NikonTokenRaw,
@@ -76,6 +83,22 @@ const ERR_SMS_NEED_CODE = '请先获取短信验证码';
 const ERR_SMS_EXPIRED = '验证码会话已过期，请重新获取';
 const ERR_LOAD = '加载失败，请重试';
 const ERR_REMOVE = '移除失败，请重试';
+const ERR_SAVE = '保存失败，请重试';
+const ERR_DELETE_SAVED = '删除已保存方案失败，请重试';
+const ERR_IMPORT = '导入相机失败，请重试';
+const ERR_SAVE_LIMIT = '已保存方案已达 999 条上限';
+const ERR_SLOT_FULL = '相机槽位已满';
+const ERR_NO_CAMERA = '没有可用的相机';
+const ERR_NAME_EMPTY = '请输入名称';
+const ERR_RENAME = '重命名失败，请重试';
+const ERR_BOOK = '方案册操作失败，请重试';
+const ERR_REPLACE = '替换槽位失败，请重试';
+const ERR_ALREADY_ON_CAMERA = '该方案已在相机上';
+const ERR_ACCESS_CODE = '暂时取不到访问码，请稍后重试';
+
+/** 公开方案保存成本地方案时，服务端的 createdBy=2（公开方案）。 */
+const CREATED_BY_RELEASE = 2;
+const CAMERA_SLOT_COUNT = 9;
 
 interface HttpResult {
   code: number;
@@ -106,6 +129,20 @@ interface ReleaseRequest {
   country: string;
 }
 
+/** 详情接口的筛选条件；留空表示按方案 ID 直接取详情。 */
+interface RecipeDetailFilter {
+  creator?: string;
+  picturecontrol?: string;
+  cameras?: string;
+}
+
+interface RecipeDetailRequest {
+  country: string;
+  recipeId: string;
+  filter: RecipeDetailFilter;
+  isPagenation: string;
+}
+
 interface ReleaseResponse {
   error_code?: string;
   authority?: number;
@@ -120,6 +157,55 @@ interface ReleaseResponse {
 interface HomeRequest {
   lang_code: string;
   country: string;
+}
+
+/** 公开方案保存成本地方案（POST /localrecipe）。 */
+interface SaveLocalRecipeRequest {
+  name: string;
+  createdBy: number;
+  resourceId: string;
+}
+
+/** 删除本地方案（PUT /localrecipe）。 */
+interface DeleteLocalRecipesRequest {
+  recipeIds: string[];
+}
+
+/** 重命名本地方案（PATCH /localrecipe/{guid}/{recipeId}）。 */
+interface RenameLocalRecipeRequest {
+  recipeName: string;
+}
+
+/** 新建方案册（POST /publicbook/{userId}）。 */
+interface BookNameRequest {
+  name: string;
+}
+
+/** 重命名方案册（PATCH /publicbook/{userId}/{bookId}）。 */
+interface BookUpdateRequest {
+  name: string;
+  publicSetting: number;
+}
+
+/** 把方案移入方案册（POST /publicrecipe/{userId}）。 */
+interface BookRecipesRequest {
+  bookId: string;
+  recipeIds: string[];
+}
+
+/** 把方案加入相机槽位（POST /camera 或 /release/camera）。 */
+interface CameraRecipesRequest {
+  recipeIds: string[];
+}
+
+interface CameraOrderItem {
+  slotNo: number;
+  recipeId: string;
+}
+
+/** 调整相机槽位顺序（PATCH /camera）。 */
+interface CameraOrderRequest {
+  recipes: CameraOrderItem[];
 }
 
 /** 一次短信登录的会话：同一个 HttpRequest 自动共享 cookie。 */
@@ -175,6 +261,22 @@ function resolveImageUrl(url: string): string {
   if (url.startsWith('//')) return `https:${url}`;
   if (url.startsWith('/')) return `${WEB_BASE}${url}`;
   return url;
+}
+
+/** 概要/详情/备注保留段落换行，只清理 HTML 与多余空白。 */
+function cleanMultiline(raw: string): string {
+  let s = raw.replace(/\r\n/g, '\n');
+  s = s.replace(/<br\s*\/?>/gi, '\n');
+  s = s.replace(/<\/*l>/gi, '');
+  s = s.replace(/<[^>]+>/g, '');
+  s = s.replace(/&amp;/g, '&');
+  s = s.replace(/&lt;/g, '<');
+  s = s.replace(/&gt;/g, '>');
+  s = s.replace(/&quot;/g, '"');
+  s = s.replace(/&#39;/g, '\'');
+  s = s.replace(/[ \t]+/g, ' ');
+  s = s.replace(/\n{3,}/g, '\n\n');
+  return s.trim();
 }
 
 function cleanText(raw: string): string {
@@ -264,25 +366,517 @@ function paletteFor(seed: string, index: number): string[] {
   return palettes[hash % palettes.length];
 }
 
-function formatParamName(param: NikonRecipeParamRaw): string {
-  const name = (param.name ?? '').trim();
-  const value = param.param === undefined ? '' : `${param.param}`;
-  if (name === '' || name.startsWith('ID-')) return value;
-  return value === '' ? name : `${name}：${value}`;
+/** 优化校准参数 id → 中文名；详情接口通常只回 id。 */
+const PARAM_LABELS: Map<string, string> = new Map<string, string>([
+  ['sharpening', '锐化'],
+  ['midRangeSharpening', '中等锐化'],
+  ['clarity', '清晰度'],
+  ['contrast', '对比度'],
+  ['brightness', '亮度'],
+  ['saturation', '饱和度'],
+  ['hue', '色相'],
+  ['filter_effects', '滤镜效果'],
+  ['filterEffect', '滤镜效果'],
+  ['pcFilterEffect', '滤镜效果'],
+  ['toning', '调色'],
+  ['pcToning', '调色'],
+  ['toningSaturation', '调色密度'],
+  ['effectLevel', '效果级别'],
+  ['highlight', '亮部'],
+  ['shadow', '阴影'],
+  ['whiteLevel', '白电平'],
+  ['blackLevel', '黑电平']
+]);
+
+/** 详情接口有时直接回 i18n ID。 */
+const PARAM_WID_LABELS: Map<string, string> = new Map<string, string>([
+  ['ID-NC-VF0505_WID0564', '锐化'],
+  ['ID-NC-VF0505_WID0565', '中等锐化'],
+  ['ID-NC-VF0505_WID0566', '清晰度'],
+  ['ID-NC-VF0505_WID0567', '对比度'],
+  ['ID-NC-VF0505_WID0568', '亮度'],
+  ['ID-NC-VF0505_WID0569', '饱和度'],
+  ['ID-NC-VF0505_WID0570', '色相'],
+  ['ID-NC-VF0505_WID0571', '滤镜效果'],
+  ['ID-NC-VF0505_WID0572', '调色'],
+  ['ID-NC-VF0505_WID0573', '调色密度'],
+  ['ID-NC-VF0505_WID0574', '效果级别'],
+  ['ID-NC-VF0505_WID0576', '对比度'],
+  ['ID-NC-VF0505_WID0577', '亮部'],
+  ['ID-NC-VF0505_WID0578', '阴影'],
+  ['ID-NC-VF0505_WID0579', '白电平'],
+  ['ID-NC-VF0505_WID0580', '黑电平'],
+  ['ID-NC-VF0505_WID0581', '饱和度'],
+  ['ID-NC-VF0506_WID0651', '对比度'],
+  ['ID-NC-VF0506_WID0652', '亮部'],
+  ['ID-NC-VF0506_WID0653', '阴影'],
+  ['ID-NC-VF0506_WID0654', '白电平'],
+  ['ID-NC-VF0506_WID0655', '黑电平'],
+  ['ID-NC-VF0506_WID0656', '饱和度'],
+  ['ID-NC-VF0512_WID0850', '锐化'],
+  ['ID-NC-VF0512_WID0851', '中等锐化'],
+  ['ID-NC-VF0512_WID0852', '清晰度'],
+  ['ID-NC-VF0512_WID0853', '对比度'],
+  ['ID-NC-VF0512_WID0854', '亮度'],
+  ['ID-NC-VF0512_WID0855', '饱和度'],
+  ['ID-NC-VF0512_WID0856', '色相'],
+  ['ID-NC-VF0512_WID0857', '滤镜效果'],
+  ['ID-NC-VF0512_WID0858', '调色'],
+  ['ID-NC-VF0512_WID0859', '调色密度'],
+  ['ID-NC-VF0512_WID0860', '效果级别'],
+  ['ID-NC-VF0512_WID0861', '亮部'],
+  ['ID-NC-VF0512_WID0862', '阴影'],
+  ['ID-NC-VF0512_WID0863', '白电平'],
+  ['ID-NC-VF0512_WID0864', '黑电平'],
+  ['ID-NC-VF0512_WID0865', '饱和度']
+]);
+
+const FILTER_EFFECT_VALUES: Map<string, string> = new Map<string, string>([
+  ['0', '关闭'],
+  ['1', '黄'],
+  ['2', '橙'],
+  ['3', '红'],
+  ['4', '绿'],
+  ['-', '-']
+]);
+
+const TONING_VALUES: Map<string, string> = new Map<string, string>([
+  ['0', '黑白'],
+  ['1', '深褐'],
+  ['2', '蓝晒'],
+  ['3', '红'],
+  ['4', '黄'],
+  ['5', '绿'],
+  ['6', '蓝绿'],
+  ['7', '蓝'],
+  ['8', '紫蓝'],
+  ['9', '红紫'],
+  ['-', '-']
+]);
+
+const EXPOSURE_PROGRAM_VALUES: Map<string, string> = new Map<string, string>([
+  ['0', 'AUTO/SCENE'],
+  ['1', 'M'],
+  ['2', 'P'],
+  ['3', 'A'],
+  ['4', 'S']
+]);
+
+const WHITE_BALANCE_VALUES: Map<string, string> = new Map<string, string>([
+  ['AUTO', '自动'],
+  ['AUTO1', '自动1'],
+  ['AUTO2', '自动2'],
+  ['AUTO0', '自动0'],
+  ['NATURAL AUTO', '自然光自动适应'],
+  ['INCANDESCENT', '白炽灯'],
+  ['FLUORESCENT', '荧光灯'],
+  ['SUNNY', '晴天'],
+  ['FLASH', '闪光灯'],
+  ['SHADE', '背阴'],
+  ['CLOUDY', '阴天'],
+  ['SODIUM LAMP', '钠汽灯'],
+  ['WARM WHT FL', '暖白色荧光灯'],
+  ['WHITE FL', '白色荧光灯'],
+  ['COOL WHT FL', '冷白色荧光灯'],
+  ['DAY WHITE FL', '昼白色荧光灯'],
+  ['DAYLIGHT FL', '白昼荧光灯'],
+  ['MERCURY LAMP', '高色温汞汽灯'],
+  ['PRESET', '手动预设'],
+  ['PRESET0', '手动预设 d-0'],
+  ['PRESET1', '手动预设 d-1'],
+  ['PRESET2', '手动预设 d-2'],
+  ['PRESET3', '手动预设 d-3'],
+  ['PRESET4', '手动预设 d-4'],
+  ['PRESET5', '手动预设 d-5'],
+  ['PRESET6', '手动预设 d-6']
+]);
+
+const AF_MODE_VALUES: Map<string, string> = new Map<string, string>([
+  ['MANUAL', 'MF'],
+  ['AF-A', 'AF-A'],
+  ['AF-S', 'AF-S'],
+  ['AF-C', 'AF-C'],
+  ['AF-F', 'AF-F'],
+  ['FSHIFT', '全时伺服']
+]);
+
+const AF_PRIORITY_VALUES: Map<string, string> = new Map<string, string>([
+  ['1', '释放'],
+  ['2', '对焦'],
+  ['3', '释放+对焦'],
+  ['4', '对焦+释放']
+]);
+
+const SUBJECT_VALUES: Map<string, string> = new Map<string, string>([
+  ['1', '拍摄对象侦测关闭'],
+  ['2', '自动'],
+  ['3', '人物'],
+  ['4', '动物'],
+  ['5', '交通工具'],
+  ['6', '鸟类'],
+  ['7', '飞机']
+]);
+
+const METERING_VALUES: Map<string, string> = new Map<string, string>([
+  ['2', '中央重点测光'],
+  ['3', '点测光'],
+  ['5', '矩阵测光'],
+  ['255', '亮部重点测光']
+]);
+
+const ACTIVE_D_LIGHTING_VALUES: Map<string, string> = new Map<string, string>([
+  ['0', '关闭'],
+  ['1', '低'],
+  ['3', '标准'],
+  ['5', '高'],
+  ['7', '高+'],
+  ['8', '高1'],
+  ['9', '高2'],
+  ['65535', '自动'],
+  ['-1', '自动']
+]);
+
+const FLASH_VALUES: Map<string, string> = new Map<string, string>([
+  ['1', '内置闪光灯'],
+  ['2', '另购闪光灯']
+]);
+
+const SKIN_VALUES: Map<string, string> = new Map<string, string>([
+  ['0', '关闭'],
+  ['1', '低'],
+  ['2', '标准'],
+  ['3', '高']
+]);
+
+/** AF 区域模式是两位十六进制段码，直接展示不友好。 */
+const AF_AREA_VALUES: Map<string, string> = new Map<string, string>([
+  ['00_00', '单点AF'],
+  ['00_01', '动态区域AF(所有对焦点)'],
+  ['00_02', '动态区域AF(最近拍摄对象优先)'],
+  ['00_03', '群组动态AF'],
+  ['00_04', '动态区域AF(9对焦点)'],
+  ['00_05', '动态区域AF(21对焦点)'],
+  ['00_06', '动态区域AF(51对焦点)'],
+  ['00_07', '动态区域AF(51对焦点，3D)'],
+  ['00_08', '自动区域AF'],
+  ['00_09', '动态区域AF(3D)'],
+  ['00_0a', '单点AF(中央宽)'],
+  ['00_0b', '动态区域AF(中央宽)'],
+  ['00_0c', '动态区域AF(中央宽，3D)'],
+  ['00_0d', '群组区域AF'],
+  ['00_80', '单点AF'],
+  ['00_81', '自动区域AF'],
+  ['00_82', '对象跟踪AF'],
+  ['00_83', '脸部优先AF'],
+  ['00_c0', '微点AF'],
+  ['00_c1', '单点AF'],
+  ['00_c2', '动态区域AF'],
+  ['00_c3', '宽区域AF(S)'],
+  ['00_c4', '宽区域AF(L)'],
+  ['00_c5', '自动区域AF'],
+  ['00_c6', '自动区域AF'],
+  ['00_c7', '自动区域AF'],
+  ['00_c8', '标准区域AF'],
+  ['00_c9', '宽区域AF'],
+  ['00_ca', '脸部优先AF'],
+  ['00_cb', '对象跟踪AF'],
+  ['00_cc', '动态区域AF(S)'],
+  ['00_cd', '动态区域AF(M)'],
+  ['00_ce', '动态区域AF(L)'],
+  ['00_cf', '3D跟踪'],
+  ['00_d0', '宽区域AF(C)'],
+  ['01_00', '对比侦测自动对焦'],
+  ['01_01', '标准区域AF'],
+  ['01_02', '宽区域AF'],
+  ['01_03', '脸部优先AF'],
+  ['01_04', '对象跟踪AF'],
+  ['01_80', '单点AF'],
+  ['01_81', '自动区域AF'],
+  ['01_82', '对象跟踪AF'],
+  ['01_83', '脸部优先AF'],
+  ['01_c0', '微点AF'],
+  ['01_c1', '单点AF'],
+  ['01_c2', '动态区域AF'],
+  ['01_c3', '宽区域AF(S)'],
+  ['01_c4', '宽区域AF(L)'],
+  ['01_c5', '自动区域AF'],
+  ['01_c6', '自动区域AF'],
+  ['01_c7', '自动区域AF'],
+  ['01_c8', '标准区域AF'],
+  ['01_c9', '宽区域AF'],
+  ['01_ca', '脸部优先AF'],
+  ['01_cb', '对象跟踪AF'],
+  ['01_cc', '动态区域AF(S)'],
+  ['01_cd', '动态区域AF(M)'],
+  ['01_ce', '动态区域AF(L)'],
+  ['01_cf', '3D跟踪'],
+  ['01_d0', '宽区域AF(C)'],
+  ['02_c0', '微点AF'],
+  ['02_c1', '单点AF'],
+  ['02_c2', '动态区域AF'],
+  ['02_c3', '宽区域AF(S)'],
+  ['02_c4', '宽区域AF(L)'],
+  ['02_c5', '自动区域AF'],
+  ['02_c6', '自动区域AF'],
+  ['02_c7', '自动区域AF'],
+  ['02_c8', '标准区域AF'],
+  ['02_c9', '宽区域AF'],
+  ['02_ca', '脸部优先AF'],
+  ['02_cb', '对象跟踪AF'],
+  ['02_cc', '动态区域AF(S)'],
+  ['02_cd', '动态区域AF(M)'],
+  ['02_ce', '动态区域AF(L)'],
+  ['02_cf', '3D跟踪'],
+  ['02_d0', '宽区域AF(C)']
+]);
+
+/** 取字符串/数字字段的展示文本。 */
+function textOf(value: string | number | undefined): string {
+  if (value === undefined) return '';
+  return `${value}`.trim();
 }
 
-function mapShootingInfo(info: NikonShootingInfoRaw | undefined): string {
-  if (!info) return '';
-  const parts: string[] = [];
-  if (info.time) parts.push(`时间 ${formatCloudDate(info.time)}`);
-  if (info.lens) parts.push(`镜头 ${info.lens}`);
-  if (info.focal_length) parts.push(`焦距 ${info.focal_length}`);
-  if (info.shutter_speed) parts.push(`快门 ${info.shutter_speed}`);
-  if (info.aperture) parts.push(`光圈 ${info.aperture}`);
-  if (info.iso) parts.push(`ISO ${info.iso}`);
-  if (info.location) parts.push(`地点 ${info.location}`);
-  return parts.join(' · ');
+/** 查表；没命中时返回空串。 */
+function lookupLabel(map: Map<string, string>, key: string): string {
+  const value = map.get(key);
+  return value === undefined ? '' : value;
 }
+
+/** 查表；没命中时保留原值。 */
+function labelOrRaw(map: Map<string, string>, key: string): string {
+  const label = lookupLabel(map, key);
+  return label === '' ? key : label;
+}
+
+/** 参数名优先用服务端给的 name；只有 id 时按常见键或 i18n ID 翻译。 */
+function paramLabel(param: NikonRecipeParamRaw): string {
+  const name = (param.name ?? '').trim();
+  if (name !== '' && !name.startsWith('ID-')) return name;
+  const id = (param.id ?? '').trim();
+  if (id === '') return '';
+  const direct = lookupLabel(PARAM_LABELS, id);
+  if (direct !== '') return direct;
+  const wid = lookupLabel(PARAM_WID_LABELS, id);
+  if (wid !== '') return wid;
+  if (!id.startsWith('ID-')) return id;
+  return '';
+}
+
+/** 参数值：滤镜效果、调色这类代码值转成可读文本。 */
+function paramValue(param: NikonRecipeParamRaw): string {
+  const value = textOf(param.param);
+  if (value === '') return '';
+  const phys = param.phys ?? '';
+  if (phys === 'filter_effects' || phys === 'filterEffect' || phys === 'pcFilterEffect') {
+    return labelOrRaw(FILTER_EFFECT_VALUES, value);
+  }
+  if (phys === 'toning' || phys === 'pcToning') {
+    return labelOrRaw(TONING_VALUES, value);
+  }
+  return value;
+}
+
+function mapParamSettings(list: NikonRecipeParamRaw[] | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (list === undefined) return result;
+  for (const param of list) {
+    // 调色密度由 toningSaturation 单独处理，混在色值列表里会重复。
+    if (param.phys === 'toningSaturation') continue;
+    const value = paramValue(param);
+    if (value === '') continue;
+    result.push({ label: paramLabel(param), value: value });
+  }
+  return result;
+}
+
+const PICTURE_CONTROL_BASE_VALUES: Map<string, string> = new Map<string, string>([
+  ['STANDARD', '标准'],
+  ['NEUTRAL', '自然'],
+  ['VIVID', '鲜艳'],
+  ['MONOCHROME', '单色'],
+  ['LANDSCAPE', '风景'],
+  ['PORTRAIT', '人像'],
+  ['FLAT', '平面'],
+  ['AUTO', '自动'],
+  ['RICH TONE PORTRAIT', '丰富色调人像'],
+  ['FLAT MONOCHROME', '平面单色'],
+  ['DEEPTONE MONOCHROME', '深色调单色'],
+  ['DREAM', '梦幻'],
+  ['MORNING', '清晨'],
+  ['POP', '流行'],
+  ['SUNDAY', '星期天'],
+  ['SOMBER', '低沉'],
+  ['DRAMA', '戏剧'],
+  ['SILENCE', '静寂'],
+  ['BLEACH', '漂白'],
+  ['MELANCHOLIC', '忧郁'],
+  ['PURE', '纯净'],
+  ['DENIM', '牛仔布'],
+  ['TOY', '玩具'],
+  ['SEPIA', '棕褐色'],
+  ['BLUE', '蓝色'],
+  ['RED', '红色'],
+  ['PINK', '粉色'],
+  ['CHARCOAL', '木炭'],
+  ['GRAPHITE', '石墨'],
+  ['BINARY', '双色'],
+  ['CARBON', '黑碳'],
+  ['HLG', 'HLG'],
+  ['N-LOG', 'N-LOG'],
+  ['STANDARD(HLG)', '标准（HLG）'],
+  ['FLAT(HLG)', '平面（HLG）'],
+  ['MONOCHROME(HLG)', '单色（HLG）'],
+  ['FLEXIBLE COLOR', '灵活颜色']
+]);
+
+/** gamma 是灵活颜色里的「跟随原始曲线」。 */
+function releaseValue(raw: string | undefined): string {
+  const value = (raw ?? '').trim();
+  if (value === 'gamma' || value === 'GAMMA') return '自定义曲线';
+  return value;
+}
+
+function mapReleasePictureControl(raw: NikonReleasePictureControlRaw | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (raw === undefined) return result;
+  const baseName = (raw.baseName ?? '').trim().toUpperCase();
+  pushField(result, '原始优化校准', labelOrRaw(PICTURE_CONTROL_BASE_VALUES, baseName));
+  pushField(result, '快速锐化', releaseValue(raw.quickSharp));
+  pushField(result, '锐化', releaseValue(raw.sharpening));
+  pushField(result, '中等锐化', releaseValue(raw.middleRangeSharp));
+  pushField(result, '清晰度', releaseValue(raw.clarity));
+  if (baseName !== 'FLEXIBLE COLOR') {
+    pushField(result, '效果级别', releaseValue(raw.effectLevel));
+  }
+  return result;
+}
+
+function mapReleaseColorSettings(raw: NikonReleasePictureControlRaw | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (raw === undefined) return result;
+  const flexible = (raw.baseName ?? '').trim().toUpperCase() === 'FLEXIBLE COLOR';
+  if (flexible) {
+    pushField(result, '对比度', releaseValue(raw.contrast));
+    pushField(result, '亮部', releaseValue(raw.highlight));
+    pushField(result, '阴影', releaseValue(raw.shadow));
+    pushField(result, '白电平', releaseValue(raw.whiteLevel));
+    pushField(result, '黑电平', releaseValue(raw.blackLevel));
+    pushField(result, '饱和度', releaseValue(raw.saturation));
+  } else {
+    pushField(result, '对比度', releaseValue(raw.contrast));
+    pushField(result, '亮度', releaseValue(raw.brightness));
+    pushField(result, '饱和度', releaseValue(raw.saturation));
+    pushField(result, '色相', releaseValue(raw.hue));
+    pushField(result, '滤镜效果', labelOrRaw(FILTER_EFFECT_VALUES, releaseValue(raw.filterEffect)));
+    pushField(result, '调色', labelOrRaw(TONING_VALUES, releaseValue(raw.toning)));
+  }
+  return result;
+}
+
+function mapReleaseExifSettings(exif: NikonReleaseExifRaw | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (exif === undefined) return result;
+  pushField(result, '曝光模式',
+    labelOrRaw(EXPOSURE_PROGRAM_VALUES, (exif.exposureProgram ?? '').trim()));
+  pushField(result, '快门速度', (exif.exposureTime ?? exif.shutterSpeed ?? '').trim());
+  pushField(result, '光圈', (exif.fNumber ?? exif.aperture ?? '').trim());
+  pushField(result, 'ISO 感光度', (exif.iso ?? '').trim());
+  pushField(result, '曝光补偿', (exif.exposureBiasValue ?? '').trim());
+  pushField(result, '对焦模式', labelOrRaw(AF_MODE_VALUES, (exif.focusMode ?? '').trim()));
+  pushField(result, 'AF 区域模式',
+    labelOrRaw(AF_AREA_VALUES, (exif.afAreaMode ?? '').trim().toLowerCase()));
+  pushField(result, '拍摄对象识别',
+    labelOrRaw(SUBJECT_VALUES, (exif.afSubjectDetection ?? '').trim()));
+  pushField(result, 'AF 优先',
+    labelOrRaw(AF_PRIORITY_VALUES, (exif.afPrioritySelection ?? '').trim()));
+  pushField(result, '测光', labelOrRaw(METERING_VALUES, (exif.meteringMode ?? '').trim()));
+  pushField(result, '白平衡', labelOrRaw(WHITE_BALANCE_VALUES, (exif.whiteBalance ?? '').trim()));
+  pushField(result, '动态 D-Lighting',
+    labelOrRaw(ACTIVE_D_LIGHTING_VALUES, (exif.activeDLighting ?? '').trim()));
+  pushField(result, '皮肤柔和', labelOrRaw(SKIN_VALUES, (exif.skinSoftening ?? '').trim()));
+  pushField(result, '调整人像形象', portraitValue((exif.portraitImpressionBalance ?? '').trim()));
+  return result;
+}
+
+/** 公开方案详情里的设定是 { i18nID: value } 对象。 */
+function mapReleaseSettingObject(raw: Record<string, string> | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (raw === undefined) return result;
+  for (const key of Object.keys(raw)) {
+    let value = `${raw[key]}`.trim();
+    if (value === '' || value === '-') continue;
+    let label = lookupLabel(PARAM_WID_LABELS, key);
+    if (label === '') label = lookupLabel(PARAM_LABELS, key);
+    if (label === '') label = key.startsWith('ID-') ? '参数' : key;
+    if (label === '滤镜效果') value = labelOrRaw(FILTER_EFFECT_VALUES, value);
+    if (label === '调色') value = labelOrRaw(TONING_VALUES, value);
+    result.push({ label: label, value: value });
+  }
+  return result;
+}
+
+/** 只把有值的字段推进列表；空值与占位符「-」不占一行。 */
+function pushField(list: NikonRecipeSetting[], label: string, value: string): void {
+  const text = value.trim();
+  if (text === '' || text === '-') return;
+  list.push({ label: label, value: text });
+}
+
+function mapShootingFields(info: NikonShootingInfoRaw | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (info === undefined) return result;
+  pushField(result, '机身', (info.camera ?? '').trim());
+  pushField(result, '镜头', (info.lens ?? '').trim());
+  pushField(result, '焦距', (info.focal_length ?? '').trim());
+  pushField(result, '时间', formatCloudDate(info.time ?? ''));
+  pushField(result, '地点', (info.place ?? info.location ?? '').trim());
+  pushField(result, '快门', (info.shutter_speed ?? '').trim());
+  pushField(result, '光圈', (info.aperture ?? '').trim());
+  pushField(result, 'ISO', (info.iso ?? '').trim());
+  return result;
+}
+
+/** 「调整人像形象」是 "模式,色相,亮度" 三段值。 */
+function portraitValue(raw: string): string {
+  if (raw === '' || raw === '0') return '';
+  const parts = raw.split(',');
+  if (parts.length < 3) return raw;
+  return `模式 ${parts[0].trim()}，色相 ${parts[1].trim()}，亮度 ${parts[2].trim()}`;
+}
+
+function mapCameraSettings(raw: NikonCameraSettingRaw | undefined): NikonRecipeSetting[] {
+  const result: NikonRecipeSetting[] = [];
+  if (raw === undefined) return result;
+  const exposure = textOf(raw.exposure_program);
+  pushField(result, '曝光模式', exposure === '' ? '' : labelOrRaw(EXPOSURE_PROGRAM_VALUES, exposure));
+  pushField(result, 'ISO 感光度', textOf(raw.iso_sensitivity));
+  pushField(result, '快门速度', textOf(raw.shutter_speed));
+  pushField(result, '光圈', textOf(raw.aperture));
+  const compensation = textOf(raw.exposure_compensation);
+  pushField(result, '曝光补偿', compensation === '' ? '' : `${compensation} EV`);
+
+  const af = raw.af_setting;
+  if (af !== undefined) {
+    pushField(result, '对焦模式', labelOrRaw(AF_MODE_VALUES, af.af_mode ?? ''));
+    pushField(result, 'AF 优先', labelOrRaw(AF_PRIORITY_VALUES, textOf(af.af_priority)));
+    const area = (af.af_area_mode ?? '').toLowerCase();
+    pushField(result, 'AF 区域模式', area === '' ? '' : labelOrRaw(AF_AREA_VALUES, area));
+    pushField(result, '拍摄对象识别',
+      labelOrRaw(SUBJECT_VALUES, textOf(af.object_recognition_preference)));
+  }
+
+  pushField(result, '动态 D-Lighting',
+    labelOrRaw(ACTIVE_D_LIGHTING_VALUES, textOf(raw.active_d_lighting)));
+  pushField(result, '测光', labelOrRaw(METERING_VALUES, textOf(raw.metering)));
+  pushField(result, '白平衡', labelOrRaw(WHITE_BALANCE_VALUES, raw.wb_setting ?? ''));
+  pushField(result, '皮肤柔和',
+    labelOrRaw(SKIN_VALUES, textOf(raw.beautiful_skin_effect)));
+  pushField(result, '调整人像形象',
+    portraitValue(textOf(raw.character_impression_adjustment)));
+  pushField(result, '闪光灯', labelOrRaw(FLASH_VALUES, textOf(raw.flash)));
+  return result;
+}
+
 
 @ObservedV2
 export class NikonCloudService {
@@ -294,6 +888,15 @@ export class NikonCloudService {
   @Trace authBusy: boolean = false;
   @Trace loginError: string = '';
   @Trace dataBusy: boolean = false;
+  /** 保存、删除、导入相机等写操作的互斥状态。 */
+  @Trace actionBusy: boolean = false;
+  @Trace actionError: string = '';
+  /** 方案详情（概要/详情/拍摄设置）的加载错误。 */
+  @Trace detailError: string = '';
+  /** 相机绑定用的访问码（在相机端输入）。 */
+  @Trace accessCode: string = '';
+  @Trace accessCodeBusy: boolean = false;
+  @Trace accessCodeError: string = '';
   @Trace lastUpdated: string = '';
 
   @Trace recipes: NikonRecipe[] = [];
@@ -318,7 +921,15 @@ export class NikonCloudService {
   private smsFlow: SmsFlow | null = null;
   /** 相机页返回的 recipe 池，用于把 recipeIds 还原成方案。 */
   private cameraRecipePool: NikonRecipe[] = [];
+  /** 详情接口结果按方案 ID 缓存；列表里的字段不完整，详情只补一次。 */
+  private detailCache: Map<string, NikonRecipe> = new Map();
+  /** IR 侧用户 ID；公开方案详情路径要用它，取不到时退回 guid。 */
+  private nikonUserId: string = '';
   private cameraSyncPool: NikonSyncRaw[] = [];
+  /** /bff/home 里的访问码，access_code 接口失败时兜底。 */
+  private homeAccessCode: string = '';
+  /** 离线演示里方案册与方案的归属关系；只用于 mock。 */
+  private mockBookMembers: Map<string, string[]> = new Map();
 
   static getInstance(): NikonCloudService {
     if (NikonCloudService.instance_ === null) {
@@ -622,6 +1233,229 @@ export class NikonCloudService {
     }
   }
 
+  /**
+   * 拉取单个方案的详情。
+   *
+   * 列表接口（/bff/authed/recipe/release、/bff/recipe）只给封面和名称；
+   * 官网详情页的「概要 / 详情 / 备注」、完整优化校准参数与拍摄设置都来自
+   * POST /bff/recipe/detail。这里按 ID 缓存，失败时保留列表数据并让页面提示。
+   */
+  async loadRecipeDetail(fallback: NikonRecipe, releaseSource: boolean): Promise<NikonRecipe | null> {
+    this.detailError = '';
+    if (this.mockMode) return NikonCloudMock.detail(fallback);
+    const cached = this.detailCache.get(fallback.id);
+    if (cached !== undefined) return this.mergeRecipeStatus(cached, fallback);
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.detailError = ERR_SESSION;
+      this.onSessionExpired();
+      return null;
+    }
+    try {
+      let res: HttpResult;
+      if (releaseSource) {
+        res = await this.fetchReleaseDetail(fallback.id, token);
+      } else {
+        const filter: RecipeDetailFilter = {};
+        const req: RecipeDetailRequest = {
+          country: this.country(),
+          recipeId: fallback.id,
+          filter: filter,
+          isPagenation: 'false'
+        };
+        res = await this.postCwp('/bff/recipe/detail', JSON.stringify(req), token);
+      }
+      if (res.code === 401) {
+        this.detailError = ERR_SESSION;
+        this.onSessionExpired();
+        return null;
+      }
+      if (res.code !== 200) {
+        this.detailError = `加载方案详情失败（HTTP ${res.code}）`;
+        return null;
+      }
+      if (releaseSource) {
+        const release = JSON.parse(res.body) as NikonReleaseDetailRaw;
+        if (release.error_code !== undefined && release.error_code !== '') {
+          this.detailError = this.mapServerError(release.error_code);
+          return null;
+        }
+        if (release.id === undefined && release.name === undefined) {
+          this.detailError = '方案详情为空';
+          return null;
+        }
+        const releaseMapped = this.mapReleaseDetail(release, fallback);
+        this.detailCache.set(fallback.id, releaseMapped);
+        return this.mergeRecipeStatus(releaseMapped, fallback);
+      }
+      const raw = JSON.parse(res.body) as NikonRecipeDetailRaw;
+      if (raw.error_code !== undefined && raw.error_code !== '') {
+        this.detailError = this.mapServerError(raw.error_code);
+        return null;
+      }
+      if (raw.recipe === undefined) {
+        this.detailError = '方案详情为空';
+        return null;
+      }
+      const mapped = this.mapRecipeDetail(raw.recipe, fallback, raw.short_url ?? '');
+      this.detailCache.set(fallback.id, mapped);
+      return this.mergeRecipeStatus(mapped, fallback);
+    } catch (e) {
+      this.detailError = this.mapNetworkError(e);
+      return null;
+    }
+  }
+
+  /** IR /info/userinfo 里的 nikonUserId；公开方案详情路径要用它。 */
+  private async ensureNikonUserId(token: string): Promise<string> {
+    if (this.nikonUserId !== '') return this.nikonUserId;
+    try {
+      const res = await this.send(`${IR_BASE}/info/userinfo`, http.RequestMethod.GET, {
+        'Accept': 'application/json',
+        'Accept-Language': this.lang(),
+        'Authorization': `Bearer ${token}`
+      }, '', 10);
+      if (res.code === 200) {
+        const raw = JSON.parse(res.body) as NikonUserInfoRaw;
+        if (raw.nikonUserId !== undefined && raw.nikonUserId !== '') {
+          this.nikonUserId = raw.nikonUserId;
+        }
+      }
+    } catch (_e) {
+      // 取不到时退回 Keycloak guid，不影响本地方案详情。
+    }
+    if (this.nikonUserId !== '') return this.nikonUserId;
+    return this.user === null ? '' : this.user.guid;
+  }
+
+  /** 灵感库公开方案走 IR 的 publicrecipe，不是 CWP 的 /bff/recipe/detail。 */
+  private async fetchReleaseDetail(recipeId: string, token: string): Promise<HttpResult> {
+    const userId = await this.ensureNikonUserId(token);
+    const url = `${IR_BASE}/publicrecipe/${encodeURIComponent(userId)}/` +
+      `${encodeURIComponent(recipeId)}?sortType=0&isPagenation=false`;
+    const headers: Record<string, string> = {
+      'Accept': 'application/json',
+      'Accept-Language': this.lang(),
+      'Authorization': `Bearer ${token}`
+    };
+    return this.send(url, http.RequestMethod.GET, headers, '', 10);
+  }
+
+  /**
+   * 公开方案的详情响应是扁平结构（thumbnail / recipeOutline / pictureControlSetting），
+   * 与本地方案的 {recipe:{...}} 完全不同，单独映射。
+   */
+  private mapReleaseDetail(raw: NikonReleaseDetailRaw, fallback: NikonRecipe): NikonRecipe {
+    const outline = cleanMultiline(raw.recipeOutline ?? '');
+    const detail = cleanMultiline(raw.recipeDetail ?? '');
+    const settings = mapReleasePictureControl(raw.pictureControl);
+    const extraSettings = mapReleaseSettingObject(raw.pictureControlSetting);
+    for (const item of extraSettings) settings.push(item);
+    const colorSettings = mapReleaseColorSettings(raw.pictureControl);
+    const extraColors = mapReleaseSettingObject(raw.pictureControlColorSetting);
+    for (const item of extraColors) colorSettings.push(item);
+    const shootingFields: NikonRecipeSetting[] = [];
+    pushField(shootingFields, '机身', raw.camera ?? '');
+    pushField(shootingFields, '镜头', raw.lens ?? '');
+    if (raw.exif !== undefined) {
+      pushField(shootingFields, '焦距', raw.exif.focalLength ?? '');
+    }
+    pushField(shootingFields, '时间', formatCloudDate(raw.shootingDate ?? ''));
+    pushField(shootingFields, '地点', raw.shootingLocation ?? '');
+    const imageUrl = resolveImageUrl(raw.thumbnail ?? '');
+    const creatorName = cleanText(raw.creatorName ?? '');
+    return {
+      id: raw.id === undefined || raw.id === '' ? fallback.id : raw.id,
+      name: raw.name === undefined || raw.name === '' ? fallback.name : cleanText(raw.name),
+      creator: creatorName === '' ? fallback.creator : creatorName,
+      creatorKind: creatorName === '' ? fallback.creatorKind
+        : (creatorName === 'Nikon' ? 'nikon' : 'other'),
+      imageUrl: imageUrl === '' ? fallback.imageUrl : imageUrl,
+      description: outline === '' ? fallback.description : outline,
+      outline: outline,
+      detail: detail,
+      memo: cleanMultiline(raw.recipeMemo ?? ''),
+      dateText: raw.publicDate === undefined || raw.publicDate === ''
+        ? fallback.dateText : formatCloudDate(raw.publicDate),
+      dataStatus: fallback.dataStatus,
+      resourceId: fallback.resourceId,
+      createdBy: fallback.createdBy,
+      pictureControlName: raw.pictureControlName === undefined || raw.pictureControlName === ''
+        ? fallback.pictureControlName : raw.pictureControlName,
+      colors: fallback.colors,
+      settings: settings,
+      colorSettings: colorSettings,
+      cameraSettings: mapReleaseExifSettings(raw.exif),
+      shootingFields: shootingFields,
+      shortUrl: fallback.shortUrl
+    };
+  }
+
+  /**
+   * 详情对象按当前列表状态覆盖 dataStatus / resourceId / createdBy。
+   * 缓存里的详情可能是在保存/导入之前拉取的，状态要以列表为准。
+   */
+  private mergeRecipeStatus(detail: NikonRecipe, fallback: NikonRecipe): NikonRecipe {
+    return {
+      id: detail.id,
+      name: detail.name,
+      creator: detail.creator,
+      creatorKind: detail.creatorKind,
+      imageUrl: detail.imageUrl,
+      description: detail.description,
+      outline: detail.outline,
+      detail: detail.detail,
+      memo: detail.memo,
+      dateText: detail.dateText,
+      dataStatus: fallback.dataStatus,
+      resourceId: fallback.resourceId,
+      createdBy: fallback.createdBy,
+      pictureControlName: detail.pictureControlName,
+      colors: detail.colors,
+      settings: detail.settings,
+      colorSettings: detail.colorSettings,
+      cameraSettings: detail.cameraSettings,
+      shootingFields: detail.shootingFields,
+      shortUrl: detail.shortUrl !== '' ? detail.shortUrl : fallback.shortUrl
+    };
+  }
+
+  private mapRecipeDetail(raw: NikonRecipeRaw, fallback: NikonRecipe,
+    shortUrl: string): NikonRecipe {
+    const base = this.mapRecipe(raw, 0);
+    const hasStatus = raw.data_status !== undefined || raw.dataStatus !== undefined;
+    const rawCreatedBy = raw.createdBy ?? raw.created_by;
+    const creator = base.creator === '其他创作者' ? fallback.creator : base.creator;
+    const creatorKind = creator === fallback.creator ? fallback.creatorKind : base.creatorKind;
+    return {
+      id: raw.id === undefined || raw.id === '' ? fallback.id : base.id,
+      name: raw.name === undefined || raw.name.trim() === '' ? fallback.name : base.name,
+      creator: creator,
+      creatorKind: creatorKind,
+      imageUrl: base.imageUrl === '' ? fallback.imageUrl : base.imageUrl,
+      description: base.description === '' ? fallback.description : base.description,
+      outline: base.outline,
+      detail: base.detail,
+      memo: base.memo,
+      dateText: base.dateText === '' ? fallback.dateText : base.dateText,
+      dataStatus: hasStatus ? base.dataStatus : fallback.dataStatus,
+      resourceId: base.resourceId === undefined || base.resourceId === ''
+        ? fallback.resourceId : base.resourceId,
+      createdBy: rawCreatedBy === undefined ? fallback.createdBy : rawCreatedBy,
+      pictureControlName: base.pictureControlName === ''
+        ? fallback.pictureControlName : base.pictureControlName,
+      colors: fallback.colors,
+      settings: base.settings,
+      colorSettings: base.colorSettings,
+      cameraSettings: base.cameraSettings,
+      shootingFields: base.shootingFields,
+      shortUrl: shortUrl !== ''
+        ? shortUrl
+        : (base.shortUrl !== '' ? base.shortUrl : fallback.shortUrl)
+    };
+  }
+
   /** 本账号已保存的方案：/bff/recipe 的 localRecipes。 */
   async loadSaved(): Promise<void> {
     if (this.mockMode) return;
@@ -694,6 +1528,9 @@ export class NikonCloudService {
       const raw = JSON.parse(res.body) as NikonHomeRaw;
       const list = raw.camera === undefined ? [] : raw.camera;
       this.homeCameras = list.map((c: NikonCameraRaw) => this.mapCamera(c, undefined, false));
+      if (raw.accessCode !== undefined && raw.accessCode !== '') {
+        this.homeAccessCode = raw.accessCode;
+      }
     } catch (_e) {
       // 首页相机失败不影响色彩方案主流程
     }
@@ -758,6 +1595,8 @@ export class NikonCloudService {
 
   /** 从相机上移除一个色彩方案（仅真实登录可用）。 */
   async removeCameraRecipe(recipeId: string): Promise<boolean> {
+    if (this.actionBusy) return false;
+    this.actionError = '';
     const camera = this.findCamera(this.selectedCameraId);
     if (camera === null) return false;
     if (this.mockMode) {
@@ -778,20 +1617,29 @@ export class NikonCloudService {
     }
     const guid = this.user === null ? '' : this.user.guid;
     if (guid === '') return false;
+    this.actionBusy = true;
     try {
-      const url = `${IR_BASE}/camera/${encodeURIComponent(guid)}/` +
+      const headers = this.writeHeaders(token);
+      const localUrl = `${IR_BASE}/camera/${encodeURIComponent(guid)}/` +
         `${encodeURIComponent(camera.deviceId)}/${encodeURIComponent(recipeId)}`;
-      const res = await this.send(url, http.RequestMethod.DELETE,
-        {
-          'Authorization': `Bearer ${token}`,
-          'Accept': 'application/json'
-        }, '', 10);
+      let res = await this.send(localUrl, http.RequestMethod.DELETE, headers, '', 10);
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      // 从公开方案详情直接导入的槽位要用 /release/camera 删除；
+      // 相机页接口 /camera 对这类槽位可能返回 404，失败时自动回退。
+      if (res.code < 200 || res.code >= 300) {
+        const releaseUrl = `${IR_BASE}/release/camera/${encodeURIComponent(guid)}/` +
+          `${encodeURIComponent(camera.deviceId)}/${encodeURIComponent(recipeId)}`;
+        res = await this.send(releaseUrl, http.RequestMethod.DELETE, headers, '', 10);
+      }
       if (res.code === 401) {
         this.onSessionExpired();
         return false;
       }
       if (res.code < 200 || res.code >= 300) {
-        this.camerasError = `${ERR_REMOVE}（HTTP ${res.code}）`;
+        this.actionError = `${ERR_REMOVE}（HTTP ${res.code}）`;
         return false;
       }
       const ids: string[] = [];
@@ -803,9 +1651,836 @@ export class NikonCloudService {
       this.rebuildSlots();
       return true;
     } catch (e) {
-      this.camerasError = this.mapNetworkError(e);
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  /**
+   * 把公开方案保存成自己的本地方案（网页上的「保存到我的方案」）。
+   * 这不会碰相机，只是 POST /localrecipe 创建一份副本。
+   */
+  async saveReleaseRecipe(recipe: NikonRecipe): Promise<boolean> {
+    if (this.actionBusy) return false;
+    this.actionError = '';
+    if (this.findSavedCopy(recipe) !== null) return true;
+
+    if (this.mockMode) {
+      const copy: NikonRecipe = {
+        id: `${recipe.id}-saved`,
+        name: recipe.name,
+        creator: '我',
+        creatorKind: 'mine',
+        imageUrl: recipe.imageUrl,
+        description: recipe.description,
+        outline: recipe.outline,
+        detail: recipe.detail,
+        memo: recipe.memo,
+        dateText: recipe.dateText,
+        dataStatus: 4,
+        resourceId: recipe.id,
+        createdBy: CREATED_BY_RELEASE,
+        pictureControlName: recipe.pictureControlName,
+        colors: recipe.colors,
+        settings: recipe.settings,
+        colorSettings: recipe.colorSettings,
+        cameraSettings: recipe.cameraSettings,
+        shootingFields: recipe.shootingFields,
+        shortUrl: recipe.shortUrl
+      };
+      this.savedRecipes = [copy, ...this.savedRecipes];
+      return true;
+    }
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.onSessionExpired();
       return false;
     }
+    const guid = this.user === null ? '' : this.user.guid;
+    if (guid === '') return false;
+
+    this.actionBusy = true;
+    try {
+      const req: SaveLocalRecipeRequest = {
+        name: recipe.name,
+        createdBy: CREATED_BY_RELEASE,
+        resourceId: recipe.id
+      };
+      const res = await this.send(
+        `${IR_BASE}/localrecipe/${encodeURIComponent(guid)}`,
+        http.RequestMethod.POST,
+        this.writeHeaders(token),
+        JSON.stringify(req),
+        10
+      );
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code === 413) {
+        this.actionError = ERR_SAVE_LIMIT;
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = `${ERR_SAVE}（HTTP ${res.code}）`;
+        return false;
+      }
+      await this.loadSaved();
+      return true;
+    } catch (e) {
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  /** 删除一份「已保存」的本地方案；不会删除相机上已经同步的那一份。 */
+  async deleteSavedRecipe(recipeId: string): Promise<boolean> {
+    if (this.actionBusy) return false;
+    this.actionError = '';
+
+    if (this.mockMode) {
+      const next: NikonRecipe[] = [];
+      for (const saved of this.savedRecipes) {
+        if (saved.id !== recipeId && saved.resourceId !== recipeId) next.push(saved);
+      }
+      this.savedRecipes = next;
+      return true;
+    }
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.onSessionExpired();
+      return false;
+    }
+    const guid = this.user === null ? '' : this.user.guid;
+    if (guid === '') return false;
+
+    this.actionBusy = true;
+    try {
+      const req: DeleteLocalRecipesRequest = { recipeIds: [recipeId] };
+      const res = await this.send(
+        `${IR_BASE}/localrecipe/${encodeURIComponent(guid)}`,
+        http.RequestMethod.PUT,
+        this.writeHeaders(token),
+        JSON.stringify(req),
+        10
+      );
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = `${ERR_DELETE_SAVED}（HTTP ${res.code}）`;
+        return false;
+      }
+      await this.loadSaved();
+      return true;
+    } catch (e) {
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  /**
+   * 给已保存的方案改名（网页详情页的「名称」输入框）。
+   * 走 PATCH /localrecipe/{guid}/{recipeId}，请求体只有 recipeName。
+   */
+  async renameSavedRecipe(recipeId: string, name: string): Promise<boolean> {
+    const trimmed = name.trim();
+    if (trimmed === '') {
+      this.actionError = ERR_NAME_EMPTY;
+      return false;
+    }
+    if (this.actionBusy) return false;
+    this.actionError = '';
+
+    if (this.mockMode) {
+      const next: NikonRecipe[] = [];
+      for (const saved of this.savedRecipes) {
+        if (saved.id === recipeId || saved.resourceId === recipeId) {
+          const copy: NikonRecipe = {
+            id: saved.id, name: trimmed, creator: saved.creator,
+            creatorKind: saved.creatorKind, imageUrl: saved.imageUrl,
+            description: saved.description, outline: saved.outline,
+            detail: saved.detail, memo: saved.memo, dateText: saved.dateText,
+            dataStatus: saved.dataStatus, resourceId: saved.resourceId,
+            createdBy: saved.createdBy, pictureControlName: saved.pictureControlName,
+            colors: saved.colors, settings: saved.settings,
+            colorSettings: saved.colorSettings, cameraSettings: saved.cameraSettings,
+            shootingFields: saved.shootingFields, shortUrl: saved.shortUrl
+          };
+          next.push(copy);
+        } else {
+          next.push(saved);
+        }
+      }
+      this.savedRecipes = next;
+      return true;
+    }
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.onSessionExpired();
+      return false;
+    }
+    const guid = this.user === null ? '' : this.user.guid;
+    if (guid === '') return false;
+
+    this.actionBusy = true;
+    try {
+      const req: RenameLocalRecipeRequest = { recipeName: trimmed };
+      const res = await this.send(
+        `${IR_BASE}/localrecipe/${encodeURIComponent(guid)}/${encodeURIComponent(recipeId)}`,
+        http.RequestMethod.PATCH,
+        this.writeHeaders(token),
+        JSON.stringify(req),
+        10
+      );
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = `${ERR_RENAME}（HTTP ${res.code}）`;
+        return false;
+      }
+      this.detailCache.clear();
+      await this.loadSaved();
+      return true;
+    } catch (e) {
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 方案册（publicbook / publicrecipe）
+  // ---------------------------------------------------------------------------
+
+  /** 新建方案册；网页上的「新建方案册」。 */
+  async createBook(name: string): Promise<boolean> {
+    const trimmed = name.trim();
+    if (trimmed === '') {
+      this.actionError = ERR_NAME_EMPTY;
+      return false;
+    }
+    if (this.actionBusy) return false;
+    this.actionError = '';
+
+    if (this.mockMode) {
+      const id = `mock-book-${Date.now()}`;
+      const created: NikonRecipeBook = {
+        id: id, name: trimmed, publicSetting: 0, count: 0
+      };
+      this.books = [...this.books, created];
+      this.mockBookMembers.set(id, []);
+      return true;
+    }
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.onSessionExpired();
+      return false;
+    }
+    const userId = await this.ensureNikonUserId(token);
+    if (userId === '') return false;
+
+    this.actionBusy = true;
+    try {
+      const req: BookNameRequest = { name: trimmed };
+      const res = await this.send(
+        `${IR_BASE}/publicbook/${encodeURIComponent(userId)}`,
+        http.RequestMethod.POST,
+        this.writeHeaders(token),
+        JSON.stringify(req),
+        10
+      );
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = `${ERR_BOOK}（HTTP ${res.code}）`;
+        return false;
+      }
+      await this.loadSaved();
+      return true;
+    } catch (e) {
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  /** 重命名方案册；publicSetting 原样带回，避免顺手改了公开/私有状态。 */
+  async renameBook(book: NikonRecipeBook, name: string): Promise<boolean> {
+    const trimmed = name.trim();
+    if (trimmed === '') {
+      this.actionError = ERR_NAME_EMPTY;
+      return false;
+    }
+    if (this.actionBusy) return false;
+    this.actionError = '';
+
+    if (this.mockMode) {
+      const next: NikonRecipeBook[] = [];
+      for (const item of this.books) {
+        if (item.id === book.id) {
+          next.push({
+            id: item.id, name: trimmed, publicSetting: item.publicSetting, count: item.count
+          });
+        } else {
+          next.push(item);
+        }
+      }
+      this.books = next;
+      return true;
+    }
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.onSessionExpired();
+      return false;
+    }
+    const userId = await this.ensureNikonUserId(token);
+    if (userId === '') return false;
+
+    this.actionBusy = true;
+    try {
+      const req: BookUpdateRequest = {
+        name: trimmed, publicSetting: book.publicSetting
+      };
+      const res = await this.send(
+        `${IR_BASE}/publicbook/${encodeURIComponent(userId)}/${encodeURIComponent(book.id)}`,
+        http.RequestMethod.PATCH,
+        this.writeHeaders(token),
+        JSON.stringify(req),
+        10
+      );
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = `${ERR_BOOK}（HTTP ${res.code}）`;
+        return false;
+      }
+      await this.loadSaved();
+      return true;
+    } catch (e) {
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  /** 删除方案册；册内方案本身仍留在「全部方案」里。 */
+  async deleteBook(book: NikonRecipeBook): Promise<boolean> {
+    if (this.actionBusy) return false;
+    this.actionError = '';
+
+    if (this.mockMode) {
+      const next: NikonRecipeBook[] = [];
+      for (const item of this.books) {
+        if (item.id !== book.id) next.push(item);
+      }
+      this.books = next;
+      this.mockBookMembers.delete(book.id);
+      if (this.selectedBookId === book.id) {
+        this.selectedBookId = '';
+        this.savedRecipes = this.mockBookRecipes('');
+      }
+      return true;
+    }
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.onSessionExpired();
+      return false;
+    }
+    const userId = await this.ensureNikonUserId(token);
+    if (userId === '') return false;
+
+    this.actionBusy = true;
+    try {
+      const res = await this.send(
+        `${IR_BASE}/publicbook/${encodeURIComponent(userId)}/` +
+          `${encodeURIComponent(book.id)}/`,
+        http.RequestMethod.DELETE,
+        this.writeHeaders(token),
+        '',
+        10
+      );
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = `${ERR_BOOK}（HTTP ${res.code}）`;
+        return false;
+      }
+      await this.loadSaved();
+      return true;
+    } catch (e) {
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  /** 把一份已保存的方案移入方案册；网页上「添加到方案册」。 */
+  async addRecipeToBook(recipe: NikonRecipe, book: NikonRecipeBook): Promise<boolean> {
+    if (this.actionBusy) return false;
+    this.actionError = '';
+
+    if (this.mockMode) {
+      const members = this.mockBookMembers.get(book.id);
+      const ids = members === undefined ? [] : members;
+      if (ids.indexOf(recipe.id) < 0) {
+        const next = [...ids, recipe.id];
+        this.mockBookMembers.set(book.id, next);
+        this.bumpMockBookCount(book.id, next.length);
+        if (this.selectedBookId === book.id) {
+          this.savedRecipes = [recipe, ...this.savedRecipes];
+        }
+      }
+      return true;
+    }
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.onSessionExpired();
+      return false;
+    }
+    const userId = await this.ensureNikonUserId(token);
+    if (userId === '') return false;
+
+    this.actionBusy = true;
+    try {
+      const req: BookRecipesRequest = { bookId: book.id, recipeIds: [recipe.id] };
+      const res = await this.send(
+        `${IR_BASE}/publicrecipe/${encodeURIComponent(userId)}`,
+        http.RequestMethod.POST,
+        this.writeHeaders(token),
+        JSON.stringify(req),
+        10
+      );
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = `${ERR_BOOK}（HTTP ${res.code}）`;
+        return false;
+      }
+      await this.loadSaved();
+      return true;
+    } catch (e) {
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  private bumpMockBookCount(bookId: string, count: number): void {
+    const next: NikonRecipeBook[] = [];
+    for (const item of this.books) {
+      if (item.id === bookId) {
+        next.push({
+          id: item.id, name: item.name, publicSetting: item.publicSetting, count: count
+        });
+      } else {
+        next.push(item);
+      }
+    }
+    this.books = next;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 相机绑定
+  // ---------------------------------------------------------------------------
+
+  /**
+   * 取相机绑定用的访问码。
+   *
+   * 尼康云创的相机注册发生在相机端：App 只展示访问码，用户在相机的
+   * 「连接到智能设备 → 尼康影像云」里输入后，相机会自己注册到账号下。
+   */
+  async loadAccessCode(): Promise<void> {
+    if (this.accessCodeBusy) return;
+    this.accessCodeError = '';
+    if (this.mockMode) {
+      this.accessCode = '4821 9376';
+      return;
+    }
+    this.accessCodeBusy = true;
+    try {
+      const token = await this.ensureAccessToken();
+      if (token === '') {
+        this.accessCodeError = ERR_SESSION;
+        this.onSessionExpired();
+        return;
+      }
+      const url = `${CWP_BASE}/access_code?country=${encodeURIComponent(this.country())}`;
+      const res = await this.send(url, http.RequestMethod.GET, {
+        'Accept': 'application/json',
+        'access_token': token
+      }, '', 10);
+      if (res.code === 401) {
+        this.accessCodeError = ERR_SESSION;
+        this.onSessionExpired();
+        return;
+      }
+      if (res.code === 200) {
+        const raw = JSON.parse(res.body) as NikonAccessCodeRaw;
+        if (raw.error_code !== undefined && raw.error_code !== '') {
+          this.accessCodeError = this.mapServerError(raw.error_code);
+          return;
+        }
+        const code = raw.access_code ?? '';
+        if (code !== '') {
+          this.accessCode = code;
+          return;
+        }
+      }
+      if (this.homeAccessCode !== '') {
+        this.accessCode = this.homeAccessCode;
+        return;
+      }
+      this.accessCodeError = ERR_ACCESS_CODE;
+    } catch (e) {
+      this.accessCodeError = this.mapNetworkError(e);
+    } finally {
+      this.accessCodeBusy = false;
+    }
+  }
+
+  /**
+   * 把方案标记为「待导入相机」。
+   *
+   * 公开方案走 /release/camera；本地方案走 /camera。真正的同步发生在相机
+   * 联网后，App 只负责在尼康服务器上排进槽位。
+   */
+  async addRecipeToCamera(recipe: NikonRecipe, camera: NikonCamera,
+    releaseSource: boolean): Promise<boolean> {
+    if (this.actionBusy) return false;
+    this.actionError = '';
+    if (this.hasRecipeInCamera(camera, recipe)) return true;
+    if (camera.recipeIds.length >= CAMERA_SLOT_COUNT) {
+      this.actionError = ERR_SLOT_FULL;
+      return false;
+    }
+
+    if (this.mockMode) {
+      let exists = false;
+      for (const item of this.cameraRecipePool) {
+        if (item.id === recipe.id) exists = true;
+      }
+      if (!exists) this.cameraRecipePool = [...this.cameraRecipePool, recipe];
+      const ids: string[] = [];
+      for (const id of camera.recipeIds) ids.push(id);
+      ids.push(recipe.id);
+      camera.recipeIds = ids;
+      this.replaceCamera(camera);
+      this.rebuildSlots();
+      return true;
+    }
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.onSessionExpired();
+      return false;
+    }
+    const guid = this.user === null ? '' : this.user.guid;
+    if (guid === '') return false;
+
+    this.actionBusy = true;
+    try {
+      const base = releaseSource ? `${IR_BASE}/release/camera` : `${IR_BASE}/camera`;
+      const req: CameraRecipesRequest = { recipeIds: [recipe.id] };
+      const res = await this.send(
+        `${base}/${encodeURIComponent(guid)}/${encodeURIComponent(camera.deviceId)}`,
+        http.RequestMethod.POST,
+        this.writeHeaders(token),
+        JSON.stringify(req),
+        10
+      );
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code === 413) {
+        this.actionError = ERR_SLOT_FULL;
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = `${ERR_IMPORT}（HTTP ${res.code}）`;
+        return false;
+      }
+      await this.loadCameras();
+      return true;
+    } catch (e) {
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  /** 把相机槽位按 ids 的顺序写回服务端（slotNo 从 1 开始）。 */
+  private async patchCameraOrder(token: string, guid: string,
+    camera: NikonCamera, ids: string[]): Promise<boolean> {
+    const order: CameraOrderItem[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      order.push({ slotNo: i + 1, recipeId: ids[i] });
+    }
+    const req: CameraOrderRequest = { recipes: order };
+    try {
+      const res = await this.send(
+        `${IR_BASE}/camera/${encodeURIComponent(guid)}/${encodeURIComponent(camera.deviceId)}`,
+        http.RequestMethod.PATCH,
+        this.writeHeaders(token),
+        JSON.stringify(req),
+        10
+      );
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = `调整顺序失败（HTTP ${res.code}）`;
+        return false;
+      }
+      return true;
+    } catch (e) {
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    }
+  }
+
+  /** 上移/下移相机上的一个方案；delta 只取 -1 或 +1。 */
+  async moveCameraRecipe(recipeId: string, delta: number): Promise<boolean> {
+    if (this.actionBusy) return false;
+    this.actionError = '';
+    const camera = this.findCamera(this.selectedCameraId);
+    if (camera === null) return false;
+
+    const ids: string[] = [];
+    for (const id of camera.recipeIds) ids.push(id);
+    const from = ids.indexOf(recipeId);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= ids.length) return false;
+    const moved = ids[from];
+    ids[from] = ids[to];
+    ids[to] = moved;
+
+    if (this.mockMode) {
+      camera.recipeIds = ids;
+      this.replaceCamera(camera);
+      this.rebuildSlots();
+      return true;
+    }
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.onSessionExpired();
+      return false;
+    }
+    const guid = this.user === null ? '' : this.user.guid;
+    if (guid === '') return false;
+
+    this.actionBusy = true;
+    try {
+      if (!await this.patchCameraOrder(token, guid, camera, ids)) return false;
+      camera.recipeIds = ids;
+      this.replaceCamera(camera);
+      this.rebuildSlots();
+      return true;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  /**
+   * 用一个方案替换相机上已有的槽位。
+   *
+   * 9 个槽位满时服务端也要求先删再导，所以按「删除原方案 → 添加新方案 →
+   * 按原槽位重排」三步做。删除成功、添加失败时槽位会空出来，明确提示，
+   * 不假装成功。
+   */
+  async replaceCameraRecipe(recipe: NikonRecipe, camera: NikonCamera,
+    slotRecipeId: string, releaseSource: boolean): Promise<boolean> {
+    if (this.actionBusy) return false;
+    this.actionError = '';
+    if (this.hasRecipeInCamera(camera, recipe)) {
+      this.actionError = ERR_ALREADY_ON_CAMERA;
+      return false;
+    }
+    const slotIndex = camera.recipeIds.indexOf(slotRecipeId);
+    if (slotIndex < 0) {
+      this.actionError = ERR_REPLACE;
+      return false;
+    }
+
+    if (this.mockMode) {
+      const ids: string[] = [];
+      for (const id of camera.recipeIds) {
+        ids.push(id === slotRecipeId ? recipe.id : id);
+      }
+      camera.recipeIds = ids;
+      let exists = false;
+      for (const item of this.cameraRecipePool) {
+        if (item.id === recipe.id) exists = true;
+      }
+      if (!exists) this.cameraRecipePool = [...this.cameraRecipePool, recipe];
+      this.replaceCamera(camera);
+      this.rebuildSlots();
+      return true;
+    }
+
+    const token = await this.ensureAccessToken();
+    if (token === '') {
+      this.onSessionExpired();
+      return false;
+    }
+    const guid = this.user === null ? '' : this.user.guid;
+    if (guid === '') return false;
+
+    this.actionBusy = true;
+    try {
+      const headers = this.writeHeaders(token);
+      const deviceUrl = `${IR_BASE}/camera/${encodeURIComponent(guid)}/` +
+        `${encodeURIComponent(camera.deviceId)}`;
+      const releaseDeviceUrl = `${IR_BASE}/release/camera/${encodeURIComponent(guid)}/` +
+        `${encodeURIComponent(camera.deviceId)}`;
+      const before: string[] = [];
+      for (const id of camera.recipeIds) before.push(id);
+
+      // 1. 删除原槽位；公开方案直导与本地导入的删除路径不同，失败时换另一条。
+      let res = await this.send(`${deviceUrl}/${encodeURIComponent(slotRecipeId)}`,
+        http.RequestMethod.DELETE, headers, '', 10);
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        res = await this.send(`${releaseDeviceUrl}/${encodeURIComponent(slotRecipeId)}`,
+          http.RequestMethod.DELETE, headers, '', 10);
+      }
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = `${ERR_REPLACE}（HTTP ${res.code}）`;
+        return false;
+      }
+
+      // 2. 添加新方案。
+      const addBase = releaseSource ? `${IR_BASE}/release/camera` : `${IR_BASE}/camera`;
+      const addUrl = `${addBase}/${encodeURIComponent(guid)}/` +
+        `${encodeURIComponent(camera.deviceId)}`;
+      const req: CameraRecipesRequest = { recipeIds: [recipe.id] };
+      res = await this.send(addUrl, http.RequestMethod.POST, headers,
+        JSON.stringify(req), 10);
+      if (res.code === 401) {
+        this.onSessionExpired();
+        return false;
+      }
+      if (res.code < 200 || res.code >= 300) {
+        // 与删除一样，公开方案直导和本地导入的添加路径不同；换另一条重试。
+        const altBase = releaseSource ? `${IR_BASE}/camera` : `${IR_BASE}/release/camera`;
+        const altUrl = `${altBase}/${encodeURIComponent(guid)}/` +
+          `${encodeURIComponent(camera.deviceId)}`;
+        res = await this.send(altUrl, http.RequestMethod.POST, headers,
+          JSON.stringify(req), 10);
+        if (res.code === 401) {
+          this.onSessionExpired();
+          return false;
+        }
+      }
+      if (res.code < 200 || res.code >= 300) {
+        this.actionError = '原方案已移除，但新方案添加失败，请刷新后重试';
+        await this.loadCameras();
+        return false;
+      }
+
+      // 3. 服务端会追加到末尾；找出实际写入的 ID 并放回原槽位。
+      await this.loadCameras();
+      const updated = this.findCamera(camera.deviceId);
+      if (updated !== null) {
+        let newId = '';
+        for (const id of updated.recipeIds) {
+          if (before.indexOf(id) < 0) {
+            newId = id;
+            break;
+          }
+        }
+        if (newId !== '') {
+          const ids: string[] = [];
+          for (const id of updated.recipeIds) {
+            if (id !== newId) ids.push(id);
+          }
+          const target = slotIndex <= ids.length ? slotIndex : ids.length;
+          ids.splice(target, 0, newId);
+          if (await this.patchCameraOrder(token, guid, updated, ids)) {
+            await this.loadCameras();
+          }
+        }
+      }
+      return true;
+    } catch (e) {
+      this.actionError = this.mapNetworkError(e);
+      return false;
+    } finally {
+      this.actionBusy = false;
+    }
+  }
+
+  /** 某个方案是否已经在这台相机的槽位里（兼容公开 ID 与本地副本 ID）。 */
+  hasRecipeInCamera(camera: NikonCamera, recipe: NikonRecipe): boolean {
+    for (const id of camera.recipeIds) {
+      if (id === recipe.id) return true;
+      if (recipe.resourceId !== undefined && recipe.resourceId !== '' &&
+        id === recipe.resourceId) return true;
+    }
+    return false;
+  }
+
+  /** 找到公开方案在「已保存」里的本地副本。 */
+  findSavedCopy(recipe: NikonRecipe): NikonRecipe | null {
+    for (const saved of this.savedRecipes) {
+      if (saved.id === recipe.id) return saved;
+      if (recipe.resourceId !== undefined && recipe.resourceId !== '' &&
+        saved.id === recipe.resourceId) return saved;
+      if (saved.resourceId !== undefined && saved.resourceId !== '') {
+        if (saved.resourceId === recipe.id) return saved;
+        if (recipe.resourceId !== undefined && saved.resourceId === recipe.resourceId) return saved;
+      }
+      // 服务端的 localRecipes 副本不返回 resource_id / created_by，只保留
+      // 复制时的 name；同名兜底让「保存」按钮在刷新后仍能显示已保存。
+      if (saved.name === recipe.name) return saved;
+    }
+    return null;
+  }
+
+  /** 相机还能放几个方案。 */
+  cameraFreeSlots(camera: NikonCamera): number {
+    const free = CAMERA_SLOT_COUNT - camera.recipeIds.length;
+    return free < 0 ? 0 : free;
   }
 
   // ---------------------------------------------------------------------------
@@ -1005,21 +2680,9 @@ export class NikonCloudService {
     const dateRaw = raw.public_date ?? raw.registration_date ?? raw.modifyDate ??
       raw.modifying_date ?? raw.creation_date ?? '';
     const pcName = raw.pictureControlName ?? raw.picture_controll_name ?? '';
-    const params: string[] = [];
-    const settings = raw.picture_controll_setting;
-    if (settings !== undefined) {
-      for (const setting of settings) {
-        const text = formatParamName(setting);
-        if (text !== '' && params.length < 8) params.push(text);
-      }
-    }
-    const colors = raw.picture_controll_color_setting;
-    if (colors !== undefined) {
-      for (const setting of colors) {
-        const text = formatParamName(setting);
-        if (text !== '' && params.length < 8) params.push(text);
-      }
-    }
+    const resourceId = raw.resourceId ?? raw.resource_id ?? '';
+    const createdBy = raw.createdBy === undefined
+      ? (raw.created_by === undefined ? 0 : raw.created_by) : raw.createdBy;
     return {
       id: id,
       name: name,
@@ -1027,12 +2690,20 @@ export class NikonCloudService {
       creatorKind: creatorKind,
       imageUrl: imageUrl,
       description: description,
+      outline: cleanMultiline(raw.outline ?? ''),
+      detail: cleanMultiline(raw.detail ?? ''),
+      memo: cleanMultiline(raw.memo ?? ''),
       dateText: formatCloudDate(dateRaw),
       dataStatus: dataStatus,
+      resourceId: resourceId,
+      createdBy: createdBy,
       pictureControlName: pcName,
       colors: paletteFor(`${id}${name}`, index),
-      params: params,
-      shootingInfo: mapShootingInfo(raw.shooting_information)
+      settings: mapParamSettings(raw.picture_controll_setting),
+      colorSettings: mapParamSettings(raw.picture_controll_color_setting),
+      cameraSettings: mapCameraSettings(raw.camera_setting),
+      shootingFields: mapShootingFields(raw.shooting_information),
+      shortUrl: raw.short_url ?? ''
     };
   }
 
@@ -1081,14 +2752,10 @@ export class NikonCloudService {
     return undefined;
   }
 
-  private rebuildSlots(): void {
-    const camera = this.findCamera(this.selectedCameraId);
-    if (camera === null) {
-      this.slots = [];
-      return;
-    }
+  /** 某台相机的 9 个槽位；不依赖当前选中的相机。 */
+  cameraSlots(camera: NikonCamera): NikonCameraSlot[] {
     const slots: NikonCameraSlot[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < CAMERA_SLOT_COUNT; i++) {
       const recipeId = camera.recipeIds[i];
       let found: NikonRecipe | null = null;
       for (const recipe of this.cameraRecipePool) {
@@ -1108,7 +2775,12 @@ export class NikonCloudService {
       }
       slots.push({ index: i, recipe: found });
     }
-    this.slots = slots;
+    return slots;
+  }
+
+  private rebuildSlots(): void {
+    const camera = this.findCamera(this.selectedCameraId);
+    this.slots = camera === null ? [] : this.cameraSlots(camera);
   }
 
   private findCamera(deviceId: string): NikonCamera | null {
@@ -1134,6 +2806,11 @@ export class NikonCloudService {
     this.recipes = NikonCloudMock.recipes();
     this.libraryTitle = '创意色彩灵感库';
     this.books = NikonCloudMock.books();
+    this.mockBookMembers = new Map();
+    for (const book of this.books) {
+      this.mockBookMembers.set(book.id, NikonCloudMock.bookRecipeIds(book.id));
+    }
+    this.mockBookMembers.set('', NikonCloudMock.bookRecipeIds(''));
     this.selectedBookId = '';
     this.savedRecipes = this.mockBookRecipes('');
     this.homeCameras = NikonCloudMock.cameras();
@@ -1148,7 +2825,8 @@ export class NikonCloudService {
   }
 
   private mockBookRecipes(bookId: string): NikonRecipe[] {
-    const ids = NikonCloudMock.bookRecipeIds(bookId);
+    const stored = this.mockBookMembers.get(bookId);
+    const ids = stored === undefined ? NikonCloudMock.bookRecipeIds(bookId) : stored;
     const all = NikonCloudMock.recipes();
     const result: NikonRecipe[] = [];
     for (const id of ids) {
@@ -1198,6 +2876,14 @@ export class NikonCloudService {
         }
       }
     }
+  }
+
+  private writeHeaders(token: string): Record<string, string> {
+    return {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Authorization': `Bearer ${token}`
+    };
   }
 
   private formHeaders(): Record<string, string> {
@@ -1392,6 +3078,14 @@ export class NikonCloudService {
     this.slots = [];
     this.cameraRecipePool = [];
     this.cameraSyncPool = [];
+    this.detailCache.clear();
+    this.nikonUserId = '';
+    this.homeAccessCode = '';
+    this.mockBookMembers = new Map();
+    this.accessCode = '';
+    this.accessCodeBusy = false;
+    this.accessCodeError = '';
+    this.detailError = '';
     this.recipesError = '';
     this.savedError = '';
     this.camerasError = '';
