@@ -830,7 +830,8 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 
 - **`GestureEvent.offsetX/offsetY` 是屏幕空间位移**（「相对手指按下位置」，单位 vp），不会被 `.scale()` 缩小。凡是把位移加到屏幕空间的 `translate` 上，**不能再乘缩放倍数**——预览器曾经乘了 `zoom.scale`，5 倍缩放时手指划 100vp、照片走 500vp。
 - 同理，`GestureEvent.pinchCenterX/Y` 已是屏幕坐标，捏合锚点可以直接用。
-- 多选框选这类「手指跨单元格」的交互不要给单元格加 PanGesture（跨格收不到 Move），也不要和 List 的滚动抢优先级。当前做法：多选态 `List.enableScrollInteraction(false)` + `List.onTouch` 原始触摸 + 官方 `Scroller.getItemIndex(x, y)`（API 14）把坐标换成 flat 列表下标，再用 `Scroller.getItemRect(index)`（API 11）拿行矩形、按列均分反推单元格。
+- 多选框选这类「手指跨单元格」的交互不要给单元格加 PanGesture（跨格收不到 Move），也不要和 List 的滚动抢优先级。当前做法：**多选态按主方向分流——左右滑（超过 8vp）→ 滑动多选，上下滑 → 完全交给 List 滚动**；用 `List.onTouch` 原始触摸 + 官方 `Scroller.getItemIndex(x, y)`（API 14）把坐标换成 flat 列表下标，再用 `Scroller.getItemRect(index)`（API 11）拿行矩形、按列均分反推单元格。**不要在拖动中途改 `enableScrollInteraction` 锁滚**：水平手势本来就不会触发纵向 List 滚动，动态关滚动会让 List 重建、后续 Move 断流（2026-11-24 模拟器实测）。
+- 起手格用 Down 位置的 `handleAt()` 反查：方向判定发生前 List 还没滚，坐标是稳定的。长按只负责浏览态进入多选，不再起框选；进入多选后同一笔继续横向滑动要按「继续选中」处理，否则会把刚长按选中的起手格反选掉。起手格是已下载照片时跳过该格继续选，不要整笔失效。
 - `TouchObject.x/y` 是**相对注册 onTouch 的组件**，与 `getItemIndex/getItemRect` 的坐标口径一致，可以直接混用。
 - 拖到列表上下边缘时要自己开定时器 `scrollBy`（官方 List 不会替你做），否则长列表选不到屏幕外的照片。
 - **`Scroll` 默认把「比可视高度矮」的内容垂直居中**（2026-11-12 实测：内容 235vp、可视 621vp，内容顶落在 352.9 + (621−235.4)/2 = 545.7vp）。内容要贴着顶部就写 `.align(Alignment.Top)`；量自然高度用的「不滚动的内层 Scroll」同样会遇到。
@@ -845,6 +846,7 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
   `BLUETOOTH_INTERACTION` →「正在运行蓝牙相关任务」、`LOCATION` →「正在运行定位任务」。
   所以别为了省事统一用 `dataTransfer`：名不副实会被用户一眼看出来（本项目 1.66.11 改的）。
 - 想在通知栏显示**进度环**，用系统预置通知模板 `NotificationTemplate`：`name: 'downloadTemplate'`，`data` 只认 `title` / `fileName` / `progressValue(0~100)`，`>= 100` 时环消失。模板只覆盖上传/下载场景。这是普通通知，和长时任务通知是两条。
+- **进度通知的收尾不能挂在长时任务上**（2026-11-24 修）：`TransferNotice` 是普通通知，传输引用归零时 `CameraService.stopNotice()` 必须无条件停定时器并 `cancel()`；长时任务申请失败（定位占槽位）时 `stopTransferTask()` 根本不会执行，若把撤销写在那里，通知会一直刷新、用户划掉后下一秒又冒出来。`cancel()` 也不能依赖进程内的 `visible` 标记，并且要用 epoch 让迟到的 publish 失效。
 - DATA_TRANSFER 的附加约束：进度首次更新超过 10 分钟会被取消，且官方要求「更新进度的通知类型必须为实况窗」。实况窗的 `event` 只支持固定场景（打车/配送/取餐/航班/排队/比分/租赁/计时/运动/导航/打卡/快递/高铁），**照片导入不在其中**，不要硬套场景。
 - 实现与日志见 [SERVICES.md](SERVICES.md)「传输期间的后台长时任务与通知进度环」。
 
@@ -1095,7 +1097,8 @@ V1 装饰器（`@State`、`@Prop`、`@Link`、`@StorageLink`、`@StorageProp`、
 - **日期显示英文**：`Intl.DateTimeFormat` 全部改为显式区域 —— 应用内语言优先，跟随系统时取 `i18n.System.getSystemLocaleInstance()`（ISSUE-011）
 - **预览器放大后拖动飞快**：去掉 `offsetX * zoom.scale`；**捏合卡顿**：手势期间持续保持预加载暂停（以前 300ms 冷却后无条件恢复）；**切图卡顿**：USB 忙时被丢弃的全尺寸请求改为记下并在当前下载结束后补投；**缩略图条不跟手**：删掉自算惯性与 5s 动画，交还 Swiper 自身 fling，只在落位期间暂停加载（ISSUE-014/015）
 - **返回转场掉帧**：共享照片层不再逐帧改 `Image.width/height`，改为固定布局尺寸 + 外层裁剪框 + 内层等比 `scale`（数学上与原 Cover 等价）；新增 `ViewerPerf transition push/pop frames/fps/lateFrames/gapMax` 帧采样（ISSUE-016）
-- **新增拖拽多选**（REQ-001）：多选态按住滑动连续选中/取消，起手格决定整笔方向，已下载跳过，边缘自动滚动；Tabs 设 `.scrollable(false)` 取消左右滑动切页
+- **新增拖拽多选**（REQ-001）：多选态滑动连续选中/取消，起手格决定整笔方向，已下载跳过，边缘自动滚动；Tabs 设 `.scrollable(false)` 取消左右滑动切页
+- **多选态恢复滚动**（2026-11-24）：多选后无法上下滑动，只能靠拖到边缘自动滚动。按官方图库改成**左右滑动多选、上下滑动翻页**；按主方向判定，拖动中不动态锁滚（会断 Move 流），已下载起手格跳过但不整笔失效
 
 ### 2026-11-08
 
