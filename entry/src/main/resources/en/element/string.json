@@ -2673,6 +2673,10 @@
       "value": "Album"
     },
     {
+      "name": "border_preset_card",
+      "value": "Card"
+    },
+    {
       "name": "border_preset_polaroid",
       "value": "Polaroid"
     },

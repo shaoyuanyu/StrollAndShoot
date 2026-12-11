@@ -267,14 +267,16 @@ export default function borderLayoutTest() {
       expect(borderTextColor(borderOptionsFor(BorderPreset.Blur))).assertEqual('#FFFFFF');
     });
 
-    it('预设不区分底色：画册 / 拍立得 / 模糊都从同一个默认底色出发', 0, () => {
+    it('预设不区分底色：画册 / 卡片 / 拍立得 / 模糊都从同一个默认底色出发', 0, () => {
       expect(borderOptionsFor(BorderPreset.Album).backgroundColor).assertEqual('#FFFFFF');
+      expect(borderOptionsFor(BorderPreset.Card).backgroundColor).assertEqual('#FFFFFF');
       expect(borderOptionsFor(BorderPreset.Polaroid).backgroundColor).assertEqual('#FFFFFF');
       expect(borderOptionsFor(BorderPreset.Blur).backgroundColor).assertEqual('#FFFFFF');
     });
 
-    it('只有画册样式是左右双栏，拍立得 / 模糊单栏', 0, () => {
+    it('画册与卡片是左右双栏，拍立得 / 模糊单栏', 0, () => {
       expect(borderUsesSplitCaption(borderOptionsFor(BorderPreset.Album))).assertTrue();
+      expect(borderUsesSplitCaption(borderOptionsFor(BorderPreset.Card))).assertTrue();
       expect(borderUsesSplitCaption(borderOptionsFor(BorderPreset.Polaroid))).assertFalse();
       expect(borderUsesSplitCaption(borderOptionsFor(BorderPreset.Blur))).assertFalse();
       expect(borderUsesSplitCaption(borderOptionsFor(BorderPreset.Original))).assertFalse();
@@ -300,6 +302,31 @@ export default function borderLayoutTest() {
         expect(l.lines[i].right === null).assertTrue();
         expect(l.lines[i].left !== null).assertTrue();
       }
+    });
+
+    it('卡片：画册的双栏版式 + 四周留边、圆角与投影', 0, () => {
+      const opt = borderOptionsFor(BorderPreset.Card);
+      expect(opt.marginRatio).assertEqual(0.05);
+      expect(opt.radiusRatio).assertEqual(0.02);
+      expect(opt.shadow).assertTrue();
+      const l = layoutOf(opt, meta());
+      expect(l.split).assertTrue();
+      expect(Math.abs(l.margin - 2000 * 0.05) < 0.001).assertTrue();
+      expect(l.photoX).assertEqual(100);
+      expect(l.photoY).assertEqual(100);
+      expect(l.radius).assertClose(40, 0.001);
+      expect(l.canvasW).assertEqual(3200);
+      // 与画册同一套两栏文字：左机型、右参数，第 2 行左拍摄人、右日期 · 位置
+      expect(l.lines.length).assertEqual(2);
+      if (l.lines[0].left !== null && l.lines[0].right !== null) {
+        expect(l.lines[0].left.text).assertEqual('EOS 700D');
+        expect(l.lines[0].right.text).assertEqual('40mm (64mm) · f/8 · 1/20s · ISO 800');
+      }
+      // 文字内缩跟着边距走（pad = max(margin, 0.05u)）
+      expect(l.leftX).assertEqual(200);
+      expect(l.rightX).assertEqual(3000);
+      // 留边 + 文字块 + 底边：比满幅的画册高
+      expect(l.canvasH > landscape().canvasH).assertTrue();
     });
 
     it('拍立得：底边比照片更宽，文字居中', 0, () => {

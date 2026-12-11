@@ -104,6 +104,9 @@ function asPreset(v: Object | undefined): BorderPreset {
   if (s === BorderPreset.Original) {
     return BorderPreset.Original;
   }
+  if (s === BorderPreset.Card) {
+    return BorderPreset.Card;
+  }
   if (s === BorderPreset.Polaroid) {
     return BorderPreset.Polaroid;
   }

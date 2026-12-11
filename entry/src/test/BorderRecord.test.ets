@@ -120,6 +120,21 @@ export default function borderRecordTest() {
       expect(legacy.meta.sensorWidthMm).assertEqual(0);
     });
 
+    it('卡片预设：快照往返保留', 0, () => {
+      const opt = borderOptionsFor(BorderPreset.Card);
+      const data = parseBorderRecord(borderRecordToJson(opt, meta(), '', 'title', '2026-12-12T00:00:00.000Z'));
+      expect(data === null).assertFalse();
+      if (data === null) {
+        return;
+      }
+      expect(data.options.preset).assertEqual(BorderPreset.Card);
+      const back = borderOptionsFromData(data.options);
+      expect(back.preset).assertEqual(BorderPreset.Card);
+      expect(back.marginRatio).assertEqual(0.05);
+      expect(back.radiusRatio).assertEqual(0.02);
+      expect(back.shadow).assertTrue();
+    });
+
     it('空串 / 坏 JSON / 缺 options 返回 null', 0, () => {
       expect(parseBorderRecord('') === null).assertTrue();
       expect(parseBorderRecord('{') === null).assertTrue();

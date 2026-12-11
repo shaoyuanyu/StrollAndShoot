@@ -2673,6 +2673,10 @@
       "value": "画册"
     },
     {
+      "name": "border_preset_card",
+      "value": "卡片"
+    },
+    {
       "name": "border_preset_polaroid",
       "value": "拍立得"
     },

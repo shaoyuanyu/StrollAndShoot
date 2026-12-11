@@ -32,6 +32,8 @@ export enum BorderPreset {
   Original = 'original',
   /** 画册：照片满幅，底部信息带，左右双栏。 */
   Album = 'album',
+  /** 卡片：画册的双栏说明文字，照片四周留边、带圆角与投影。 */
+  Card = 'card',
   /** 拍立得：四周留白、底部更宽、居中署名、轻投影。 */
   Polaroid = 'polaroid',
   /** 背景模糊：照片自身模糊铺满画布，原图居中带圆角。 */
@@ -153,6 +155,14 @@ export function borderOptionsFor(preset: BorderPreset): BorderOptions {
     opt.shadow = true;
     return opt;
   }
+  if (preset === BorderPreset.Card) {
+    // 卡片：画册的版式 + 四周留边、圆角与投影
+    opt.marginRatio = 0.05;
+    opt.radiusRatio = 0.02;
+    opt.shadow = true;
+    opt.align = BorderAlign.Left;
+    return opt;
+  }
   // Album：照片满幅 + 底部信息带，说明文字左右双栏
   opt.align = BorderAlign.Left;
   return opt;
@@ -171,5 +181,5 @@ export function borderUsesBlur(opt: BorderOptions): boolean {
 
 /** 画册样式用左右双栏（机型在左，参数 / 日期在右）。 */
 export function borderUsesSplitCaption(opt: BorderOptions): boolean {
-  return opt.preset === BorderPreset.Album;
+  return opt.preset === BorderPreset.Album || opt.preset === BorderPreset.Card;
 }

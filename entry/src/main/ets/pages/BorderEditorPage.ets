@@ -62,6 +62,7 @@ const TAG = 'BorderEditor';
 const PRESETS: BorderPreset[] = [
   BorderPreset.Original,
   BorderPreset.Album,
+  BorderPreset.Card,
   BorderPreset.Polaroid,
   BorderPreset.Blur
 ];
@@ -963,6 +964,9 @@ export struct BorderEditorPage {
     if (p === BorderPreset.Original) {
       return $r('app.string.border_preset_original');
     }
+    if (p === BorderPreset.Card) {
+      return $r('app.string.border_preset_card');
+    }
     if (p === BorderPreset.Polaroid) {
       return $r('app.string.border_preset_polaroid');
     }
@@ -1144,6 +1148,28 @@ export struct BorderEditorPage {
         }
         .width(44)
         .height(44)
+        .borderRadius(6)
+        .clip(true)
+      } else if (p === BorderPreset.Card) {
+        // 卡片：照片四周留边 + 圆角，底部一条说明文字
+        Column({ space: 3 }) {
+          Row()
+            .width('100%')
+            .height(25)
+            .borderRadius(3)
+            .backgroundColor('#94A3B2')
+          Row()
+            .width(14)
+            .height(3)
+            .borderRadius(1.5)
+            .backgroundColor('#94A3B2')
+        }
+        .width(44)
+        .height(44)
+        .padding(4)
+        .alignItems(HorizontalAlign.Start)
+        .justifyContent(FlexAlign.Start)
+        .backgroundColor(this.options.backgroundColor)
         .borderRadius(6)
         .clip(true)
       } else if (p === BorderPreset.Polaroid) {
