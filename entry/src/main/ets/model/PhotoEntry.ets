@@ -100,6 +100,12 @@ export interface DownloadResult {
   key: string;
   success: boolean;
   localPath: string;
+  /**
+   * 原图本来就在系统相册，本次跳过传输，`localPath` 是相册 URI 而不是沙箱文件。
+   * 相册阶段不能把这类结果再送一次 `showAssetsCreationDialog`，更不能拿这条 URI
+   * 当临时文件删除；它只用于进度统计。
+   */
+  alreadyInAlbum?: boolean;
   error?: string;
 }
 

@@ -1818,8 +1818,8 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   - **产品决策（2026-11-10，用户确认）**：保留「Tabs 当材质背板」的 workaround，接受它与《底部页签》规范（页签放 3–5 个一级导航、不放次要动作）的语义偏差；不改成普通工具栏。以后若要求严格合规，按「普通底部工具栏 + backgroundBlurStyle/渐变」替换即可。
 - **照片显示区域上移（2026-11-11）**：底部控件（缩略图条 + 间距 + 操作栏）占掉图片区域一截，照片原来在整块区域里居中，视觉上偏下。现在主 `Swiper` 底部让出 `bottomChromeHeight() = thumbItemW + 16 + 8 + 56`，照片在剩余可见区域居中；`MorphGeometry.containRect(aspect, bottomChrome)` 使用同一个值，保证一镜到底落点不偏。以 365vp 屏宽、9 个缩略图为例：`itemW ≈ 35.3vp`，底部控件 `≈ 115.3vp`，照片中心上移 `≈ 57.6vp`。
 - **保存到系统相册（2026-11-18 短/长按）**：下载项未保存时是下载图标、已保存是绿色对勾、保存中显示转圈；绿色对勾只代表**原图**已经在系统相册，应用本地原图不算。单击 / 长按分别执行设置页 `DownloadActionStore` 里的动作：默认短按仅原图、长按原图 + 边框。
-  - 没有记录：走 `svc.downloadPhotos`（USB 读取 → 写沙箱 → GPS → 系统相册确认框 → 下载记录），只保存原图。
-  - 已有记录：走 `PhotoWorkService.saveToGallery`。原图还在应用本地时，用 `saveImagesWithOriginal` 一次确认框保存原图 + 边框（或只存原图），成功后换成相册 URI 并删本地源；原图已在相册时只处理边框，已有 `borderUri` 就覆盖、没有就新建。
+  - 没有记录、或记录已从系统相册删除（`missingSince` 有值）：走 `svc.downloadPhotos`（USB 读取 → 写沙箱 → GPS → 系统相册确认框 → 下载记录），只保存原图。**删掉相册里的照片后绿点消失，必须允许重新下载**——不能拿 `missingSince` 的记录去提示「已在系统相册中」；重新下载会覆盖旧记录、保留边框参数，如果长按动作要求「原图 + 边框」，传完再按新记录补存边框。
+  - 已有可用记录：走 `PhotoWorkService.saveToGallery`。原图还在应用本地时，用 `saveImagesWithOriginal` 一次确认框保存原图 + 边框（或只存原图），成功后换成相册 URI 并删本地源；原图已在相册时只处理边框，已有 `borderUri` 就覆盖、没有就新建。
   - 先清空并暂停预览器自己的邻近预加载；保存成功后 `savedKeys = getDownloadedKeys()`，并通过 `onDownloadSaved` 刷新画廊绿点。扫描中拒绝保存；取消时提示「已取消保存」。
 - **收藏（2026-11-10）**：`model/FavoritesStore.ets` 用 `PersistenceV2`（key `photo_favorites`）持久化键列表，键与下载记录同源（`cameraKey::filename::size`）。预览器底部切换收藏，画廊单元格左下角显示书签角标，跨重启保留。
 - **分享（2026-11-11）**：**单击分享 = 原图**、**长按分享 = 压缩图**，两者都不弹选择框，直接走 `systemShare.SharedData` + `fileUri.getUriFromPath` 拉起系统面板。原图走 `CameraService.getOriginalBytes()`（相机原始压缩字节，优先命中 `compressedCache`，未命中时串行取一次 USB），不重新编码、保留 EXIF；压缩图把已解码 `PixelMap` 重编码为高质量 JPEG。取原图期间会暂停预览器的邻近预加载；扫描中拒绝取原图并提示。

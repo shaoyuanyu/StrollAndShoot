@@ -84,10 +84,12 @@
 ### 下载注册表与「最近删除」
 
 - 键为 `${cameraIdentity}::${filename}::${size}`；旧版 `${filename}::${size}` 记录仍可兼容读取。
-- 每条记录保存相册 URI 与 `downloadDate`；图库删除后不物理删除记录，只写 `missingSince` 时间戳。`getDownloadedKeys()` 只返回 `missingSince` 为空的记录，所以绿点会立即消失。
+- 每条记录保存相册 URI 与 `downloadDate`；图库删除后不物理删除记录，只写 `missingSince` 时间戳。`getDownloadedKeys()` 只返回 `missingSince` 为空、且原图 URI 确实在系统相册（`isAlbumUri`）的记录，所以绿点会立即消失。
+- `missingSince` 只用于表达「图库最近删除里还可能恢复」，**不能当作已下载去拦截重新下载**。相册判断统一走 `CameraService.isRecordOriginalInAlbum(record)`（同时要求 `missingSince === undefined` 与 `file://media/` URI）；预览器保存、`PhotoWorkService.saveToGallery()` 与下载管线都用它。用户把照片从系统相册删掉后再点下载，会重新走传输并生成新的相册资产，绿点随之恢复。
 - `validateRegistry()` 在启动和每次扫描结束后执行：先 `fileIo.open` 相册 URI；失败且错误码像“已删除”（13900002 / media URI 的 13900001、13900012、201）时，再用 `photoAccessHelper.getAssets` 按 URI 查媒体库。查到资产就视为仍存在，查不到才标记 `missingSince`。
 - 图库「最近删除」保留 30 天；`missingSince` 超过 30 天的记录自动清理。用户在系统图库恢复照片后，下一次校验会清掉 `missingSince`，绿点恢复。
-- 重新下载同一张时 `addDownloadRecord()` 直接覆盖旧记录，清掉缺失状态。
+- 重新下载同一张时 `addDownloadRecord()` 直接覆盖旧记录，清掉缺失状态；但会**保留旧记录的 `border` / `borderUri` / 相机型号与拍摄时间兜底**——重新下载只换原图 URI，不能把用户已经调好的边框配置冲掉。
+- 下载管线里「记录已存在且原图在相册」的条目会立即记为成功并跳过传输；这类结果带 `alreadyInAlbum`，**不再进入 `moveToGallery` 的相册保存阶段**，避免把相册 URI 当临时文件再保存一次甚至 `unlink` 掉原图。原图只在应用本地（边框源）的记录仍然要进该阶段，把它写进系统相册。
 - 新记录会额外写入 `cameraMake` / `cameraModel` / `captureDate`：相册照片读不到 EXIF 时
   （模拟相机、个别裁掉 `Make` 的相机），边框页仍能拼出「Nikon Z8」标题与拍摄日期。
 

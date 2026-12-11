@@ -77,7 +77,9 @@ export class PhotoWorkService {
     if (record === null) {
       return new RecordSaveOutcome(false);
     }
-    const originalInAlbum = svc.isAlbumUri(record.localPath);
+    // missingSince 的记录原图已从图库删除，不能走「原图已在相册」分支；
+    // 那种情况应由预览器重新下载，而不是在这里静默返回成功。
+    const originalInAlbum = svc.isRecordOriginalInAlbum(record);
     const hasBorder = PhotoWorkService.hasBorder(record);
     let borderBytes: ArrayBuffer | null = null;
     if (includeBorder && hasBorder) {

@@ -1878,15 +1878,24 @@ export struct PhotoViewerScreen {
       this.toast($r('app.string.viewer_save_failed'));
       return;
     }
+    // 页面开着时图库可能刚被删过（validateRegistry 异步标记了 missingSince）。
+    // 点按的一刻以注册表为准重算一次，避免用进入页面时的旧快照把重新下载拦掉。
+    this.savedKeys = this.svc.getDownloadedKeys();
     const record = this.svc.findDownloadRecordByPhoto(photo.filename, photo.size);
-    const hasBorder = record !== null && PhotoWorkService.hasBorder(record);
+    // `missingSince` 只说明这条记录还在图库「最近删除」的恢复窗口里，原图本身
+    // 已经打不开了：它不能参与「已在系统相册中」的判断，否则用户把照片从系统
+    // 相册删掉后（绿点已消失）永远无法重新下载。
+    const activeRecord = record !== null && record.missingSince === undefined ? record : null;
+    const hasBorder = activeRecord !== null && PhotoWorkService.hasBorder(activeRecord);
     this.svc.getLog().add(`[PhotoViewer] 下载动作 border=${includeBorder} ` +
-      `record=${record !== null} hasBorder=${hasBorder}`);
-    if (record === null && this.isSaved(photo)) {
+      `record=${record !== null} active=${activeRecord !== null} hasBorder=${hasBorder}`);
+    if (activeRecord === null && this.isSaved(photo)) {
+      // savedKeys 是进入页面时的快照；正常不会与注册表冲突，保留这条兜底，
+      // 避免旧快照绕过去重下载。
       this.toast($r('app.string.viewer_already_saved'));
       return;
     }
-    if (record !== null && this.svc.isAlbumUri(record.localPath) &&
+    if (activeRecord !== null && this.svc.isAlbumUri(activeRecord.localPath) &&
         (!includeBorder || !hasBorder)) {
       // 原图已经进相册，而且这次没有要补的边框。
       this.toast($r('app.string.viewer_already_saved'));
@@ -1902,10 +1911,10 @@ export struct PhotoViewerScreen {
     this.svc.getLog().add(`[PhotoViewer] 保存到相册: ${photo.filename} ` +
       `(${photo.size} B, border=${includeBorder})`);
     try {
-      if (record !== null) {
-        // 已经有一条记录（可能原图还在应用本地，也可能只在应用里加过边框）：
-        // 直接走应用相册的导出，不再重复下载一遍。
-        const outcome = await PhotoWorkService.saveToGallery(record.key, includeBorder, ctx);
+      if (activeRecord !== null) {
+        // 已经有一条可用记录（原图还在应用本地，或原图还在系统相册、
+        // 这次只是补存边框）：直接走应用相册的导出，不再重复下载一遍。
+        const outcome = await PhotoWorkService.saveToGallery(activeRecord.key, includeBorder, ctx);
         if (this.destroyed) { return; }
         this.savedKeys = this.svc.getDownloadedKeys();
         if (outcome.ok) {
@@ -1935,7 +1944,20 @@ export struct PhotoViewerScreen {
       // downloadPhotos 也会以 complete 结束，但记录不会写入。
       this.savedKeys = this.svc.getDownloadedKeys();
       if (this.isSaved(photo)) {
-        this.toast($r('app.string.viewer_saved_to_album'));
+        // 重新下载会覆盖旧记录，但 `addDownloadRecord` 会保留边框参数；
+        // 如果这次要的是「原图 + 边框」，再按新记录把边框补存一次。
+        let borderSaved = false;
+        if (includeBorder) {
+          const fresh = this.svc.findDownloadRecordByPhoto(photo.filename, photo.size);
+          if (fresh !== null && PhotoWorkService.hasBorder(fresh)) {
+            const outcome = await PhotoWorkService.saveToGallery(fresh.key, true, ctx);
+            if (this.destroyed) { return; }
+            borderSaved = outcome.ok && outcome.savedBorder;
+          }
+        }
+        this.toast(borderSaved
+          ? $r('app.string.viewer_saved_original_border')
+          : $r('app.string.viewer_saved_to_album'));
         if (this.notifyDownloadSaved !== undefined) {
           try { this.notifyDownloadSaved(); } catch (_e) { /* ignore */ }
         }

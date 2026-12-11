@@ -1299,9 +1299,9 @@ export class CameraService {
     const keys: string[] = [];
     for (const p of this.photos) {
       const record = this.findDownloadRecord(p.filename, p.size);
-      if (record !== null && record.missingSince === undefined &&
-          this.isAlbumUri(record.localPath)) {
-        // 只有原图真的进了系统相册才算「已下载」；只在应用本地留了原图的边框源不算。
+      if (record !== null && this.isRecordOriginalInAlbum(record)) {
+        // 只有原图真的进了系统相册才算「已下载」；只在应用本地留了原图的边框源、
+        // 或原图已从图库删除（missingSince）都不算。
         // 返回当前相机键，GalleryPage 用 makeDownloadKey() 计算出的键才能命中。
         keys.push(this.makeDownloadKey(p.filename, p.size));
       }
@@ -1662,7 +1662,13 @@ export class CameraService {
 
       const existing = this.findDownloadRecord(photo.filename, photo.size);
       if (existing !== null && existing.missingSince === undefined) {
-        results.push({ handle: photo.handle, key, success: true, localPath: existing.localPath });
+        // 原图已在相册：本张跳过传输，且不能进入下面的相册保存阶段
+        // （否则会把相册 URI 当成待保存的临时文件，甚至 unlink 掉原图）。
+        // 原图只在应用本地（边框源）：仍然跳过传输，但要走相册阶段把它存进去。
+        results.push({
+          handle: photo.handle, key, success: true, localPath: existing.localPath,
+          alreadyInAlbum: this.isRecordOriginalInAlbum(existing)
+        });
         onProgress({
           phase: 'downloading', currentIndex: i, totalCount: batch.length,
           currentFilename: photo.filename, currentSizeBytes: photo.size,
@@ -1762,7 +1768,10 @@ export class CameraService {
     }
 
     // Phase: save to system Gallery via showAssetsCreationDialog
-    const sandboxSuccesses = results.filter((r: DownloadResult) => r.success);
+    // 只把「这次真的落到了沙箱」的结果交给相册阶段：已在相册的记录只用于
+    // 进度统计，不能再次弹保存框，也不能被当成临时文件清理。
+    const sandboxSuccesses = results.filter((r: DownloadResult) =>
+      r.success && r.alreadyInAlbum !== true);
     if (sandboxSuccesses.length > 0) {
       onProgress({
         phase: 'saving', currentIndex: batch.length, totalCount: batch.length,
@@ -2391,6 +2400,17 @@ export class CameraService {
   }
 
   /**
+   * 记录里的原图当前是否真的在系统相册。
+   *
+   * `missingSince` 表示图库已经找不到这张资产（通常进了「最近删除」）。
+   * 这种记录只能用于恢复绿点，不能当作「已下载」拦截重新下载——原图 URI
+   * 已经打不开，用户再次点下载时应该走正常下载/重新入相册的链路。
+   */
+  isRecordOriginalInAlbum(record: DownloadRecord): boolean {
+    return record.missingSince === undefined && this.isAlbumUri(record.localPath);
+  }
+
+  /**
    * 把原图先存进应用沙箱（不写系统相册）。
    *
    * 用户「没下载就直接加边框」时用：原图是应用内两版预览 / 后续下载的源。
@@ -2949,6 +2969,29 @@ export class CameraService {
 
   private addDownloadRecord(record: DownloadRecord): void {
     // 从「最近删除」恢复后重新下载同一张时，覆盖旧记录的 URI 与缺失标记。
+    // 边框参数不随原图重建：重新下载只换了原图 URI，用户之前调好的边框
+    // 配置（以及成片 URI）必须保留，否则「原图 + 边框」会悄悄退回无边框。
+    const previous = this.downloadRegistry.get(record.key);
+    if (previous !== undefined) {
+      if (record.border === undefined) {
+        record.border = previous.border;
+      }
+      if (record.borderUri === undefined) {
+        record.borderUri = previous.borderUri;
+      }
+      if ((record.cameraMake === undefined || record.cameraMake === '') &&
+          previous.cameraMake !== undefined) {
+        record.cameraMake = previous.cameraMake;
+      }
+      if ((record.cameraModel === undefined || record.cameraModel === '') &&
+          previous.cameraModel !== undefined) {
+        record.cameraModel = previous.cameraModel;
+      }
+      if ((record.captureDate === undefined || record.captureDate === '') &&
+          previous.captureDate !== undefined) {
+        record.captureDate = previous.captureDate;
+      }
+    }
     this.appendRegistryRecord(record);
   }
 
