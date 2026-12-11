@@ -1734,18 +1734,30 @@ AP：点「连接相机」加入相机热点；STA：点「连接相机」搜索
   - 登录后三段：灵感库 / 已保存 / 相机。
   - 分段控件用 `buttonBackgroundColor` 做关掉磨砂时的兜底；登录态切换第三段会调用 `setMockMode`，登录后切换只改 `activeTab`。
 - 页面按 `NikonCloudService.state` 分三态：`loggedOut` 登录视图、`loading` 居中加载、`ready` 主视图。主视图内容：
-  - **灵感库**：两列 `Grid`；第一条是 `NikonRecipeHero` 大图，其余 `NikonRecipeCard`；一次 30 条，底部「加载更多」。展示 `/bff/authed/recipe/release` 的「创意色彩灵感库」公开方案（本账号 144 条）。顶部只留一行「144 个方案」计数，**不再重复放「创意色彩灵感库」区块标题**；页签本身已经说明了内容。点卡片打开 `bindSheet` 详情。
-  - **已保存**：同一个 `Grid`（无 hero），展示 `/bff/recipe` 的 `localRecipes`（本账号 11 条）；顶部只留「11 个方案」，方案册用 `NikonChip` 可换行胶囊（`Flex` + `FlexWrap.Wrap`，不再用横向 `Scroll` 把最后一个名字切在屏幕边缘），0 个方案册时不显示。**不要再用 `/bff/recipe/published` 充当已保存**，该接口在无方案册的账号上返回 500 + `E01_9998`。
-  - **相机**：上半部分是 `/bff/recipe/camera` 的设备列表（选中项蓝色 check），**固件/连接状态用 `/bff/home` 按序列号或名称补齐**；下半部分把当前相机 9 个槽位放在一张白卡里，3×3 排列，带序号徽标与右上角移除按钮；槽位名最多 3 行。区块标题是 15vp Medium 主文字的「我的相机」「相机上的方案」，后者右侧只显示 12vp 的「5 / 9」；**不再写「按相机上的显示顺序排列」这类说明**。槽位右上角 `xmark` 走确认框，确认后调用 `DELETE /camera/{guid}/{deviceId}/{recipeId}`；点击槽位打开同一张详情面板。
+  - **灵感库**：两列 `Grid`；顶部是官方 `Search` 搜索框 + 筛选圆钮（`line_3_horizontal`），第一条是 `NikonRecipeHero` 大图，其余 `NikonRecipeCard`；一次 30 条，底部「加载更多」。展示 `/bff/authed/recipe/release` 的「创意色彩灵感库」公开方案（本账号 144 条）。搜索匹配方案名/作者/简介，筛选支持作者（尼康官方 / 其他创作者 / 有「我的」时追加）与优化校准，排序支持默认 / 名称 / 发布日期；**全部在本地做**（`utils/NikonRecipeQuery.ets`），不重发请求。筛选生效时搜索框下显示「筛选结果 N 个」+「清除筛选」，无结果时显示专用空态。**排序不用接口的 `sortType`**（官网只有三档、语义没确认），而是按列表里的名称/日期本地排；**没有按相机筛选**——公开方案列表不带机身字段，官网灵感库页本身也没有这个筛选项。顶部只留一行「144 个方案」计数，**不再重复放「创意色彩灵感库」区块标题**；页签本身已经说明了内容。点卡片打开 `bindSheet` 详情。
+  - **已保存**：同一个 `Grid`（无 hero），展示 `/bff/recipe` 的 `localRecipes`（本账号 11 条）；顶部只留「11 个方案」，方案册用 `NikonChip` 可换行胶囊（`Flex` + `FlexWrap.Wrap`，不再用横向 `Scroll` 把最后一个名字切在屏幕边缘）。方案册行末尾永远有「＋ 新建方案册」（0 个方案册时也显示，否则第一次创建无从下手）；选中某个方案册后下方出现「重命名 / 删除方案册」。**不要再用 `/bff/recipe/published` 充当已保存**，该接口在无方案册的账号上返回 500 + `E01_9998`。
+  - **相机**：上半部分是 `/bff/recipe/camera` 的设备列表（选中项蓝色 check），**固件/连接状态用 `/bff/home` 按序列号或名称补齐**；每台相机多一行同步状态：`sync.status=1` 显示琥珀色「等待相机同步」，`=2` 显示「已同步 · 日期」（`NikonCameraRow` 直接读 `camera.syncStatus/syncDate`）。下半部分把当前相机 9 个槽位放在一张白卡里，3×3 排列，带序号徽标与右上角移除按钮；槽位名最多 4 行；槽位卡下面再放一行选中相机的同步提示。区块标题是 15vp Medium 主文字的「我的相机」「相机上的方案」，后者右侧只显示 12vp 的「5 / 9」；**不再写「按相机上的显示顺序排列」这类说明**。槽位右上角 `xmark` 走确认框，确认后先调 `DELETE /camera/...`，公开方案直导的槽位失败时回退 `DELETE /release/camera/...`；点击槽位打开同一张详情面板。
+  - **固件与添加相机**：有 `firmware.version_latest ≠ version` 的相机时，槽位下方出现「固件更新」卡（相机名 + 当前 → 最新 + 「查看更新步骤」），点开半模态显示三步更新说明，**App 不推送、不安装固件**。最下方「添加相机」卡点击后打开访问码半模态：相机绑定发生在相机端，App 只展示 `GET /access_code` 的一次性码（模拟器/演示为固定码），可复制；步骤写在面板里，刷新相机列表后新相机会出现。
+- **详情底部操作（2026-11-17，P0/P1 补全后）**：灵感库方案显示「保存到我的方案 / 导入到相机」；已保存方案显示「更多（重命名 / 删除已保存） + 移入方案册 + 导入到相机」；相机槽位显示「上移 / 下移 / 导入到相机」。保存调用 `POST /localrecipe` 在云端创建副本；改名调用 `PATCH /localrecipe/{guid}/{id}`（`{recipeName}`），详情标题原地变成输入框；移入方案册调用 `POST /publicrecipe/{userId}`（`{bookId, recipeIds}`）；导入调用 `POST /release/camera`（公开方案）或 `/camera`（本地方案），只在服务器上标记槽位，**不向相机直推**。
+  - 导入菜单按相机显示剩余槽位 / 已在相机 / **满槽时的「替换槽位 · 相机名」**。满槽不再只是禁用：点开后弹出该相机已占用的槽位列表，选中一个 → 确认「将槽位 N 的 X 替换为 Y」→ 服务端按「删除原方案 → 添加新方案 → 按原槽位重排」三步执行（`replaceCameraRecipe`）。删除成功、添加失败时提示「原方案已移除…」，不假装成功。
+  - 操作成功后统一提示「已加入槽位，等待相机同步」；相机卡的同步行随后显示服务器状态。
+
+- **详情内容（2026-11-17）**：详情面板不再只显示列表里的封面与名称。打开时先渲染列表数据，同时按来源补详情：灵感库走 `GET /publicrecipe/{nikonUserId}/{recipeId}`，已保存/相机走 `POST /bff/recipe/detail`；返回后补上「概要」「详情」「创作者备注」三段文字，以及「原始优化校准」「优化校准设定」「色彩调整」「拍摄设置」「拍摄信息」五组参数。详情加载中显示一行转圈，失败显示错误 + 「重试」，不影响已显示的封面和底部操作。
+  - 参数用 `NikonRecipeSettingList`（`@ComponentV2`，`@Param items`）渲染成两列行：左标签 12/16 三级文字、右值 12/16 主文字，长值右对齐换行；每组包一张 `bg_page` 圆角卡，行间 0.5vp 分隔线。**不要**再把参数塞进 `@Builder` 的值参数——详情对象从列表对象换成详情对象时值参数不会刷新。
+  - `DetailContent()` / `DetailActions()` 现在直接读 `this.detailRecipe`（非空，空态用 `EMPTY_DETAIL_RECIPE`），不要改回 `DetailContent(recipe)`：`@Builder` 的值参数不会随 `detailRecipe` 替换而刷新，表现就是详情接口回来了但面板仍停在列表数据（2026-11-17 在模拟器上实际踩到）。
+  - **一个方案只有一张封面图**：公开方案详情接口只返回 `thumbnail`，文字在 `recipeDetail` 里；官网详情页本身也只有一张封面。多图是尼康营销文章的编排，不是方案数据，不要为了“多图”去拼其它接口。
+- 相机行在 `firmware.version_latest` 与当前版本不同时显示「可更新至 x.y」；完整步骤收在「固件更新」区块的半模态里，只做提示，不提供 App 侧固件推送。
 - **文字层级（2026-11-13 重做）**：页面标题 20 Bold/26；区块标题 15 Medium/22 主文字，区块计数 12/16，列表顶部计数 13/18 Secondary；卡片标题 16 Medium/22，最多 3 行，固定 66vp 让同一行卡片底边对齐；hero 与详情标题 22 Bold/30，hero 最多 3 行、详情不限行；正文 15/22，长段 15/24；说明 12/16。页签统一 15，未选中 Regular、选中 Medium。行高统一取 `UiTokens.LineHeight`，不再手写 18/22/28；多行标题的固定高度按「行高 × 行数」计算。
 - **相机行**：相机名独占第一行（16/22，最多 2 行），连接状态 + 序列号 + 固件收在第二行（12/16，元数据放不下时省略），不再让状态胶囊挤掉相机名。
-- **标题断行**：卡片标题用 `HighQuality` 断行；卡片左右文字内边距 8vp，使 9 个汉字能在 16vp 下排进第二行，避免最后一行只剩一个字。槽位标题用 `Balanced` 断行，3 行内优先等宽。
+- **标题断行**：卡片标题用 `HighQuality` 断行；卡片左右文字内边距 8vp，使 9 个汉字能在 16vp 下排进第二行，避免最后一行只剩一个字。槽位标题用 `Balanced` 断行，最多 4 行（真实账号有 “Emotional Black-and-White by Wazika” 这类四行标题）。
 - 卡片**只放方案名这一组文字**。接口里的 `creator` 大量是「Nikon」或「其他创作者」，逐卡重复只是噪音；作者信息只在详情面板出现，且官方显示「官方」、本人显示「我」、真实作者才显示名字，通用「其他创作者」隐藏。计数走本地化复数资源（`nikon_recipe_count`，英文 1 recipe / N recipes），不再写「共 N 个色彩方案」。
 - 标题栏副标题显示脱敏账号（如 `139****3026`），不直接铺完整手机号；演示账号显示「演示账号」。
 - 登录视图：深色 Nikon 品牌头图 + 白卡表单；表单标题 16 Medium，只保留一组「登录账号 / 登录后同步…」说明；手机号 11 位、验证码 6 位、发送后 60 秒倒计时。网络与 cookie 全部在 `NikonCloudService`，页面不直接发请求。第三段「离线演示」显示「示例数据」卡与「进入演示」按钮，不再用 `Toggle`，也不再重复「离线演示」徽标与提示。
 - 登录态切换**不要**再监听 `svc.mockMode` 回写 `loginMode`：从「离线演示」切回「短信验证码」时会被重置成「账号密码」（已修，2026-11-13）。`onStateChanged` 只在 state 变化时同步。
 - **保存密码（2026-11-13）**：账号密码表单下新增 `ToggleType.Checkbox`，默认不勾选；用户勾选且登录成功后，由 `NikonCredentialStore` 把账号 + 密码整段 JSON 写入 Asset Store Kit 的 `Tag.SECRET`（AES256-GCM，密钥在通用密钥库），下次进入登录页自动填入并保持勾选；取消勾选立即删除。短信登录不显示这一项。这里只做「预填」，不自动提交；token 仍有效时还是由 `restoreSession()` 直接进入。**密码不要写进 Preferences，也不要自己再包一层 HUKS**。
-- 详情面板用 `bindSheet`：`GlassEffect.isEnabled()` 时给 `ImmersiveMaterial(THICK)`；关闭磨砂玻璃时显式 `backgroundColor(bg_surface)` + `BlurStyle.NONE`，否则模拟器上 sheet 会透出下层页面。详情日期本地化到日（`formatDayKey`），底部不再放「注册到相机会自动同步」的长说明；占位图不重复画方案名，方案名只在图片下方出现一次。
+- 详情面板用 `bindSheet`：`GlassEffect.isEnabled()` 时给 `ImmersiveMaterial(THICK)`；关闭磨砂玻璃时显式 `backgroundColor(bg_surface)` + `BlurStyle.NONE`，否则模拟器上 sheet 会透出下层页面。详情日期本地化到日（`formatDayKey`），底部操作栏固定在滚动区外；占位图不重复画方案名，方案名只在图片下方出现一次。
+- **两个 sheet 必须绑在不同组件上**：详情 sheet 绑在外层 `Column`，筛选 / 方案册编辑 / 访问码 / 固件步骤 / 替换槽位共用内层 `Column` 上的 `bindSheet($$this.auxOpen, AuxSheet(), auxSheetOptions())`，用 `auxKind` 分发内容。同一个组件重复 `bindSheet` 会互相覆盖；从详情里打开替换面板时先 `detailOpen=false`，`setTimeout(300ms)` 再开另一个，避免两个半模态在同一帧交接。辅助面板都是 `FIT_CONTENT`（筛选/替换用 `MEDIUM` + `Scroll`），标题由内容自带，`showClose` 关掉，用底部的「完成 / 取消」收尾。
+- **详情分享与改名**：公开方案详情封面右上角有分享圆钮，复制官网详情页链接（`https://imagingcloud.nikon.com.cn/recipe/release/detail?id=<id>&recipe_lang=zh-cn`；本地详情有 `short_url` 时优先用它），走系统 `pasteboard`，不依赖第三方分享 SDK。已保存方案的重命名是原地输入框（`renaming` 状态），不在详情里再叠一个输入弹窗。
 - 所有卡片 24vp 圆角、无描边，页面左右 16vp 边距，Grid 间距 10vp；卡片文字左右 8vp（为保证 16vp 标题在第二行能排下 9 个汉字）。空态/加载/错误都包在白卡里。暗色模式使用 dark 资源，已验证。
 - 模拟器在数据加载/切换页签时，标题栏的 `LoadingProgress` / 材质偶尔会画出蓝色斜线或大片紫色楔形；切一下页签或等待重绘后消失，属于模拟器 GPU 现象，真机需复核。
 

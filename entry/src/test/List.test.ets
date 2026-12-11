@@ -17,6 +17,8 @@ import nikonWifiLiveViewTest from './NikonWifiLiveView.test';
 import nikonWifiLiveViewFlowTest from './NikonWifiLiveViewFlow.test';
 import nikonWifiExposureTest from './NikonWifiExposure.test';
 import nikonWifiCameraSettingsTest from './NikonWifiCameraSettings.test';
+import nikonRecipeQueryTest from './NikonRecipeQuery.test';
+import nikonCloudMockFlowTest from './NikonCloudMockFlow.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -38,4 +40,6 @@ export default function testsuite() {
   nikonWifiLiveViewFlowTest();
   nikonWifiExposureTest();
   nikonWifiCameraSettingsTest();
+  nikonRecipeQueryTest();
+  nikonCloudMockFlowTest();
 }
