@@ -495,7 +495,7 @@ export struct SettingsPage {
           .fontColor($r('app.color.text_primary'))
           .placeholderFont({ size: FontSize.Body })
           .placeholderColor($r('app.color.text_tertiary'))
-          .caretColor(ThemeColor.fill())
+          .caretColor(ThemeColor.text())  // 中性底上的文字 / 描边用 text()：尼康黄、索尼银的 fill() 在浅色底上读不清
           .maxLength(PHOTOGRAPHER_MAX_LEN)
           .borderRadius(Radius.Chip)
           .backgroundColor($r('app.color.filter_chip_bg'))

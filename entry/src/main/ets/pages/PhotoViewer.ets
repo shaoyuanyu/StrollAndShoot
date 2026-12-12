@@ -3538,7 +3538,7 @@ export struct PhotoViewerScreen {
         itemFontWeight: FontWeight.Regular,
         itemSelectedFontWeight: FontWeight.Medium,
         itemFontColor: ColorMetrics.resourceColor($r('app.color.text_secondary')),
-        itemSelectedFontColor: ColorMetrics.resourceColor(ThemeColor.fill()),
+        itemSelectedFontColor: ColorMetrics.resourceColor(ThemeColor.text()),  // 中性底上的文字 / 描边用 text()：尼康黄、索尼银的 fill() 在浅色底上读不清
         itemPadding: {
           top: LengthMetrics.vp(0),
           bottom: LengthMetrics.vp(0),

@@ -1119,7 +1119,7 @@ export struct BorderEditorPage {
             .backgroundColor(item.item)
             .borderWidth(this.options.backgroundColor === item.item ? 2 : 1)
             .borderColor(this.options.backgroundColor === item.item
-              ? ThemeColor.fill()
+              ? ThemeColor.text()  // 中性底上的文字 / 描边用 text()：尼康黄、索尼银的 fill() 在浅色底上读不清
               : $r('app.color.divider'))
             .onClick(() => { this.setColor(item.item); })
         })
@@ -1223,7 +1223,7 @@ export struct BorderEditorPage {
       Text(this.presetLabel(p))
         .fontSize(FontSize.Micro)
         .fontColor(this.options.preset === p
-          ? ThemeColor.fill()
+          ? ThemeColor.text()  // 中性底上的文字 / 描边用 text()：尼康黄、索尼银的 fill() 在浅色底上读不清
           : $r('app.color.text_secondary'))
         .maxLines(1)
     }
@@ -1468,7 +1468,7 @@ export struct BorderEditorPage {
       itemFontWeight: FontWeight.Regular,
       itemSelectedFontWeight: FontWeight.Medium,
       itemFontColor: ColorMetrics.resourceColor($r('app.color.text_secondary')),
-      itemSelectedFontColor: ColorMetrics.resourceColor(ThemeColor.fill()),
+      itemSelectedFontColor: ColorMetrics.resourceColor(ThemeColor.text()),  // 中性底上的文字 / 描边用 text()：尼康黄、索尼银的 fill() 在浅色底上读不清
       itemPadding: {
         top: LengthMetrics.vp(0),
         bottom: LengthMetrics.vp(0),
@@ -1596,7 +1596,7 @@ export struct BorderEditorPage {
                     .backgroundColor(this.logoThumbBackground())
                     .borderWidth(this.logoVariantIndex() === item.index ? 2 : 1)
                     .borderColor(this.logoVariantIndex() === item.index
-                      ? ThemeColor.fill()
+                      ? ThemeColor.text()  // 中性底上的文字 / 描边用 text()：尼康黄、索尼银的 fill() 在浅色底上读不清
                       : $r('app.color.divider'))
                     .clip(true)
                     .onClick(() => { this.setLogoVariant(item.index); })
@@ -1717,7 +1717,7 @@ export struct BorderEditorPage {
                 .height(36)
                 .fontSize(FontSize.Caption)
                 .backgroundColor(ThemeColor.soft())
-                .fontColor(ThemeColor.fill())
+                .fontColor(ThemeColor.text())  // 中性底上的文字 / 描边用 text()：尼康黄、索尼银的 fill() 在浅色底上读不清
                 .onClick(() => { this.load(); })
             }
           }
